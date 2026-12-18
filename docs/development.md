@@ -19,9 +19,8 @@ checkout:
 1. Build gopurs using [bootstrap](bootstrap.md#clean-source-installation).
 2. Run `./bin/setup --core` for the 22 core ports and supporting dependencies,
    or `./bin/setup --all` for the whole family, including adapted QuickCheck.
-3. Put the [typed frontend and Spago](nix.md#typed-frontend-and-development-shell)
-   on `PATH`. Check `command -v purs spago`: a version number alone does not
-   prove that `purs` emits TAST.
+3. Enter the [Nix development shell](nix.md#development-shell) (or ensure Go
+   `1.27+`, Node `24.8.0` and Spago `1.0.3` are on `PATH`).
 4. Run the selected ports in isolated workspaces:
 
 ```sh
@@ -36,11 +35,11 @@ For a manual run from a library checkout using autonomous `gopurs` (once `spago.
 ../gopurs/bin/gopurs --spago-test --main Test.Main -o .build/test && ./.build/test
 ```
 
-Or through the legacy `--from-corefn` path (`spago build` with the typed `purs` fork):
+Or through pre-generated `--emit-tcorefn` / `--from-corefn` output:
 
 ```sh
-spago ls deps --transitive --json
-spago build
+spago fetch
+../gopurs/bin/gopurs --spago-test --emit-tcorefn --main Test.Main
 # Prepare any external Go dependencies before the next command.
 ../gopurs/bin/gopurs --from-corefn --main Test.Main
 (cd output && go mod tidy && go run ./main)

@@ -65,9 +65,8 @@ workspace/
   gopurs-sqlite3/
 ```
 
-`GOPURS_PURS` selects the typed frontend explicitly; otherwise the build uses
-gopurs's normal local discovery. `GOPURS_COMPILER_ROOT` and `GOPURS_LIBRARY_ROOT`
-override the default compiler and sibling library paths.
+`GOPURS_COMPILER_ROOT` and `GOPURS_LIBRARY_ROOT` override the default compiler
+and sibling library paths.
 
 The build script copies library sources into a private temporary workspace,
 compiles the PureScript application, prepares pinned Go dependencies, generates

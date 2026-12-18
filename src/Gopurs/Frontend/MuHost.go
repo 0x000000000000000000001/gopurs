@@ -761,7 +761,7 @@ func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifac
 		defer wg.Done()
 		var sb strings.Builder
 		sb.Grow(32 + len(manifestEntries)*256)
-		sb.WriteString("mu-externs-v2\n")
+		sb.WriteString("mu-externs-v3\n")
 		sb.WriteString(strconv.Itoa(len(manifestEntries)))
 		for _, e := range manifestEntries {
 			sb.WriteByte('\n')

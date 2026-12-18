@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -56,8 +56,6 @@ test("the CLI publishes the typed package layout with frozen native dependencies
     if (passed && !process.env.GOPURS_TEST_EVIDENCE) rmSync(workspace, { recursive: true, force: true });
     else console.log("Driver packages evidence: " + workspace);
   });
-  mkdirSync(join(workspace, "typed-bin"));
-  symlinkSync(findTypedCompiler(root), join(workspace, "typed-bin/purs"));
   const fixture = prepareFixture(
     root,
     workspace,
@@ -74,7 +72,7 @@ test("the CLI publishes the typed package layout with frozen native dependencies
     GOMEMLIMIT: "12GiB",
     GOPURS_RUST: "0",
     GOPURS_GO_PACKAGES: "0",
-    PATH: join(workspace, "typed-bin") + ":" + join(root, "node_modules/.bin") + ":" + process.env.PATH,
+    PATH: join(root, "node_modules/.bin") + ":" + process.env.PATH,
   };
   for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_FORCE_BUILD", "GOPURS_COMPILER_SNAPSHOT", "PPROF"])
     delete env[key];
@@ -95,7 +93,7 @@ test("the CLI publishes the typed package layout with frozen native dependencies
     assert(statuses.includes(result.status), result.stdout + result.stderr);
     return result;
   }
-  run("frontend", "spago", ["build", "-q", "--offline"], directory);
+  buildFixtureFrontend(root, directory, env, { jsOracle: false });
   renameSync(output, join(workspace, "tast"));
   const ffi = readFileSync(join(directory, "src/Main.go"), "utf8");
   const nativeFfi = 'import "gopurs/output/native"\n' + ffi.replace("return value", "return value + native.Offset()");

@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 import { formatSnapshots, snapshotFiles } from "../../harness/test-snapshots.mjs";
 import { corePackages, prepareFixture } from "../../harness/test-workspace.mjs";
 
@@ -61,14 +61,12 @@ test("real package consumers preserve the monolithic ABI and execution across co
     if (passed && !process.env.GOPURS_TEST_EVIDENCE) rmSync(workspace, { recursive: true, force: true });
     else console.log("Package consumer evidence: " + workspace);
   });
-  mkdirSync(join(workspace, "typed-bin"));
-  symlinkSync(findTypedCompiler(root), join(workspace, "typed-bin/purs"));
   const env = {
     ...process.env,
     GOWORK: "off",
     GOMAXPROCS: "2",
     GOMEMLIMIT: "12GiB",
-    PATH: join(workspace, "typed-bin") + ":" + join(root, "node_modules/.bin") + ":" + process.env.PATH,
+    PATH: join(root, "node_modules/.bin") + ":" + process.env.PATH,
   };
   for (const name of ["GOPURS_FORCE_BUILD", "GOPURS_COMPILER_SNAPSHOT", "GOPURS_ALLOC_PROFILE", "PPROF"])
     delete env[name];
@@ -103,7 +101,7 @@ test("real package consumers preserve the monolithic ABI and execution across co
       );
       const project = fixture.directory,
         output = join(project, "output");
-      run(name + "-frontend", "spago", ["build", "-q", "--offline"], project);
+      buildFixtureFrontend(root, project, env, { jsOracle: false });
       const tast = inventory(output).tast;
       const sequential = {
         GOPURS_JS: "1",

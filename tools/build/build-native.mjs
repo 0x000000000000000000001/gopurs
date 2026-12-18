@@ -16,23 +16,17 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CommandRunner, Interrupted } from "../lib/process.mjs";
-import {
-  findTypedCompiler,
-  nativeWorkspaceConfig,
-  nodeWorkspaceConfig,
-  prepareNativeGoLibraries,
-  verifyTypedOutput,
-} from "./native-workspace.mjs";
+import { nativeWorkspaceConfig, nodeWorkspaceConfig, prepareNativeGoLibraries } from "./native-workspace.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log(
-    "Usage: npm run build:native -- [--keep-workspace] [--self-host] [--fixed-point] [--legacy]\nBuild a native gopurs compiler (embedding mu + PBO). By default, when bin/gopurs-native exists, runs the autonomous self-hosted Go bootstrap (zero purs fork, zero Node/Spago). Pass --fixed-point for a 2-stage Stage 1 == Stage 2 verification, or --legacy (or GOPURS_PURS) for the historical Node+typed-purs bootstrap.\nGOPURS_PBO_DIR selects a local backend optimizer checkout.\nGOPURS_MU_DIR selects a local mu frontend checkout.\nGOPURS_LIBRARY_ROOT selects development library sources.\nGOPURS_BOOTSTRAP_WORKSPACE=/path/to/dir reuses a persistent bootstrap workspace.",
+    "Usage: npm run build:native:go -- [--keep-workspace] [--self-host] [--fixed-point] [--from-js]\nBuild a native Go gopurs compiler (embedding mu + PBO). By default, when bin/gopurs-native exists, runs the autonomous self-hosted Go bootstrap (zero external purs, zero Node/Spago). Pass --fixed-point for a 2-stage Stage 1 == Stage 2 verification, or --from-js for a cold bootstrap via bin/gopurs.js + embedded mu.\nGOPURS_PBO_DIR selects a local backend optimizer checkout.\nGOPURS_MU_DIR selects a local mu frontend checkout.\nGOPURS_LIBRARY_ROOT selects development library sources.\nGOPURS_BOOTSTRAP_WORKSPACE=/path/to/dir reuses a persistent bootstrap workspace.",
   );
   process.exit(0);
 }
-const allowedFlags = new Set(["--keep-workspace", "--self-host", "--fixed-point", "--legacy"]);
+const allowedFlags = new Set(["--keep-workspace", "--self-host", "--fixed-point", "--from-js"]);
 if (args.some((arg) => !allowedFlags.has(arg))) {
   console.error(`Unknown option: ${args.find((arg) => !allowedFlags.has(arg))}`);
   process.exit(1);
@@ -52,12 +46,11 @@ function publishNativeBinary(binary, destination) {
   }
 }
 
-async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
+async function buildNative({ keepWorkspace, selfHost, fixedPoint, fromJs }) {
   const commands = new CommandRunner();
   const existingNative = join(root, "bin/gopurs-native");
   const selfHostedScript = join(root, "tools/build/bootstrap-selfhosted.sh");
-  const useAutonomousSelfHost =
-    !legacy && !process.env.GOPURS_PURS && existsSync(existingNative) && existsSync(selfHostedScript);
+  const useAutonomousSelfHost = !fromJs && existsSync(existingNative) && existsSync(selfHostedScript);
 
   if (useAutonomousSelfHost) {
     try {
@@ -125,13 +118,11 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
         throw new Error(`Missing local ${tool}; install the compiler's npm dependencies first`);
       }
     }
-    const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
     // Record the workspace before populating it, so setup failures retain its path.
     if (persistentWorkspace) {
       workspace = persistentWorkspace;
       mkdirSync(workspace, { recursive: true });
       rmSync(join(workspace, ".spago", "bootstrap-libraries"), { recursive: true, force: true });
-      rmSync(join(workspace, "typed-bin"), { recursive: true, force: true });
       rmSync(join(workspace, "src"), { recursive: true, force: true });
     } else {
       workspace = mkdtempSync(join(tmpdir(), "gopurs-native-build-"));
@@ -140,19 +131,14 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
     const config = nativeWorkspaceConfig(root, { libraryRoot });
     writeFileSync(join(workspace, "spago.yaml"), config);
     symlinkSync(join(root, "src"), join(workspace, "src"), "dir");
-    const typedBin = join(workspace, "typed-bin");
-    mkdirSync(typedBin);
-    symlinkSync(compiler, join(typedBin, "purs"));
-    const typedEnvironment = { ...environment, PATH: typedBin + delimiter + environment.PATH };
     const output = join(workspace, "output");
     console.log(`Native bootstrap workspace: ${workspace}`);
-    console.log(`TAST compiler: ${compiler}`);
 
     if (useNativeHost) {
       await runStage("node-runtime", "npm", ["run", "build:runtime"], { cwd: root });
     } else if (process.env.GOPURS_PBO_DIR) {
       // Spago excludes .spago from workspace discovery, so this JS package
-      // cannot become a duplicate package in the parent TAST build.
+      // cannot become a duplicate package in the parent native build.
       const nodeWorkspace = join(workspace, ".spago", "node-bootstrap");
       mkdirSync(nodeWorkspace, { recursive: true });
       writeFileSync(join(nodeWorkspace, "spago.yaml"), nodeWorkspaceConfig(root));
@@ -180,12 +166,7 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
     } else {
       await runStage("node-backend", "npm", ["run", "build"], { cwd: root });
     }
-    await runStage("typed-corefn", "spago", ["build"], { cwd: workspace, env: typedEnvironment });
-    stage = "verify-tast";
-    const { modules, types } = verifyTypedOutput(output, compiler);
-    const verification = `Verified TAST from ${compiler}: ${modules} modules, ${types} types\n`;
-    writeFileSync(join(workspace, "verify-tast.log"), verification);
-    console.log(verification.trimEnd());
+    await runStage("spago-fetch", "spago", ["fetch"], { cwd: workspace });
 
     await runStage("native-parser", process.execPath, [join(root, "tools/build/prepare-native-output.mjs"), output], {
       cwd: root,
@@ -197,7 +178,10 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
       GOPURS_EMIT_PPROF: environment.GOPURS_EMIT_PPROF ?? "1",
     };
     if (useNativeHost) {
-      await runStage("generate-go", join(root, "bin/gopurs"), ["--main", "Main"], { cwd: workspace, env: generateEnv });
+      await runStage("generate-go", join(root, "bin/gopurs"), ["--spago", "--main", "Main"], {
+        cwd: workspace,
+        env: generateEnv,
+      });
     } else {
       const nodeHeapFlag = /--max-old-space-size(?:=|\s)/.test(generateEnv.NODE_OPTIONS ?? "")
         ? []
@@ -205,7 +189,7 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
       await runStage(
         "generate-go",
         process.execPath,
-        [...nodeHeapFlag, "--stack-size=65536", join(root, "bin/gopurs.js"), "--main", "Main"],
+        [...nodeHeapFlag, "--stack-size=65536", join(root, "bin/gopurs.js"), "--spago", "--main", "Main"],
         { cwd: workspace, env: generateEnv },
       );
     }
@@ -254,5 +238,5 @@ await buildNative({
   keepWorkspace: args.includes("--keep-workspace"),
   selfHost: args.includes("--self-host"),
   fixedPoint: args.includes("--fixed-point"),
-  legacy: args.includes("--legacy"),
+  fromJs: args.includes("--from-js"),
 });

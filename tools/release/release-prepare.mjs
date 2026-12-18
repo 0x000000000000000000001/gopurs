@@ -152,8 +152,9 @@ function main() {
     if (!existsSync(join(root, file))) throw new Error(`Missing release input: ${file}`);
   }
   const sources = json("bootstrap-sources.json");
-  if (json("flake.lock").nodes["purs-tast"]?.locked?.rev !== sources.compiler.rev)
-    throw new Error("Nix and bootstrap TAST compiler revisions differ");
+  const spagoLock = json("spago.lock");
+  if (sources.frontend?.rev && spagoLock.packages?.mu?.rev !== sources.frontend.rev)
+    throw new Error("spago.lock and bootstrap-sources.json mu frontend revisions differ");
   const nativeInfo = command("go", ["version", "-m", options.native]).trim().split("\n");
   // The first line names the supplied file. Keep only its Go version so build
   // metadata does not expose a maintainer's absolute checkout path.
@@ -197,8 +198,7 @@ function main() {
       component.externalReferences = [{ type: "distribution", url: entry.resolved }];
     components.push(component);
   }
-  const spago = json("spago.lock");
-  for (const [name, entry] of Object.entries(spago.packages)) {
+  for (const [name, entry] of Object.entries(spagoLock.packages)) {
     const component = {
       type: "library",
       "bom-ref": `purescript:${name}`,
@@ -211,12 +211,11 @@ function main() {
     components.push(component);
   }
   for (const [name, source] of Object.entries({
-    "purs-tast": sources.compiler,
     ...(sources.rustHost?.purust ? { purust: sources.rustHost.purust } : {}),
     ...Object.fromEntries(Object.entries(sources.libraries).map(([name, source]) => [`gopurs-${name}`, source])),
   })) {
     const component = {
-      type: name === "purs-tast" || name === "purust" ? "application" : "library",
+      type: name === "purust" ? "application" : "library",
       "bom-ref": `bootstrap:${name}`,
       name,
       version: source.rev ?? source.sha256 ?? "vendored",

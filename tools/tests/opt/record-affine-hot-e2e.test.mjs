@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const modes = [
@@ -40,12 +40,9 @@ test("native fast wrappers retain source behavior and warm-cache removal when el
     if (completed === modes.length && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1")
       rmSync(workspace, { recursive: true, force: true });
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -93,7 +90,7 @@ test("native fast wrappers retain source behavior and warm-cache removal when el
       const go = (label) => run(label, "go", ["run", "./main"], join(directory, "output"));
       const js = (label) =>
         run(label, "node", ["--input-type=module", "-e", 'import {main} from "./output/Main/index.js";main();']);
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const before = js("source-before");
       for (const profile of ["release", "dev"]) {
         compile(profile);
@@ -105,7 +102,7 @@ test("native fast wrappers retain source behavior and warm-cache removal when el
       }
       // The ABI is identical, but increment2 exceeds the admitted small wrapper.
       writeFileSync(subject, readFileSync(subject, "utf8").replace("snapshot.total + 1", "snapshot.total + 2"));
-      run("frontend-changed", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const after = js("source-after");
       assert.notEqual(after, before);
       compile("release");

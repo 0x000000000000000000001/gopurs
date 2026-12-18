@@ -16,7 +16,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 import { sourceVariants } from "../../harness/cache-source-variants.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -48,12 +48,9 @@ test("dev and release preserve semantics, coexist, and match clean builds after 
     if (passed && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1") rmSync(workspace, { recursive: true, force: true });
     else console.log(`Build profiles workspace: ${workspace}`);
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
     ...baseEnv,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOPURS_GO_PACKAGES: "1",
     GOPURS_GO_PACKAGE_OVERLAY: "1",
     GOPURS_BUILD_MANIFEST: "1",
@@ -136,7 +133,7 @@ effectOrder = do
     );
   }
   writeSources(states[0]);
-  run("frontend-initial", "spago", ["build", "-q", "--offline"]);
+  buildFixtureFrontend(root, directory, env, { jsOracle: false });
   const tast = join(workspace, "tast");
   cpSync(output, tast, { recursive: true });
   for (const mode of modes)
@@ -232,7 +229,7 @@ effectOrder = do
       }
       for (const state of states.slice(1)) {
         writeSources(state);
-        run(`${mode.name}-${state.label}-frontend`, "spago", ["build", "-q", "--offline"]);
+        buildFixtureFrontend(root, directory, { ...env, ...host }, { jsOracle: false });
         for (const profile of ["dev", "release"]) {
           build(`${state.label}-${profile}`, [`--${profile}`]);
           const incremental = generated(output);

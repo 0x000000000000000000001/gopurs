@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const compiler = resolve(process.env.GOPURS_COMPILER_ROOT || join(root, '../..'));
 const libraries = resolve(process.env.GOPURS_LIBRARY_ROOT || join(compiler, '..'));
 const { corePackages } = await import(pathToFileURL(join(compiler, 'tools/harness/test-workspace.mjs')));
-const { findTypedCompiler } = await import(pathToFileURL(join(compiler, 'tools/build/native-workspace.mjs')));
 const profile = process.argv.includes('--dev') ? 'dev' : 'release';
 const race = process.argv.includes('--race');
 const workspace = mkdtempSync(join(tmpdir(), 'gopurs-task-build-'));
 const destination = join(root, '.build');
-mkdirSync(join(workspace, 'bin'));
 mkdirSync(join(destination, 'logs'), { recursive: true });
-symlinkSync(findTypedCompiler(compiler, process.env.GOPURS_PURS), join(workspace, 'bin/purs'));
 cpSync(join(root, 'src'), join(workspace, 'src'), { recursive: true });
 
 const dependencies = ['aff', 'argonaut-codecs', 'arrays', 'console', 'effect', 'either', 'exceptions',
@@ -36,7 +33,7 @@ writeFileSync(join(workspace, 'spago.yaml'),
   'workspace:\n  packageSet:\n    registry: 77.10.1\n  extraPackages:\n' +
   overrides.map(name => `    ${name}:\n      path: ${JSON.stringify(join(snapshots, 'gopurs-' + name))}\n`).join(''));
 
-const env = { ...process.env, PATH: [join(workspace, 'bin'), process.env.PATH].join(delimiter),
+const env = { ...process.env,
   GOPURS_JS: process.env.GOPURS_JS || '1', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
   GOPURS_GO_PACKAGES: process.env.GOPURS_GO_PACKAGES || '0',
   GOWORK: 'off', GOPURS_PBO_JOBS: '2', GOPURS_PREPARE_JOBS: '2' };
@@ -87,10 +84,10 @@ function stageGoOutput() {
 }
 
 console.log(`Workspace: ${workspace}`);
-run('frontend', 'spago', ['build', ...(process.env.GOPURS_OFFLINE === '1' ? ['--offline'] : [])]);
+run('frontend', 'spago', ['fetch', ...(process.env.GOPURS_OFFLINE === '1' ? ['--offline'] : [])]);
 run('go-dependencies', process.execPath, [join(compiler, 'tools/library-go-dependencies.mjs'),
   join(workspace, 'output'), ...overrides.map(name => join(snapshots, 'gopurs-' + name))]);
-run('generate', join(compiler, 'bin/gopurs'), ['--' + profile, '--main', 'Main']);
+run('generate', join(compiler, 'bin/gopurs'), ['--spago', '--' + profile, '--main', 'Main']);
 // Build the exact standalone snapshot before replacing the checked-in output.
 // Development builds keep the release snapshot intact.
 const goOutput = profile === 'release' ? stageGoOutput() : join(workspace, 'output');

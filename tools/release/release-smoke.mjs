@@ -23,16 +23,13 @@ for (let index = 2; index < process.argv.length; index++) {
   const arg = process.argv[index];
   if (arg === "--help") {
     console.log(
-      "Usage: node tools/release/release-smoke.mjs --package FILE.tgz [--native FILE] [--hosts javascript,native] [--purs FILE] [--official-purs FILE] [--report FILE] [--keep-workspace]\nInstalls only the tarball, then compiles and runs a fresh TAST/Go FFI application with its JS and native hosts.",
+      "Usage: node tools/release/release-smoke.mjs --package FILE.tgz [--native FILE] [--hosts javascript,native] [--official-purs FILE] [--report FILE] [--keep-workspace]\nInstalls only the tarball, then compiles and runs a fresh PureScript/Go FFI application via the embedded mu frontend with its JS and native hosts.",
     );
     process.exit(0);
   }
   if (arg === "--keep-workspace") options.keep = true;
   else if (arg === "--hosts" && process.argv[index + 1]) options.hosts = process.argv[++index].split(",");
-  else if (
-    ["--package", "--native", "--purs", "--official-purs", "--report"].includes(arg) &&
-    process.argv[index + 1]
-  ) {
+  else if (["--package", "--native", "--official-purs", "--report"].includes(arg) && process.argv[index + 1]) {
     options[arg.slice(2)] = resolve(process.argv[++index]);
   } else throw new Error(`Unknown or incomplete option: ${arg}`);
 }
@@ -41,7 +38,6 @@ if (!hosts.length || hosts.some((host) => !["javascript", "native"].includes(hos
   throw new Error("--hosts accepts javascript,native");
 if (!options.package || (hosts.includes("native") && !options.native))
   throw new Error("--package is required; native testing also requires --native");
-const compiler = options.purs ?? process.env.GOPURS_PURS ?? "purs";
 const officialCompiler = findOfficialCompiler(
   fileURLToPath(new URL("../../", import.meta.url)),
   options["official-purs"],
@@ -157,11 +153,8 @@ try {
       application,
     ).trim();
     assert.equal(oracle, "packaged result\npackaged result\n2\npackaged error");
-    run(compiler, ["compile", ...sources, "--codegen", "corefn"], application);
-    const tast = JSON.parse(readFileSync(join(application, "output/Main/corefn.json"), "utf8"));
-    for (const field of ["typeTable", "dataDecls", "classDecls"])
-      assert.ok(Array.isArray(tast[field]), "missing TAST " + field);
     const driver = host === "javascript" ? join(workspace, "node_modules/.bin/gopurs") : join(installed, "bin/gopurs");
+    const sourceArgs = sources.flatMap((file) => ["--sources", file]);
     const output = join(application, "output");
     const execute = (label, expectedResult, expectsError) => {
       const binary = join(application, "hello");
@@ -171,15 +164,18 @@ try {
       const tested = run("go", ["test", "-race", "-count=1", "-timeout=20s", "./purescript"], output);
       writeFileSync(join(workspace, "logs", host + "-" + label + ".log"), tested);
     };
-    run(driver, ["--main", "Main"], application);
+    run(driver, [...sourceArgs, "--emit-tcorefn", "--main", "Main"], application);
     assert.match(
       readFileSync(join(workspace, commands.at(-1).log), "utf8"),
       /cache miss/,
       "fresh application unexpectedly reused a cache",
     );
+    const tast = JSON.parse(readFileSync(join(application, "output/Main/corefn.json"), "utf8"));
+    for (const field of ["typeTable", "dataDecls", "classDecls"])
+      assert.ok(Array.isArray(tast[field]), "missing TAST " + field);
     execute("cold", "packaged result", true);
     const cold = generatedHashes(output);
-    run(driver, ["--main", "Main"], application);
+    run(driver, [...sourceArgs, "--main", "Main"], application);
     assert.match(
       readFileSync(join(workspace, commands.at(-1).log), "utf8"),
       /cache hit/,
@@ -188,14 +184,14 @@ try {
     assert.deepEqual(generatedHashes(output), cold, "warm cache changed emitted Go");
     execute("warm", "packaged result", true);
     writeFileSync(join(source, "Main.go"), ordinarySource("changed"));
-    run(driver, ["--main", "Main"], application);
+    run(driver, [...sourceArgs, "--main", "Main"], application);
     assert.notDeepEqual(generatedHashes(output), cold, "signature edit reused stale Go");
     execute("signature-change", "changed result", false);
     const committed = readFileSync(join(output, ".gopurs-cache/current.json"), "utf8");
     writeFileSync(join(source, "Main.go"), ordinarySource("invalid"));
     let diagnostic = "";
     try {
-      run(driver, ["--main", "Main"], application);
+      run(driver, [...sourceArgs, "--main", "Main"], application);
     } catch (error) {
       diagnostic = String(error.stdout ?? "") + String(error.stderr ?? "");
     }
@@ -209,7 +205,7 @@ try {
     );
     writeFileSync(join(workspace, "logs", host + "-invalid-signature.log"), diagnostic);
     writeFileSync(join(source, "Main.go"), ordinarySource("original"));
-    run(driver, ["--main", "Main"], application);
+    run(driver, [...sourceArgs, "--main", "Main"], application);
     execute("recovery", "packaged result", true);
     assert.deepEqual(generatedHashes(output), cold, "recovery did not restore the original emitted Go");
     results.push({
@@ -233,7 +229,7 @@ try {
           tests: results,
           node: process.version,
           go: run("go", ["version"], workspace).trim(),
-          typedCompiler: { path: compiler, version: run(compiler, ["--version"], workspace).trim() },
+          frontend: "mu (embedded)",
           officialCompiler: { path: officialCompiler, version: run(officialCompiler, ["--version"], workspace).trim() },
           packageSHA256: hash(readFileSync(options.package)),
           commands,

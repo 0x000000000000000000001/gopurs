@@ -27,7 +27,7 @@ function fixture(t) {
   const json = (path, value) => write(path, JSON.stringify(value));
   const pin = (name, letter) => ({ url: `https://github.com/example/${name}.git`, rev: letter.repeat(40) });
   const sources = {
-    compiler: pin("purescript", "a"),
+    frontend: pin("mu", "a"),
     libraries: {
       prelude: pin("gopurs-prelude", "b"),
       effect: pin("gopurs-effect", "f"),

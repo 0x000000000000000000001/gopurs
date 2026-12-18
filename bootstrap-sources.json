@@ -1,12 +1,8 @@
 {
   "schema": 1,
-  "compiler": {
-    "url": "https://github.com/0x000000000000000000001/purescript.git",
-    "rev": "ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080"
-  },
   "frontend": {
     "url": "https://github.com/0x000000000000000000001/mu.git",
-    "rev": "2b38143ba5d95d2684376741d33b8b290f35f020"
+    "rev": "bb2540203cb308e7e487e46bb7a774ccf10e83d0"
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",

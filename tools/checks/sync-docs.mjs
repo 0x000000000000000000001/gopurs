@@ -16,7 +16,7 @@ function metadata(root) {
     throw new Error("package.json: unsupported documentation version");
   const sources = read("bootstrap-sources.json");
   for (const [name, pin] of [
-    ["compiler", sources.compiler],
+    ["frontend", sources.frontend],
     ...["prelude", "effect", "console", "arrays", "strings"].map((name) => [name, sources.libraries?.[name]]),
   ]) {
     if (

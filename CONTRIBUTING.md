@@ -14,16 +14,14 @@ Application users only need the standalone `gopurs` binary and Go `1.27+`
 full repository test suites:
 
 - Go `1.27.0+` (and Git / Bash);
-- Node.js `24.8.0` (see `.nvmrc`) for the JavaScript host bundle (`bin/gopurs.js`)
-  and Node test runners;
-- Optional: the typed PureScript compiler fork (`GOPURS_PURS`) and Spago `1.0.x`
-  for legacy `--from-corefn` fixture/snapshot suites.
+- Node.js `24.8.0` (see `.nvmrc`) and Spago `1.0.x` for the JavaScript host
+  bundle (`bin/gopurs.js`), package fetching, and Node test runners.
 
 Install compiler development dependencies and rebuild hosts:
 
 ```bash
-npm ci                                      # Build bin/gopurs.js
-bash tools/bootstrap-selfhosted.sh --install # Self-host bin/gopurs-native (pure Go, 2-stage fixed point)
+npm ci                                            # Build bin/gopurs.js
+bash tools/build/bootstrap-selfhosted.sh --install # Self-host bin/gopurs-native (pure Go, 2-stage fixed point)
 ```
 
 To fetch the pinned `gopurs-*` Go library checkouts next to this repository:
@@ -44,7 +42,7 @@ npm run test:launcher
 npm run test:package
 ```
 
-With the typed compiler and library checkouts available, run the broader suites
+With the library checkouts available, run the broader suites
 listed in `package.json` (`test:cli`, `test:profiles`, `test:cache`,
 `test:runner`, and the Go tests under `tools/build-cache` and `tools/c1c`).
 

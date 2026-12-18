@@ -12,7 +12,7 @@ import { Nothing } from "../../../output/Data.Maybe/index.js";
 import * as Aff from "../../../output/Effect.Aff/index.js";
 import * as Prepare from "../../../output/Gopurs.Driver.Prepare/index.js";
 import * as Wire from "../../../output/Gopurs.Cache.Wire/index.js";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const runAff = (action) =>
@@ -37,19 +37,16 @@ test("resident preparation retracts and adds specializations after a caller body
     join(source, "Generic.purs"),
     "module Generic (ignore) where\nignore :: forall a. a -> Int\nignore _ = 42\n",
   );
-  const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
   function compile(argument) {
     writeFileSync(
       join(source, "Caller.purs"),
       `module Caller (answer) where\nimport Generic (ignore)\nanswer :: Int\nanswer = ignore ${argument}\n`,
     );
-    const result = spawnSync(
-      compiler,
-      ["compile", "--codegen", "corefn", "--output", output, join(source, "Generic.purs"), join(source, "Caller.purs")],
-      { cwd: workspace, encoding: "utf8", timeout: 30000 },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+    emitTypedCorefn(root, workspace, process.env, {
+      sources: [join("src", "Generic.purs"), join("src", "Caller.purs")],
+      outputDir: "output",
+      fetch: false,
+    });
   }
   const full = () => runAff(Prepare.prepareModulesWithCache(output)(2)(1)(Nothing.value)(Map.empty));
   const delta = (previous) => runAff(Prepare.prepareModulesDelta(output)(2)(1)(Nothing.value)(Map.empty)(previous));

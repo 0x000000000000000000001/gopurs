@@ -9,7 +9,6 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,12 +82,8 @@ fs.appendFileSync(process.env.MOCK_LOG, JSON.stringify({ name, args, cwd: proces
 if (process.env.MOCK_FAIL === name) process.exit(42);
 if (name === 'go' && process.env.MOCK_FAIL_GO_COMMAND === args[0]) process.exit(42);
 if (name === 'spago') {
-  fs.mkdirSync('output/Main', { recursive: true });
   fs.mkdirSync('output/main', { recursive: true });
   fs.writeFileSync('output/main/main.go', 'package main');
-  fs.writeFileSync('output/Main/corefn.json', JSON.stringify(process.env.MOCK_UNTYPED ? {} : {
-    typeTable: ['Int'], dataDecls: [], classDecls: [],
-  }));
 }
 if (process.env.MOCK_PAUSE === name) {
   const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -114,13 +109,7 @@ if (process.env.MOCK_PAUSE === name) {
 }
 `;
   for (const name of ["npm", "spago", "purs", "go"]) put(join(localBin, name), mockTool, 0o755);
-  const fork = join(temporary, "checkout/purescript/.stack-work/dist/mock/ghc-test/build/purs/purs");
-  const staleFork = join(temporary, "checkout/purescript/.stack-work/dist/other/ghc-old/build/purs/purs");
-  const explicitFork = join(temporary, "explicit-typed-purs");
-  for (const file of [fork, staleFork, explicitFork, join(root, "bin/gopurs"), join(root, "bin/gopurs.js")])
-    put(file, mockTool, 0o755);
-  utimesSync(staleFork, 1, 1);
-  utimesSync(fork, 2, 2);
+  for (const file of [join(root, "bin/gopurs"), join(root, "bin/gopurs.js")]) put(file, mockTool, 0o755);
   const binary = join(root, "bin/gopurs-native");
   put(binary, "old-native-binary", 0o755);
   put(
@@ -138,9 +127,7 @@ appendFileSync(process.env.MOCK_LOG, JSON.stringify({ name: 'parser' }) + '\\n')
     MOCK_READY: ready,
     MOCK_FAIL: "",
     MOCK_FAIL_GO_COMMAND: "",
-    MOCK_UNTYPED: "",
     MOCK_PAUSE: "",
-    GOPURS_PURS: "",
     GOPURS_PBO_DIR: "",
     GOPURS_LIBRARY_ROOT: join(temporary, "checkout/gopurs"),
     ...overrides,
@@ -180,37 +167,35 @@ appendFileSync(process.env.MOCK_LOG, JSON.stringify({ name: 'parser' }) + '\\n')
     });
     return { child, completed };
   };
-  return { run, start, ready, root, put, fork, explicitFork, localBin, binary };
+  return { run, start, ready, root, put, localBin, binary };
 }
 
-for (const explicit of [false, true]) {
-  test(`native helper separates Node and TAST compilers (${explicit ? "GOPURS_PURS" : "local discovery"})`, (t) => {
-    const f = fixture(t);
-    const result = f.run(explicit ? { GOPURS_PURS: f.explicitFork } : {});
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.deepEqual(
-      result.calls.map((call) => call.name),
-      ["npm", "spago", "parser", "gopurs.js", "go"],
-    );
-    const selected = realpathSync(explicit ? f.explicitFork : f.fork);
-    for (const call of result.calls.filter((call) => call.name !== "parser")) {
-      assert.equal(call.purs, call.name === "spago" ? selected : realpathSync(join(f.localBin, "purs")));
-    }
-    assert.equal(realpathSync(join(result.workspace, "typed-bin/purs")), selected);
-    const config = readFileSync(join(result.workspace, "spago.yaml"), "utf8");
-    assert.doesNotMatch(config, /^  test:/m);
-    assert.match(config, /registry: 77\.10\.1/);
-    for (const name of ["backend-optimizer", "aff", "argonaut-codecs", "ordered-collections", "node-process"]) {
-      assert.ok(config.includes(`    ${name}:\n`), `missing local override ${name}`);
-    }
-    assert.doesNotMatch(config, /    gopurs-node-process:/);
-    assert.equal(readFileSync(f.binary, "utf8"), "new-native-binary");
-    assert.ok(statSync(f.binary).mode & 0o100, "published binary must be executable");
-  });
-}
+test("native helper builds the JS seed and invokes embedded mu via --spago", (t) => {
+  const f = fixture(t);
+  const result = f.run({}, ["--keep-workspace", "--from-js"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(
+    result.calls.map((call) => call.name),
+    ["npm", "spago", "parser", "gopurs.js", "go"],
+  );
+  assert.deepEqual(result.calls[1].args, ["fetch"]);
+  assert.deepEqual(result.calls[3].args, ["--spago", "--main", "Main"]);
+  for (const call of result.calls.filter((call) => call.name !== "parser")) {
+    assert.equal(call.purs, realpathSync(join(f.localBin, "purs")));
+  }
+  const config = readFileSync(join(result.workspace, "spago.yaml"), "utf8");
+  assert.doesNotMatch(config, /^  test:/m);
+  assert.match(config, /registry: 77\.10\.1/);
+  for (const name of ["backend-optimizer", "aff", "argonaut-codecs", "ordered-collections", "node-process"]) {
+    assert.ok(config.includes(`    ${name}:\n`), `missing local override ${name}`);
+  }
+  assert.doesNotMatch(config, /    gopurs-node-process:/);
+  assert.equal(readFileSync(f.binary, "utf8"), "new-native-binary");
+  assert.ok(statSync(f.binary).mode & 0o100, "published binary must be executable");
+});
 
 for (const hasExtraPackages of [false, true]) {
-  test(`native helper uses explicit PBO for the Node seed and TAST (${hasExtraPackages ? "existing" : "new"} overrides)`, (t) => {
+  test(`native helper uses explicit PBO for the Node seed and native workspace (${hasExtraPackages ? "existing" : "new"} overrides)`, (t) => {
     const f = fixture(t);
     const optimizer = join(dirname(f.root), "local-pbo");
     f.put(join(optimizer, "spago.yaml"), "package:\n  name: backend-optimizer\n");
@@ -266,23 +251,22 @@ for (const hasExtraPackages of [false, true]) {
       "app",
     ]);
     assert.equal(result.calls[3].cwd, realpathSync(result.workspace));
-    assert.equal(result.calls[3].purs, realpathSync(f.fork));
+    assert.deepEqual(result.calls[3].args, ["fetch"]);
     assert.equal(readFileSync(f.binary, "utf8"), "new-native-binary");
   });
 }
 
-test("native helper rejects untyped CoreFn before Go generation", (t) => {
+test("native helper stops before Go generation when gopurs.js fails", (t) => {
   const f = fixture(t);
-  const result = f.run({ MOCK_UNTYPED: "1" });
+  const result = f.run({ MOCK_FAIL: "gopurs.js" });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /failed during verify-tast/);
-  assert.match(result.stderr, /lacks TAST type metadata/);
+  assert.match(result.stderr, /failed during generate-go/);
   assert.deepEqual(
     result.calls.map((call) => call.name),
-    ["npm", "spago"],
+    ["npm", "spago", "parser", "gopurs.js"],
   );
   assert.equal(readFileSync(f.binary, "utf8"), "old-native-binary");
-  assert.ok(existsSync(join(result.workspace, "typed-corefn.log")), "failure logs must remain available");
+  assert.ok(existsSync(join(result.workspace, "generate-go.log")), "failure logs must remain available");
 });
 
 test("native helper preserves the published binary when Go compilation fails", (t) => {

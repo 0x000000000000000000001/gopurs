@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
@@ -12,7 +12,6 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const compiler = resolve(process.env.GOPURS_COMPILER_ROOT || join(root, '../..'));
 const libraries = resolve(process.env.GOPURS_LIBRARY_ROOT || join(compiler, '..'));
 const { corePackages } = await import(pathToFileURL(join(compiler, 'tools/harness/test-workspace.mjs')));
-const { findTypedCompiler } = await import(pathToFileURL(join(compiler, 'tools/build/native-workspace.mjs')));
 
 test('compiled killFiber drains the HTTP handler before releasing its outer resource', { timeout: 240000 }, async t => {
   const workspace = mkdtempSync(join(tmpdir(), 'gopurs-http-cancellation-'));
@@ -21,8 +20,7 @@ test('compiled killFiber drains the HTTP handler before releasing its outer reso
     if (passed && process.env.GOPURS_TEST_KEEP_WORKSPACE !== '1') rmSync(workspace, { recursive: true, force: true });
     else t.diagnostic(`Cancellation workspace retained: ${workspace}`);
   });
-  for (const path of ['bin', 'logs', 'src/Test', 'src/Example', '.spago/ports']) mkdirSync(join(workspace, path), { recursive: true });
-  symlinkSync(findTypedCompiler(compiler, process.env.GOPURS_PURS), join(workspace, 'bin/purs'));
+  for (const path of ['logs', 'src/Test', 'src/Example', '.spago/ports']) mkdirSync(join(workspace, path), { recursive: true });
   for (const extension of ['purs', 'go', 'js']) {
     cpSync(join(root, 'test/cancellation.' + extension), join(workspace, 'src/Test/Cancellation.' + extension));
     cpSync(join(root, 'src/Example/HTTP.' + extension), join(workspace, 'src/Example/HTTP.' + extension));
@@ -39,7 +37,7 @@ test('compiled killFiber drains the HTTP handler before releasing its outer reso
     'workspace:\n  packageSet:\n    registry: 77.10.1\n  extraPackages:\n' +
     overrides.map(name => `    ${name}:\n      path: ${JSON.stringify(join(snapshots, 'gopurs-' + name))}\n`).join(''));
   const env = {
-    ...process.env, PATH: [join(workspace, 'bin'), join(compiler, 'node_modules/.bin'), process.env.PATH].join(delimiter),
+    ...process.env, PATH: [join(compiler, 'node_modules/.bin'), process.env.PATH].join(delimiter),
     GOPURS_JS: '1', GOPURS_RUST: '0', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
     GOPURS_PREPARE_JOBS: '2', GOPURS_PBO_JOBS: '2', GOPURS_EMIT_JOBS: '2', GOWORK: 'off',
   };
@@ -52,10 +50,10 @@ test('compiled killFiber drains the HTTP handler before releasing its outer reso
     assert.ifError(result.error);
     assert.equal(result.status, 0, `${label}\n${log}`);
   }
-  run('frontend', 'spago', ['build', '-q', ...(process.env.GOPURS_OFFLINE === '1' ? ['--offline'] : [])]);
+  run('frontend', 'spago', ['fetch', ...(process.env.GOPURS_OFFLINE === '1' ? ['--offline'] : [])]);
   run('dependencies', process.execPath, [join(compiler, 'tools/library-go-dependencies.mjs'), join(workspace, 'output'),
     ...overrides.map(name => join(snapshots, 'gopurs-' + name))]);
-  run('generate', join(compiler, 'bin/gopurs'), ['--release', '--main', 'Test.Cancellation']);
+  run('generate', join(compiler, 'bin/gopurs'), ['--spago', '--release', '--main', 'Test.Cancellation']);
   const binary = join(workspace, 'cancellation-test');
   run('build-race', 'go', ['build', '-race', '-mod=readonly', '-o', binary, './main'], join(workspace, 'output'),
     { GOPROXY: 'off', GONOPROXY: 'none', GOSUMDB: 'off', GOTOOLCHAIN: 'local' });

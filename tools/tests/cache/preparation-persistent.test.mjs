@@ -34,10 +34,9 @@ import * as Persistent from "../../../output/Gopurs.Driver.Prepare.Persistent/in
 import * as Projection from "../../../output/Gopurs.Driver.Prepare.Projection/index.js";
 import * as Wire from "../../../output/Gopurs.Cache.Wire/index.js";
 import * as Manifest from "../../../output/Gopurs.Driver.Manifest/index.js";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
 const run = (action) =>
   new Promise((resolve, reject) =>
     Aff.runAff((result) => () => (result instanceof Left ? reject(result.value0) : resolve(result.value0)))(action)(),
@@ -88,20 +87,11 @@ function setup(t, sources, devMode = false) {
   const compile = (changes) => {
     Object.assign(sources, changes);
     for (const [name, text] of Object.entries(sources)) writeFileSync(join(src, name + ".purs"), text);
-    const result = spawnSync(
-      compiler,
-      [
-        "compile",
-        "--codegen",
-        "corefn",
-        "--output",
-        output,
-        ...Object.keys(sources).map((name) => join(src, name + ".purs")),
-      ],
-      { cwd: workspace, encoding: "utf8", timeout: 30000 },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+    emitTypedCorefn(root, workspace, process.env, {
+      sources: Object.keys(sources).map((name) => join("src", name + ".purs")),
+      outputDir: "output",
+      fetch: false,
+    });
     mkdirSync(session.cacheRoot, { recursive: true });
     stamp();
   };

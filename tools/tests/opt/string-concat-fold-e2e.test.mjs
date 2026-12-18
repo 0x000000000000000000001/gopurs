@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const modes = [
   { name: "js", GOPURS_JS: "1" },
@@ -38,12 +38,9 @@ test("concat folds preserve source Unicode results and imported callback invalid
     if (completed === modes.length && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1")
       rmSync(workspace, { recursive: true, force: true });
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -101,7 +98,7 @@ test("concat folds preserve source Unicode results and imported callback invalid
             name + " must preserve the stored/unknown consumer",
           );
       }
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const before = js("source-before");
       assert.equal(before.split("\n").length, 21);
       let initialAbi;
@@ -115,7 +112,7 @@ test("concat folds preserve source Unicode results and imported callback invalid
       }
       // Same ABI, new callback descriptor: cached imported callers must re-emit.
       writeFileSync(subject, readFileSync(subject, "utf8").replace("total * 33", "total * 37"));
-      run("frontend-changed", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const after = js("source-after");
       assert.notEqual(after, before);
       compile("release");

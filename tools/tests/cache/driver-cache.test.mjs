@@ -22,7 +22,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 import { packageSourceSections } from "../../harness/test-snapshots.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -116,9 +116,6 @@ test("driver cache transitions equal clean generation in every supported host mo
     if (passed && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1") rmSync(workspace, { recursive: true, force: true });
     else console.log(`Driver cache workspace retained: ${workspace}`);
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const fixture = prepareFixture(
     root,
     workspace,
@@ -135,13 +132,7 @@ test("driver cache transitions equal clean generation in every supported host mo
   );
   writeFileSync(join(directory, "src/Extra.js"), "export const echo = value => value;\n");
   writeFileSync(join(directory, "src/Extra.go"), "func Echo(value string) string { return value }\n");
-  const front = spawnSync("spago", ["build", "-q"], {
-    cwd: directory,
-    encoding: "utf8",
-    timeout: 120000,
-    env: { ...baseEnvironment, PATH: typedBin + delimiter + baseEnvironment.PATH },
-  });
-  assert.equal(front.status, 0, front.stdout + front.stderr);
+  emitTypedCorefn(root, directory, baseEnvironment);
   const tast = join(workspace, "tast");
   cpSync(output, tast, { recursive: true });
   const moduleCount = readdirSync(tast, { withFileTypes: true }).filter(

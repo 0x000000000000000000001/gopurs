@@ -1,8 +1,8 @@
 import { accessSync, constants, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// PATH normally contains the TAST frontend in the development/release shell.
-// The JavaScript oracle must use the independently installed stock frontend.
+// Locate the independently installed stock PureScript compiler used to build
+// the JavaScript host bundle and run JavaScript semantic oracle checks.
 export function findOfficialCompiler(root, configured = process.env.GOPURS_OFFICIAL_PURS) {
   const candidate = configured ? resolve(configured) : join(root, "node_modules/purescript/purs.bin");
   try {

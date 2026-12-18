@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 import { hash as wireHash } from "../../../output/Gopurs.Cache.Wire/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -66,15 +66,12 @@ test("dev retains typed generic fallbacks across ADTs, records, dictionaries and
     else console.log(`Dev specialization workspace: ${workspace}`);
   });
   console.log(`Dev specialization workspace: ${workspace}`);
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const fixture = join(workspace, "Main.purs");
   writeFileSync(fixture, mainSource(5, false));
   const packages = corePackages(root);
   const env = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -202,7 +199,7 @@ score value = Helpers.consume value
             .map((entry) => [entry.name, entry.keys.toSorted()]),
         );
 
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, { ...env, GOPURS_JS: mode.GOPURS_JS }, { jsOracle: false });
       build("dev-initial", "dev");
       execute("dev-initial-execute", 5, false);
       console.log(
@@ -222,7 +219,7 @@ score value = Helpers.consume value
         ["removed-type", 6, false],
       ]) {
         writeFileSync(join(source, "Main.purs"), mainSource(seed, extra));
-        run(`${label}-frontend`, "spago", ["build", "-q", "--offline"]);
+        buildFixtureFrontend(root, directory, { ...env, GOPURS_JS: mode.GOPURS_JS }, { jsOracle: false });
         build(`${label}-dev`, "dev");
         execute(`${label}-execute`, seed, extra);
         assert.deepEqual(proof("dev").index, [], `${label}: a source edit must not reintroduce dev specializations`);

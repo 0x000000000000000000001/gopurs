@@ -20,7 +20,8 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler, verifyTypedOutput } from "../../build/native-workspace.mjs";
+import { verifyTypedOutput } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 import { sourceVariants } from "../../harness/cache-source-variants.mjs";
 import { preparationSourceVariants } from "../../harness/preparation-source-variants.mjs";
 import { packageSourceSections } from "../../harness/test-snapshots.mjs";
@@ -55,17 +56,12 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
   const logs = join(workspace, "logs");
   mkdirSync(logs);
   mkdirSync(join(workspace, "executables"));
-  const typedCompiler = findTypedCompiler(root, process.env.GOPURS_PURS),
-    typedHash = hash(readFileSync(typedCompiler));
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(typedCompiler, join(typedBin, "purs"));
   const baseEnv = {
     ...process.env,
     GOWORK: "off",
     GOPURS_PACK_PUBLICATION: "0",
     GOPURS_GO_PACKAGES: "0",
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
   };
   for (const key of [
     "GOPURS_ALLOC_PROFILE",
@@ -241,8 +237,8 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
   for (const [index, state] of states.entries()) {
     installSources(state.sources);
     rmSync(output, { recursive: true, force: true });
-    command("frontend-" + state.label, "spago", ["build", "-q"]);
-    const typed = verifyTypedOutput(output, typedCompiler);
+    emitTypedCorefn(root, directory, baseEnv, { fetch: index === 0 });
+    const typed = verifyTypedOutput(output, "mu");
     state.tast = tastInventory(output);
     state.snapshot = join(workspace, "states", state.label, "tast");
     mkdirSync(state.snapshot, { recursive: true });
@@ -268,10 +264,8 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
       sources: Object.fromEntries(Object.entries(state.sources).map(([name, text]) => [name, hash(text)])),
     });
   }
-  assert.equal(hash(readFileSync(typedCompiler)), typedHash);
   save(join(workspace, "frontend.json"), {
-    compiler: typedCompiler,
-    sha256: typedHash,
+    frontend: "mu",
     states: states.map((state) => state.label),
   });
   if (preparationCorpus) {

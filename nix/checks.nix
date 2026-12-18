@@ -12,9 +12,9 @@
     grep -q '\[gopurs\] error:.*output' error.log
     touch $out
   '';
-  application = pkgs.runCommand "gopurs-tast-go-application"
+  application = pkgs.runCommand "gopurs-mu-go-application"
     {
-      nativeBuildInputs = [ packages.purs-tast packages.gopurs packages.go packages.nodejs ];
+      nativeBuildInputs = [ packages.gopurs packages.go packages.nodejs ];
     } ''
     export HOME=$TMPDIR/home GOCACHE=$TMPDIR/go-cache GOTOOLCHAIN=local
     mkdir -p "$HOME" src
@@ -33,15 +33,16 @@
     import "fmt"
     func Main(_ any) any { fmt.Println("Hello from gopurs Nix"); return nil }
     GO
-    purs compile 'src/*.purs' --codegen corefn
+    gopurs --sources 'src/Effect.purs' --sources 'src/Main.purs' --emit-tcorefn --main Main --force
     node --input-type=module <<'JS'
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
     const tast = JSON.parse(readFileSync('output/Main/corefn.json', 'utf8'));
     for (const key of ['typeTable', 'dataDecls', 'classDecls']) assert.ok(key in tast, key);
     JS
+    rm -rf output
     for layout in 0 1; do
-      GOPURS_GO_PACKAGES=$layout gopurs --main Main --force
+      GOPURS_GO_PACKAGES=$layout gopurs --sources 'src/Effect.purs' --sources 'src/Main.purs' --main Main --force
       (cd output && go build -trimpath -o ../hello ./main)
       test "$(./hello)" = 'Hello from gopurs Nix'
     done

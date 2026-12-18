@@ -338,13 +338,13 @@ make network SDKs executable on Go/WASM. Rebuild each compiler host first.
 Additional Aff ownership/cancellation checks live in `gopurs-aff`:
 `node --test tools/tests/aff-native.test.mjs`.
 
-### External frontend (`--from-corefn` and compiler test suites)
+### Pre-generated CoreFn (`--emit-tcorefn` / `--from-corefn`)
 
-Autonomous `gopurs` embeds `mu` and needs no external `purs`. The Node test
-suites that exercise `--from-corefn` honor `GOPURS_PURS` to select the pinned
-typed `purs` fork; rebuilding `gopurs` does not install that external frontend.
-Different fork builds may both report `0.15.16`: verify the revision and
-rebuild frontend output cleanly when switching external frontends.
+Autonomous `gopurs` embeds `mu` and compiles PureScript sources directly in
+memory without any external `purs` binary. Tests that exercise `--from-corefn`
+emit typed `output/*/corefn.json` via `gopurs --emit-tcorefn` and use stock
+PureScript (`GOPURS_OFFICIAL_PURS` or `node_modules/purescript/purs.bin`)
+solely as the JavaScript semantic oracle.
 
 ### Test the packaged compiler
 
@@ -355,7 +355,7 @@ GOPURS_TEST_MODES=js,native-parallel node --test tools/tests/ffi/ffi-package.tes
 
 These checks install a real tarball with an empty npm cache and test migration,
 cold/reused caches, changed signatures, errors and recovery. `GOPURS_OFFICIAL_PURS`
-selects stock PureScript; `GOPURS_PURS` selects the typed fork.
+selects stock PureScript when comparing against the JavaScript oracle.
 `GOPURS_TEST_KEEP_WORKSPACE=1` retains reports and logs. The native binary is
 qualified separately from the package's parser/helper sources.
 

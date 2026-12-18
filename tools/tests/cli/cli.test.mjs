@@ -6,7 +6,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const launcher = join(root, "bin/gopurs");
@@ -48,12 +48,6 @@ test("CLI reports failures and preserves successful output across backends", asy
   assert.ok(existsSync(join(root, "bin/gopurs-native")), "run npm run build:native first");
   const workspace = createWorkspace();
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
-  // npm's frontend builds the JS host but need not emit TAST. Select the same
-  // typed compiler as the native bootstrap, including an explicit GOPURS_PURS.
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
-  const fixtureEnvironment = { ...environment, PATH: typedBin + delimiter + environment.PATH };
   const fixture = prepareFixture(
     root,
     workspace,
@@ -64,11 +58,10 @@ test("CLI reports failures and preserves successful output across backends", asy
   const output = join(fixture.directory, "output");
   const ffiPath = join(fixture.directory, "src/Main.go");
   const originalFfi = readFileSync(ffiPath, "utf8");
-  const compiled = run("spago", ["build", "-q"], fixture.directory, fixtureEnvironment);
-  assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+  emitTypedCorefn(root, fixture.directory, environment);
   assert.ok(
     Array.isArray(JSON.parse(readFileSync(join(output, "Main/corefn.json"), "utf8")).typeTable),
-    "the fixture requires the TAST-capable purs fork",
+    "the fixture requires TAST output",
   );
   const inputs = join(workspace, "tast-output");
   cpSync(output, inputs, { recursive: true });
@@ -217,8 +210,8 @@ test("CLI reports failures and preserves successful output across backends", asy
       join(fixture.directory, "spago.yaml"),
       "package:\n  name: minimal\n  dependencies: [prelude, effect]\nworkspace:\n  packageSet:\n    registry: 77.10.1\n",
     );
-    const frontend = run("spago", ["build", "-q"], fixture.directory, fixtureEnvironment);
-    assert.equal(frontend.status, 0, frontend.stdout + frontend.stderr);
+    rmSync(output, { recursive: true, force: true });
+    emitTypedCorefn(root, fixture.directory, environment);
     const minimalInputs = join(workspace, "minimal-inputs");
     cpSync(output, minimalInputs, { recursive: true });
     for (const js of ["1", "0"]) {
@@ -255,12 +248,7 @@ test("batch missing-FFI annotations are canonical across compiler hosts", (t) =>
   const source = sourceDirectory + "/Missing.purs";
   mkdirSync(join(workspace, sourceDirectory), { recursive: true });
   writeFileSync(join(workspace, source), "module Missing where\nforeign import missing :: String -> String\n");
-  const frontend = run(
-    findTypedCompiler(root, process.env.GOPURS_PURS),
-    ["compile", "--codegen", "corefn", source],
-    workspace,
-  );
-  assert.equal(frontend.status, 0, frontend.stdout + frontend.stderr);
+  emitTypedCorefn(root, workspace, environment, { sources: [source], fetch: false });
   const output = join(workspace, "output"),
     inputs = join(workspace, "tast");
   cpSync(output, inputs, { recursive: true });

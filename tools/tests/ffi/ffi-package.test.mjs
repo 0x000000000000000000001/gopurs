@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
 import { findOfficialCompiler } from "../../release/official-compiler.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -35,8 +34,6 @@ test("installed tarball preserves idiomatic FFI, migration and cache recovery", 
     join(root, "tools/release/release-smoke.mjs"),
     "--package",
     join(work, manifest.filename),
-    "--purs",
-    findTypedCompiler(root, process.env.GOPURS_PURS),
     "--official-purs",
     findOfficialCompiler(root),
     "--hosts",

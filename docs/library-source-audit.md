@@ -1,7 +1,7 @@
 # Library source review
 
-[`bootstrap-sources.json`](../bootstrap-sources.json) selects the typed
-compiler, optimizer and Go library ports by repository URL and exact commit.
+[`bootstrap-sources.json`](../bootstrap-sources.json) selects the `mu`
+frontend, optimizer and Go library ports by repository URL and exact commit.
 Review that manifest together with the dependency locks and
 [third-party notices](../THIRD_PARTY_NOTICES.md) when preparing a release.
 

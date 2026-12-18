@@ -46,7 +46,7 @@ import { listTestFiles, QUICK_TEST_FILES } from "../ci/gates.mjs";
 const root = repoRoot(import.meta.url);
 if (process.argv.includes("--help")) {
   showUsage(
-    "Usage: node tools/release/release-quality.mjs [--full [--phase core|fixtures --shard INDEX --shard-count COUNT]] [--report DIRECTORY]\nRequires a fresh JS/native build, typed purs and locked libraries. Core/all phases also require GOPURS_NATIVE_OUTPUT from --keep-workspace. --full without --phase runs the entire campaign. Partial phases never claim full qualification.",
+    "Usage: node tools/release/release-quality.mjs [--full [--phase core|fixtures --shard INDEX --shard-count COUNT]] [--report DIRECTORY]\nRequires a fresh JS/native build and locked libraries. Core/all phases also require GOPURS_NATIVE_OUTPUT from --keep-workspace. --full without --phase runs the entire campaign. Partial phases never claim full qualification.",
   );
 }
 const { full, phase, shard, report: reportOption } = qualityOptions(process.argv.slice(2));

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const modes = [
@@ -109,12 +109,9 @@ test("producer folds preserve source results, phases and imported descriptor cac
     if (completed === modes.length && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1")
       rmSync(workspace, { recursive: true, force: true });
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const environment = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -162,13 +159,13 @@ test("producer folds preserve source results, phases and imported descriptor cac
             cwd,
           ),
         );
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const oracle = javascript(directory);
       assert.deepEqual(oracle, expected());
       if (process.env.GOPURS_TEST_FRONTEND_ONLY !== "1")
         for (const [profileIndex, profile] of profiles.entries()) {
           writeFileSync(subject, original);
-          run(`${profile}-frontend`, "spago", ["build", "-q", "--offline"]);
+          buildFixtureFrontend(root, directory, env);
           run(profile, compiler, [`--${profile}`, "--main", "Main"]);
           const baselineSource = generatedText(join(directory, "output/purescript"));
           const before = snapshots(baselineSource);
@@ -191,7 +188,7 @@ test("producer folds preserve source results, phases and imported descriptor cac
           if (process.env.GOPURS_TEST_SKIP_INCREMENTAL === "1") continue;
           for (const [variantIndex, variant] of variants(original).entries()) {
             writeFileSync(subject, variant.source);
-            run(`${profile}-${variant.name}-frontend`, "spago", ["build", "-q", "--offline"]);
+            buildFixtureFrontend(root, directory, env);
             const changedOracle = javascript(directory);
             assert.deepEqual(changedOracle, variant.expected, `${variant.name}: independent source oracle`);
             run(`${profile}-${variant.name}-warm`, compiler, [`--${profile}`, "--main", "Main"], directory, {
@@ -216,7 +213,7 @@ test("producer folds preserve source results, phases and imported descriptor cac
               corePackages(root),
             ).directory;
             writeFileSync(join(clean, "src/Subject.purs"), variant.source);
-            run(`${profile}-${variant.name}-clean-frontend`, "spago", ["build", "-q", "--offline"], clean);
+            buildFixtureFrontend(root, clean, env);
             run(`${profile}-${variant.name}-clean`, compiler, [`--${profile}`, "--main", "Main"], clean);
             const rebuilt = parse(
               run(`${profile}-${variant.name}-clean-go`, "go", ["run", "./main"], join(clean, "output")),

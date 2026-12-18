@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend, buildJsOracle } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const modes = [
@@ -24,12 +24,9 @@ test("ordinary Go FFI preserves EffectFnAff semantics across hosts and profiles"
     if (completed === modes.length && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1")
       rmSync(workspace, { recursive: true, force: true });
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -100,7 +97,7 @@ func TestOrdinary(t *testing.T) {
   const referenceConfig = join(reference, "spago.yaml");
   writeFileSync(referenceConfig, readFileSync(referenceConfig, "utf8").replace(/^    aff:\n      path: .*\n/m, ""));
   const referenceRun = makeRunner(reference, { GOPURS_JS: "1" });
-  referenceRun("frontend", "spago", ["build", "-q", "--offline"]);
+  buildJsOracle(root, reference, env);
   assert.equal(
     referenceRun("javascript-reference", "node", [
       "--input-type=module",
@@ -114,7 +111,7 @@ func TestOrdinary(t *testing.T) {
     await t.test(mode.name, () => {
       const { directory } = prepareFixture(root, workspace, source, index, packages);
       const run = makeRunner(directory, mode);
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, { ...env, GOPURS_JS: mode.GOPURS_JS }, { jsOracle: false });
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
         assert.equal(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")), expected);

@@ -27,8 +27,9 @@ async function runFixture(fixture, options, processes, env) {
   const phase = (name, command, args, cwd = directory, display = false) =>
     processes.run(name, command, args, { cwd, env, display, log: join(directory, "logs", name + ".log") });
   // TestProcesses hides successful output and prints diagnostics on failure.
-  await phase("purescript", "spago", ["build"]);
+  await phase("purescript", "spago", ["fetch"]);
   await phase("generate-go", process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [
+    "--spago",
     "--main",
     "Main",
     ...(options.dev ? ["--dev"] : []),

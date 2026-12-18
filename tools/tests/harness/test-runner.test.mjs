@@ -230,8 +230,8 @@ test("Dev fixtures scope backend and Go flags, compare Dev snapshots and preserv
   assert.deepEqual(
     calls.filter((call) => call.phase === "gopurs").map((call) => call.args),
     [
-      ["--main", "Main", "--dev"],
-      ["--main", "Main", "--dev"],
+      ["--spago", "--main", "Main", "--dev"],
+      ["--spago", "--main", "Main", "--dev"],
     ],
   );
   assert(calls.filter((call) => call.phase === "gopurs").every((call) => call.packages === "0"));
@@ -272,8 +272,8 @@ test("Dev flags reach native and JS compiler hosts through the public launcher",
   assert.deepEqual(
     calls.map((call) => [call.tool, call.args]),
     [
-      ["gopurs-native", ["--main", "Main", "--dev"]],
-      ["gopurs.js", ["--main", "Main", "--dev"]],
+      ["gopurs-native", ["--spago", "--main", "Main", "--dev"]],
+      ["gopurs.js", ["--spago", "--main", "Main", "--dev"]],
     ],
   );
 });

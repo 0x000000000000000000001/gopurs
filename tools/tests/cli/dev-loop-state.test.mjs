@@ -3,12 +3,12 @@
 // spuriously report the quadratic representation-conversion regression.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { buildFixtureFrontend } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const modes = [
@@ -25,12 +25,9 @@ test("generic Dev loops retain linear allocation and complete 100000 steps", asy
     if (completed === modes.length && process.env.GOPURS_TEST_KEEP_WORKSPACE !== "1")
       rmSync(workspace, { recursive: true, force: true });
   });
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
     ...process.env,
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
     GOWORK: "off",
     GOPURS_DAEMON: "0",
     GOPURS_RESIDENT: "0",
@@ -73,7 +70,7 @@ test("generic Dev loops retain linear allocation and complete 100000 steps", asy
         assert.equal(result.status, 0, `${label}\n${result.stdout}\n${result.stderr}`);
         return result.stdout;
       };
-      run("frontend", "spago", ["build", "-q", "--offline"]);
+      buildFixtureFrontend(root, directory, env);
       const reference = run("javascript", "node", [
         "--input-type=module",
         "-e",

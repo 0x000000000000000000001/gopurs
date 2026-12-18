@@ -299,7 +299,7 @@ export const writeColdCache = (packPath) => (manifestPath) => (modKeys) => (ifac
   const wr1 = writePackEntries(packPath)(true)(items)();
   if (!wr1.ok) return wr1;
   const manContent =
-    "mu-externs-v2\n" +
+    "mu-externs-v3\n" +
     String(manifestEntries.length) +
     (manifestEntries.length > 0 ? "\n" + manifestEntries.join("\n") : "");
   return writeTextFile(manifestPath)(manContent)();

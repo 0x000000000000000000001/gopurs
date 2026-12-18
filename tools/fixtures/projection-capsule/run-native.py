@@ -5,7 +5,7 @@ import argparse, hashlib, json, os, re, subprocess, time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--native-workspace', type=Path, required=True,
-                    help='Retained build:native workspace containing output/cache-db.json and typed-bin/purs')
+                    help='Retained build:native workspace containing output/cache-db.json')
 parser.add_argument('--backend', type=Path, required=True, help='Explicit native gopurs executable')
 parser.add_argument('--work-dir', type=Path, required=True, help='New directory for sources, logs and generated Go')
 parser.add_argument('--go', default='go', help='Go executable (default: PATH)')
@@ -56,7 +56,6 @@ for name, source in sorted(selected.items()):
         target.write_bytes(data)
         captured.append({'module': name, 'source': str(original.resolve()), 'copy': str(target), 'sha256': hashlib.sha256(data).hexdigest()})
 (workspace / 'source-state.json').write_text(json.dumps(captured, indent=2) + '\n')
-compiler = (base / 'typed-bin/purs').resolve()
 env = {key: value for key, value in os.environ.items() if not key.startswith('GOPURS_') and key not in ['GOGC', 'GOMEMLIMIT', 'PPROF', 'GOFLAGS', 'GOMAXPROCS']}
 env.update(TMPDIR='/private/tmp', GOCACHE='/private/tmp/gopurs-build-cache-gocache', GOWORK='off', GOPURS_FORCE_BUILD='1', GOPURS_BUILD_MANIFEST='0', GOPURS_GO_PACKAGES='0', GOPURS_PREPARE_JOBS='8', GOPURS_PBO_JOBS='8', GOPURS_EMIT_JOBS='8', GOGC='200', GOMEMLIMIT='10GiB')
 commands = []
@@ -70,7 +69,10 @@ def command(label, args, cwd=workspace):
     if result.returncode:
         raise SystemExit(result.returncode)
 
-command('frontend', [compiler, 'compile', '--codegen', 'corefn', '--output', workspace / 'output', *sorted(sources.glob('*.purs'))])
+source_flags = []
+for src_file in sorted(sources.glob('*.purs')):
+    source_flags.extend(['--sources', src_file])
+command('frontend', [backend, *source_flags, '--emit-tcorefn', '--main', main_module, '--output', workspace / 'output'])
 typed = []
 for path in sorted((workspace / 'output').glob('*/corefn.json')):
     data = json.loads(path.read_text())
@@ -92,5 +94,5 @@ for name in ['Gopurs.Driver.Cache', 'Gopurs.Cache.HeaderPreload', 'Gopurs.BuildC
     path = workspace / 'output/purescript' / (name.replace('.', '_') + '.go')
     if path.is_file():
         generated[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-report = {'status': 'passed', 'scope': main_module + ' current PS and FFI through typed compiler and explicit native generator', 'compiler_sha256': hashlib.sha256(compiler.read_bytes()).hexdigest(), 'backend_sha256': hashlib.sha256(backend.read_bytes()).hexdigest(), 'source_state_sha256': hashlib.sha256((workspace / 'source-state.json').read_bytes()).hexdigest(), 'generated_sources': generated, 'binary_sha256': hashlib.sha256((workspace / 'lookup-native-ps').read_bytes()).hexdigest(), 'modules': len(typed), 'commands': commands}
+report = {'status': 'passed', 'scope': main_module + ' current PS and FFI through embedded mu and explicit native generator', 'backend_sha256': hashlib.sha256(backend.read_bytes()).hexdigest(), 'source_state_sha256': hashlib.sha256((workspace / 'source-state.json').read_bytes()).hexdigest(), 'generated_sources': generated, 'binary_sha256': hashlib.sha256((workspace / 'lookup-native-ps').read_bytes()).hexdigest(), 'modules': len(typed), 'commands': commands}
 (workspace / 'result.json').write_text(json.dumps(report, indent=2) + '\n')

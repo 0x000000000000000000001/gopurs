@@ -76,20 +76,19 @@ export function extractSourcePins(root) {
   const bootstrapPath = join(root, "bootstrap-sources.json");
   if (existsSync(bootstrapPath)) {
     const sources = JSON.parse(readFileSync(bootstrapPath, "utf8"));
-    const tast = formatGitHubPin(sources.compiler?.url, sources.compiler?.rev);
-    if (tast) pins.push({ label: "purs-tast", value: tast });
+    const frontend = formatGitHubPin(sources.frontend?.url, sources.frontend?.rev);
+    if (frontend) pins.push({ label: "mu", value: frontend });
     const optimizer = formatGitHubPin(sources.optimizer?.url, sources.optimizer?.rev);
     if (optimizer) pins.push({ label: "purescript-backend-optimizer", value: optimizer });
   }
-  const spagoPath = join(root, "spago.yaml");
-  if (existsSync(spagoPath)) {
-    const spago = readFileSync(spagoPath, "utf8");
-    const muBlock = /^\s+mu:\s*\n(?:\s+git:\s*(\S+)\s*\n\s+ref:\s*([a-f0-9]{40}))/m.exec(spago);
-    if (muBlock) {
-      const muPin = formatGitHubPin(muBlock[1], muBlock[2]);
-      if (muPin) {
-        const tastIndex = pins.findIndex((item) => item.label === "purs-tast");
-        pins.splice(tastIndex >= 0 ? tastIndex + 1 : 0, 0, { label: "mu", value: muPin });
+  if (!pins.some((item) => item.label === "mu")) {
+    const spagoPath = join(root, "spago.yaml");
+    if (existsSync(spagoPath)) {
+      const spago = readFileSync(spagoPath, "utf8");
+      const muBlock = /^\s+mu:\s*\n(?:\s+git:\s*(\S+)\s*\n\s+ref:\s*([a-f0-9]{40}))/m.exec(spago);
+      if (muBlock) {
+        const muPin = formatGitHubPin(muBlock[1], muBlock[2]);
+        if (muPin) pins.unshift({ label: "mu", value: muPin });
       }
     }
   }

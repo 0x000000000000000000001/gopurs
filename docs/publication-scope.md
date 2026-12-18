@@ -78,8 +78,8 @@ The following are not compatibility commitments:
 
 - The exact generated file layout beyond the documented entry points, Go
   package partitioning, identifiers, import layout and emitted comments.
-- The TAST/`tcorefn` schema and its compatibility with any compiler other than
-  the typed fork revision pinned for the release.
+- The TAST/`tcorefn` schema and its compatibility with any frontend other than
+  the embedded `mu` revision pinned for the release.
 - Incremental caches and state, including `output/.gopurs-cache`,
   `.gopurs-daemon`, build manifests, overlays and package caches.
 - The daemon and resident modes (`GOPURS_DAEMON`, `GOPURS_RESIDENT`).

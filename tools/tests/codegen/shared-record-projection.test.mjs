@@ -18,7 +18,7 @@ import * as LookupTable from "../../../output/Gopurs.Cache.LookupTable/index.js"
 import * as Prepare from "../../../output/Gopurs.Driver.Prepare/index.js";
 import * as Projection from "../../../output/Gopurs.Driver.Prepare.Projection/index.js";
 import * as Proof from "../../../output/Gopurs.Driver.Prepare.Proof/index.js";
-import { findTypedCompiler } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const runAff = (action) =>
@@ -44,7 +44,6 @@ test("actual preparation and cache keys track the last callback and protected re
   const source = join(workspace, "src"),
     output = join(workspace, "output");
   mkdirSync(source);
-  const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
   const names = ["Generic", "Shape", "Caller"];
   writeFileSync(
     join(source, "Generic.purs"),
@@ -77,13 +76,11 @@ saved :: Packet -> Packet
 ${callback ? "saved = retain handler" : "saved packet = retain (handler packet)"}
 `,
     );
-    const result = spawnSync(
-      compiler,
-      ["compile", "--codegen", "corefn", "--output", output, ...names.map((name) => join(source, name + ".purs"))],
-      { cwd: workspace, encoding: "utf8", timeout: 30000 },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+    emitTypedCorefn(root, workspace, process.env, {
+      sources: names.map((name) => join("src", name + ".purs")),
+      outputDir: "output",
+      fetch: false,
+    });
   }
   const full = () => runAff(Prepare.prepareModulesWithCache(output)(names.length)(1)(Nothing.value)(Map.empty));
   const delta = (previous) =>

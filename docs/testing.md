@@ -150,7 +150,7 @@ behavior also needs a build with the actual toolchain.
 
 ### TAST strings and labels
 
-The typed frontend represents isolated UTF-16 surrogates in `PSString` as arrays
+The embedded `mu` frontend represents isolated UTF-16 surrogates in `PSString` as arrays
 of code units. `TypeLevelString.value` and `Row.fields.label` must accept these
 arrays, combine valid pairs and preserve isolated surrogates as WTF-8 in Go.
 `StringEdgeCases`, `CompilerHostStrings` and `record-tuple-conversions.test.mjs`

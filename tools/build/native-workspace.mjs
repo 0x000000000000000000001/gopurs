@@ -1,15 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readJson } from "../lib/fs.mjs";
 
@@ -205,48 +195,9 @@ export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   );
 }
 
-function localCompilerCandidates(root) {
-  const dist = resolve(root, "../../purescript/.stack-work/dist");
-  const candidates = [];
-  if (!existsSync(dist)) return candidates;
-  for (const platform of readdirSync(dist, { withFileTypes: true })) {
-    if (!platform.isDirectory()) continue;
-    const platformPath = join(dist, platform.name);
-    for (const build of readdirSync(platformPath, { withFileTypes: true })) {
-      if (!build.isDirectory()) continue;
-      const path = join(platformPath, build.name, "build/purs/purs");
-      const info = statSync(path, { throwIfNoEntry: false });
-      if (info?.isFile()) candidates.push({ path, modified: info.mtimeMs });
-    }
-  }
-  return candidates;
-}
-
-export function findTypedCompiler(root, configuredCompiler = process.env.GOPURS_PURS) {
-  let compiler;
-  if (configuredCompiler) {
-    compiler = resolve(configuredCompiler);
-  } else if (process.env.PURS_IRIS === "1") {
-    const irisShim = process.env.PURS_IRIS_SHIM
-      ? resolve(process.env.PURS_IRIS_SHIM)
-      : resolve(root, "../../purescript-iris/tools/iris-purs-shim");
-    if (!existsSync(irisShim)) {
-      throw new Error(
-        `No local TAST compiler found (PURS_IRIS=1: missing ${irisShim}); build purescript-iris or set GOPURS_PURS`,
-      );
-    }
-    compiler = irisShim;
-  } else {
-    compiler = localCompilerCandidates(root).sort((left, right) => right.modified - left.modified)[0]?.path;
-  }
-  if (!compiler) throw new Error("No local TAST compiler found; set GOPURS_PURS to the typed fork's purs executable");
-  accessSync(compiler, constants.X_OK);
-  return realpathSync(compiler);
-}
-
 // Return a summary for the caller to log. Validation does not depend on where
 // the workspace or its logs live, and must finish before Go generation begins.
-export function verifyTypedOutput(output, compiler) {
+export function verifyTypedOutput(output, compiler = "mu") {
   let modules = 0;
   let types = 0;
   for (const entry of readdirSync(output, { withFileTypes: true })) {
@@ -255,9 +206,7 @@ export function verifyTypedOutput(output, compiler) {
     if (!existsSync(file)) continue;
     const metadata = readJson(file);
     if (!["typeTable", "dataDecls", "classDecls"].every((key) => Array.isArray(metadata[key]))) {
-      throw new Error(
-        `${file} lacks TAST type metadata. ${compiler} did not produce the required format; select the typed fork with GOPURS_PURS`,
-      );
+      throw new Error(`${file} lacks TAST type metadata (${compiler} did not produce the required format)`);
     }
     modules++;
     types += metadata.typeTable.length;

@@ -56,7 +56,7 @@ test("changelog rendering, pin extraction, and insertion keep Keep-a-Changelog s
   const pins = extractSourcePins(repoRoot(import.meta.url));
   assert.deepEqual(
     pins.map((pin) => pin.label),
-    ["purs-tast", "mu", "purescript-backend-optimizer"],
+    ["mu", "purescript-backend-optimizer"],
   );
   for (const pin of pins) assert.match(pin.value, /^[^/\s]+\/[^@\s]+@[a-f0-9]{40}$/);
 
@@ -65,16 +65,11 @@ test("changelog rendering, pin extraction, and insertion keep Keep-a-Changelog s
   writeFileSync(
     join(tempDir, "bootstrap-sources.json"),
     JSON.stringify({
-      compiler: { url: "https://github.com/org/purescript.git", rev: SHA_A },
+      frontend: { url: "https://github.com/org/mu.git", rev: SHA_A },
       optimizer: { url: "https://github.com/org/pbo.git", rev: SHA_B },
     }),
   );
-  writeFileSync(
-    join(tempDir, "spago.yaml"),
-    `workspace:\n  extraPackages:\n    mu:\n      git: https://github.com/org/mu.git\n      ref: ${SHA_A}\n`,
-  );
   assert.deepEqual(extractSourcePins(tempDir), [
-    { label: "purs-tast", value: `org/purescript@${SHA_A}` },
     { label: "mu", value: `org/mu@${SHA_A}` },
     { label: "purescript-backend-optimizer", value: `org/pbo@${SHA_B}` },
   ]);
@@ -126,7 +121,7 @@ test("Nix hang guard triggers only on Nix steps exceeding threshold and draft re
           status: "in_progress",
           steps: [
             {
-              name: "Check the Nix packages and TAST application",
+              name: "Check the Nix packages and mu application",
               status: "in_progress",
               started_at: "2026-12-05T11:25:00Z",
             },
@@ -159,7 +154,7 @@ test("Nix hang guard triggers only on Nix steps exceeding threshold and draft re
         status: "in_progress",
         steps: [
           {
-            name: "Check the Nix packages and TAST application",
+            name: "Check the Nix packages and mu application",
             status: "in_progress",
             started_at: "2026-12-05T11:15:00Z",
           },

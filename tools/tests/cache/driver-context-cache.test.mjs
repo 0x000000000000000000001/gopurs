@@ -18,7 +18,8 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { prepareFixture, corePackages, createWorkspace } from "../../harness/test-workspace.mjs";
-import { findTypedCompiler, verifyTypedOutput } from "../../build/native-workspace.mjs";
+import { verifyTypedOutput } from "../../build/native-workspace.mjs";
+import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 import { sourceVariants } from "../../harness/cache-source-variants.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -92,18 +93,13 @@ test("compiler context, options and entry transitions equal fresh generation in 
     writeFileSync(join(directory, "src", name), text);
   }
   cpSync(join(directory, "src"), join(workspace, "source"), { recursive: true });
-  const typedCompiler = findTypedCompiler(root, process.env.GOPURS_PURS),
-    typedHash = hash(readFileSync(typedCompiler));
-  const typedBin = join(workspace, "typed-bin");
-  mkdirSync(typedBin);
-  symlinkSync(typedCompiler, join(typedBin, "purs"));
   const baseEnv = {
     ...process.env,
     GOWORK: "off",
     GOPURS_PACK_PUBLICATION: "0",
     GOPURS_GO_PACKAGES: "0",
     PPROF: "0",
-    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    PATH: [join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
   };
   for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_FORCE_BUILD", "GOPURS_COMPILER_SNAPSHOT", "GOGC", "GOMEMLIMIT"])
     delete baseEnv[key];
@@ -137,8 +133,8 @@ test("compiler context, options and entry transitions equal fresh generation in 
     assert.equal(result.status, 0, `${label}: ${result.stdout}\n${result.stderr}`);
     return result;
   }
-  command("frontend", "spago", ["build", "-q"]);
-  const typed = verifyTypedOutput(output, typedCompiler);
+  emitTypedCorefn(root, directory, baseEnv);
+  const typed = verifyTypedOutput(output, "mu");
   function tastInventory(path) {
     return Object.fromEntries(
       readdirSync(path, { withFileTypes: true })
@@ -154,7 +150,7 @@ test("compiler context, options and entry transitions equal fresh generation in 
     mkdirSync(join(tastRoot, name));
     copyFileSync(join(output, name, "corefn.json"), join(tastRoot, name, "corefn.json"));
   }
-  save(join(workspace, "frontend.json"), { compiler: typedCompiler, sha256: typedHash, typed, tast });
+  save(join(workspace, "frontend.json"), { frontend: "mu", typed, tast });
   function installTast() {
     cpSync(tastRoot, output, { recursive: true });
   }
