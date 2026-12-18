@@ -35,7 +35,7 @@ workspace:
       ref: b3244b25810a4cb96c377eae5949c5d946c5518f
     mu:
       git: https://github.com/0x000000000000000000001/mu.git
-      ref: bb2540203cb308e7e487e46bb7a774ccf10e83d0
+      ref: ad60d5d3108a5fe921120203f40ff8a4f9de7462
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: 5df6ab010cf6c30a1fdb92a458ba3acff48090d0
