@@ -39,6 +39,8 @@ recognize convention modNameStr target count = case target of
     case convention, name of
       Curried, "filter" -> Just FilterArray
       Uncurried, "filterImpl" -> Just FilterArray
+      Curried, "zipWith" | count >= 3 -> Just ZipWithArray
+      Uncurried, "zipWithImpl" | count >= 3 -> Just ZipWithArray
       _, _ -> Nothing
   _ -> Nothing
 -- Capture the intrinsic's strict prefix in source order. The callback must
@@ -60,8 +62,9 @@ emitCurried translate context@{ codegenStateRef, modNameStr } nextId fn args int
       emitCurriedFoldr translate context nextId args
   _ ->
     let
-      result = emitUncurried translate context nextId (Array.take 2 args) intrinsic
-      remaining = Array.drop 2 args
+      arity = if intrinsic == ZipWithArray then 3 else 2
+      result = emitUncurried translate context nextId (Array.take arity args) intrinsic
+      remaining = Array.drop arity args
     in
       if Array.null remaining then result
       else

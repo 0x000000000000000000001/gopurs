@@ -15,13 +15,13 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-type Constructor_Main_UseOperatorInDataParamKind[T_a any] struct {
-	Rc uint32
-}
-
 type Constructor_Main_Compose[T_f any, T_g any, T_a any] struct {
 	Rc uint32
 	V0 gopurs_runtime.Value
+}
+
+type Constructor_Main_UseOperatorInDataParamKind[T_a any] struct {
+	Rc uint32
 }
 
 type Constructor_Main_UseOperatorInClassParamKind[T_a any] struct {

@@ -13,28 +13,28 @@ func Get_Main_check() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Main_check("")
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Main_check("quotes\" slash\\"), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Main_check("\x00\x08\x09\x0a\x0d\x1f\x7f"), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Main_check("é漢€💻𝄞  "), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Main_check("𝌆"), gopurs_runtime.Value{})
-		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Main_check("\xed\xa0\x80"), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Main_check("\xed\xbf\xbf"), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := gopurs_runtime.Apply(Call_Main_check("a\xed\xa0\x80z"), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := gopurs_runtime.Apply(Call_Main_check("\xed\xa0\x80𐀀\xed\xbf\xbf"), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := gopurs_runtime.Apply(Call_Main_check("math.Abs(1); unsafe.Pointer(nil); sync.Once{}; gopurs_runtime.Value{}"), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_10
-		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Main_check("/* sync.Once */ // unsafe.Pointer\x0a\"math.Abs\""), gopurs_runtime.Value{})
-		_ = _dollar___unused_11_11
+		_unused3_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused3_1_1
+		_unused7_2_2 := gopurs_runtime.Apply(Call_Main_check("quotes\" slash\\"), gopurs_runtime.Value{})
+		_ = _unused7_2_2
+		_unused11_3_3 := gopurs_runtime.Apply(Call_Main_check("\x00\x08\x09\x0a\x0d\x1f\x7f"), gopurs_runtime.Value{})
+		_ = _unused11_3_3
+		_unused15_4_4 := gopurs_runtime.Apply(Call_Main_check("é漢€💻𝄞  "), gopurs_runtime.Value{})
+		_ = _unused15_4_4
+		_unused19_5_5 := gopurs_runtime.Apply(Call_Main_check("𝌆"), gopurs_runtime.Value{})
+		_ = _unused19_5_5
+		_unused23_6_6 := gopurs_runtime.Apply(Call_Main_check("\xed\xa0\x80"), gopurs_runtime.Value{})
+		_ = _unused23_6_6
+		_unused27_7_7 := gopurs_runtime.Apply(Call_Main_check("\xed\xbf\xbf"), gopurs_runtime.Value{})
+		_ = _unused27_7_7
+		_unused31_8_8 := gopurs_runtime.Apply(Call_Main_check("a\xed\xa0\x80z"), gopurs_runtime.Value{})
+		_ = _unused31_8_8
+		_unused35_9_9 := gopurs_runtime.Apply(Call_Main_check("\xed\xa0\x80𐀀\xed\xbf\xbf"), gopurs_runtime.Value{})
+		_ = _unused35_9_9
+		_unused39_10_10 := gopurs_runtime.Apply(Call_Main_check("math.Abs(1); unsafe.Pointer(nil); sync.Once{}; gopurs_runtime.Value{}"), gopurs_runtime.Value{})
+		_ = _unused39_10_10
+		_unused43_11_11 := gopurs_runtime.Apply(Call_Main_check("/* sync.Once */ // unsafe.Pointer\x0a\"math.Abs\""), gopurs_runtime.Value{})
+		_ = _unused43_11_11
 		__ffi_effect_arg_13 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
 	})

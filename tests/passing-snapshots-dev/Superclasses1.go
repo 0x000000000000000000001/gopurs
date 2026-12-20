@@ -6,6 +6,18 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_su() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_su(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
+func Get_Main_cl() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_cl(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 var cache_Main_suNumber gopurs_runtime.Value
 var once_Main_suNumber sync.Once
 
@@ -16,12 +28,6 @@ func Get_Main_suNumber() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_suNumber
-}
-
-func Get_Main_su() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_su(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](dict_0_box))
-	})
 }
 
 var cache_Main_clNumber gopurs_runtime.Value
@@ -38,23 +44,17 @@ func Get_Main_clNumber() gopurs_runtime.Value {
 	return cache_Main_clNumber
 }
 
-func Get_Main_cl() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_cl(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
 func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dictCl_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dictCl_0_box))
+	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dict_0_0_box))
 	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(21.0))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		_unused8_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused8_1_1
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
@@ -89,10 +89,10 @@ func Call_Main_cl(dict_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runt
 	return dict_0.V1
 }
 
-func Call_Main_test(dictCl_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var Su0_1_0 *Constructor_Main_Su[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](gopurs_runtime.Apply(dictCl_0.V0, gopurs_runtime.Value{}))
-	_ = Su0_1_0
+func Call_Main_test(dict_0_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runtime.Value {
+	var _dollar_cse_0_1_0 *Constructor_Main_Su[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](gopurs_runtime.Apply(dict_0_0.V0, gopurs_runtime.Value{}))
+	_ = _dollar_cse_0_1_0
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(Su0_1_0.V0, gopurs_runtime.Apply2(dictCl_0.V1, a_2, a_2))
+		return gopurs_runtime.Apply(_dollar_cse_0_1_0.V0, gopurs_runtime.Apply2(dict_0_0.V1, a_2, a_2))
 	})
 }

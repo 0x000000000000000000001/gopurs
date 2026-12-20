@@ -9,6 +9,12 @@ func Get_Main_f() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_f)
 }
 
+func Get_Main_f__4002761690() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(asgård_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_f__4002761690(asgård_0_box.StrVal()))
+	})
+}
+
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -20,5 +26,9 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_f(asgård_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return asgård_0
+}
+
+func Call_Main_f__4002761690(asgård_0 string) string {
 	return asgård_0
 }

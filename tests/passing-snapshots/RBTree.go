@@ -49,9 +49,33 @@ func Get_Main_T() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_balance() gopurs_runtime.Value {
+	return gopurs_runtime.Func4(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value, _dollar_clause2_2_box gopurs_runtime.Value, _dollar_clause3_3_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_balance(uint32(_dollar_clause0_0_box.IntVal), gopurs_runtime.CoerceToStruct[Constructor_Main_T](_dollar_clause1_1_box), _dollar_clause2_2_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](_dollar_clause3_3_box)))}
+	})
+}
+
+func Get_Main_insert() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, s_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_insert(x_0_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](s_1_box)))}
+	})
+}
+
+func Get_Main_buildTree() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_buildTree(_dollar_clause0_0_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](_dollar_clause1_1_box)))}
+	})
+}
+
 func Get_Main_max() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_max(x_0_box.IntVal, y_1_box.IntVal))
+	})
+}
+
+func Get_Main_depth() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_depth(gopurs_runtime.CoerceToStruct[Constructor_Main_T](_dollar_clause0_0_box)))
 	})
 }
 
@@ -63,30 +87,6 @@ func Get_Main_describe() gopurs_runtime.Value {
 		cache_Main_describe = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Red-Black Tree (100k Worst-Case Insertions):", 44))
 	})
 	return cache_Main_describe
-}
-
-func Get_Main_depth() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_depth(gopurs_runtime.CoerceToStruct[Constructor_Main_T](v_0_box)))
-	})
-}
-
-func Get_Main_balance() gopurs_runtime.Value {
-	return gopurs_runtime.Func4(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value, v2_2_box gopurs_runtime.Value, v3_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_balance(uint32(v_0_box.IntVal), gopurs_runtime.CoerceToStruct[Constructor_Main_T](v1_1_box), v2_2_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](v3_3_box)))}
-	})
-}
-
-func Get_Main_insert() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, s_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_insert(x_0_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](s_1_box)))}
-	})
-}
-
-func Get_Main_buildTree() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer(Call_Main_buildTree(v_0_box.IntVal, gopurs_runtime.CoerceToStruct[Constructor_Main_T](v1_1_box)))}
-	})
 }
 
 var cache_Main_act gopurs_runtime.Value
@@ -101,8 +101,8 @@ func Get_Main_act() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_0_0 := gopurs_runtime.Apply(Get_Main_describe(), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
+		_unused3_0_0 := gopurs_runtime.Apply(Get_Main_describe(), gopurs_runtime.Value{})
+		_ = _unused3_0_0
 		return gopurs_runtime.Apply(Get_Main_act(), gopurs_runtime.Value{})
 	})
 }
@@ -346,61 +346,25 @@ type Constructor_Main_T struct {
 	V3 *Constructor_Main_T
 }
 
-func Call_Main_max(x_0 int64, y_1 int64) int64 {
-	{
-		if (x_0) > (y_1) {
-			return x_0
-		}
-	}
-	{
-		return y_1
-	}
-}
-
-func Call_Main_depth(v_0 *Constructor_Main_T) int64 {
-	if v_0 == nil {
-		return int64(0)
-	} else {
-		__local_var_1_0 := int64(0)
-		_ = __local_var_1_0
-		if __nc___local_var_1_0 := (v_0).V1; __nc___local_var_1_0 != nil {
-			__local_var_1_0 = Call_Main_depth(__nc___local_var_1_0)
-		}
-		__local_var_2_1 := int64(0)
-		_ = __local_var_2_1
-		if __nc___local_var_2_1 := (v_0).V3; __nc___local_var_2_1 != nil {
-			__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
-		}
-		{
-			if (__local_var_1_0) > (__local_var_2_1) {
-				return gopurs_runtime.IntAdd(int64(1), __local_var_1_0)
-			}
-		}
-		{
-			return gopurs_runtime.IntAdd(int64(1), __local_var_2_1)
-		}
-	}
-}
-
-func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *Constructor_Main_T, __rslab *struct {
+func Call_Main_balance___gopurs_rslab(_dollar_clause0_0 uint32, _dollar_clause1_1 *Constructor_Main_T, _dollar_clause2_2 int64, _dollar_clause3_3 *Constructor_Main_T, __rslab *struct {
 	S0 []Constructor_Main_T
 	I0 int
 	C0 int
 }) *Constructor_Main_T {
 	{
-		if v_0 == 4250879068 {
+		if _dollar_clause0_0 == 4250879068 {
 			{
-				if v1_1 != nil {
+				if _dollar_clause1_1 != nil {
 					{
-						var __t_tag_0 uint32 = (v1_1).V0
+						var __t_tag_0 uint32 = (_dollar_clause1_1).V0
 						_ = __t_tag_0
 						if uint32(__t_tag_0) == 3558538316 {
 							{
-								var __t_tag_1 *Constructor_Main_T = (v1_1).V1
+								var __t_tag_1 *Constructor_Main_T = (_dollar_clause1_1).V1
 								_ = __t_tag_1
 								if __t_tag_1 != nil {
 									{
-										var __t_tag_2 uint32 = ((v1_1).V1).V0
+										var __t_tag_2 uint32 = ((_dollar_clause1_1).V1).V0
 										_ = __t_tag_2
 										if uint32(__t_tag_2) == 3558538316 {
 											var __slab_ptr_3 *Constructor_Main_T
@@ -442,12 +406,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_1.Rc = 1
 												__slab_ptr_1.V0 = uint32(4250879068)
-												__slab_ptr_1.V1 = ((v1_1).V1).V1
-												__slab_ptr_1.V2 = ((v1_1).V1).V2
-												__slab_ptr_1.V3 = ((v1_1).V1).V3
+												__slab_ptr_1.V1 = ((_dollar_clause1_1).V1).V1
+												__slab_ptr_1.V2 = ((_dollar_clause1_1).V1).V2
+												__slab_ptr_1.V3 = ((_dollar_clause1_1).V1).V3
 												return __slab_ptr_1
 											}()
-											__slab_ptr_3.V2 = (v1_1).V2
+											__slab_ptr_3.V2 = (_dollar_clause1_1).V2
 											__slab_ptr_3.V3 = func() *Constructor_Main_T {
 												var __slab_ptr_2 *Constructor_Main_T
 												if (__rslab.I0) < (len(__rslab.S0)) {
@@ -468,20 +432,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_2.Rc = 1
 												__slab_ptr_2.V0 = uint32(4250879068)
-												__slab_ptr_2.V1 = (v1_1).V3
-												__slab_ptr_2.V2 = v2_2
-												__slab_ptr_2.V3 = v3_3
+												__slab_ptr_2.V1 = (_dollar_clause1_1).V3
+												__slab_ptr_2.V2 = _dollar_clause2_2
+												__slab_ptr_2.V3 = _dollar_clause3_3
 												return __slab_ptr_2
 											}()
 											return __slab_ptr_3
 										}
 									}
 									{
-										var __t_tag_3 *Constructor_Main_T = (v1_1).V3
+										var __t_tag_3 *Constructor_Main_T = (_dollar_clause1_1).V3
 										_ = __t_tag_3
 										if __t_tag_3 != nil {
 											{
-												var __t_tag_4 uint32 = ((v1_1).V3).V0
+												var __t_tag_4 uint32 = ((_dollar_clause1_1).V3).V0
 												_ = __t_tag_4
 												if uint32(__t_tag_4) == 3558538316 {
 													var __slab_ptr_6 *Constructor_Main_T
@@ -523,12 +487,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_4.Rc = 1
 														__slab_ptr_4.V0 = uint32(4250879068)
-														__slab_ptr_4.V1 = (v1_1).V1
-														__slab_ptr_4.V2 = (v1_1).V2
-														__slab_ptr_4.V3 = ((v1_1).V3).V1
+														__slab_ptr_4.V1 = (_dollar_clause1_1).V1
+														__slab_ptr_4.V2 = (_dollar_clause1_1).V2
+														__slab_ptr_4.V3 = ((_dollar_clause1_1).V3).V1
 														return __slab_ptr_4
 													}()
-													__slab_ptr_6.V2 = ((v1_1).V3).V2
+													__slab_ptr_6.V2 = ((_dollar_clause1_1).V3).V2
 													__slab_ptr_6.V3 = func() *Constructor_Main_T {
 														var __slab_ptr_5 *Constructor_Main_T
 														if (__rslab.I0) < (len(__rslab.S0)) {
@@ -549,9 +513,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_5.Rc = 1
 														__slab_ptr_5.V0 = uint32(4250879068)
-														__slab_ptr_5.V1 = ((v1_1).V3).V3
-														__slab_ptr_5.V2 = v2_2
-														__slab_ptr_5.V3 = v3_3
+														__slab_ptr_5.V1 = ((_dollar_clause1_1).V3).V3
+														__slab_ptr_5.V2 = _dollar_clause2_2
+														__slab_ptr_5.V3 = _dollar_clause3_3
 														return __slab_ptr_5
 													}()
 													return __slab_ptr_6
@@ -559,18 +523,18 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 											}
 											{
 												var __t_and_6 bool = false
-												if v3_3 != nil {
-													var __t_tag_5 uint32 = (v3_3).V0
+												if _dollar_clause3_3 != nil {
+													var __t_tag_5 uint32 = (_dollar_clause3_3).V0
 													_ = __t_tag_5
 													__t_and_6 = (uint32(__t_tag_5) == 3558538316)
 												}
 												if __t_and_6 {
 													{
-														var __t_tag_7 *Constructor_Main_T = (v3_3).V1
+														var __t_tag_7 *Constructor_Main_T = (_dollar_clause3_3).V1
 														_ = __t_tag_7
 														if __t_tag_7 != nil {
 															{
-																var __t_tag_8 uint32 = ((v3_3).V1).V0
+																var __t_tag_8 uint32 = ((_dollar_clause3_3).V1).V0
 																_ = __t_tag_8
 																if uint32(__t_tag_8) == 3558538316 {
 																	var __slab_ptr_9 *Constructor_Main_T
@@ -612,12 +576,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																		}
 																		__slab_ptr_7.Rc = 1
 																		__slab_ptr_7.V0 = uint32(4250879068)
-																		__slab_ptr_7.V1 = v1_1
-																		__slab_ptr_7.V2 = v2_2
-																		__slab_ptr_7.V3 = ((v3_3).V1).V1
+																		__slab_ptr_7.V1 = _dollar_clause1_1
+																		__slab_ptr_7.V2 = _dollar_clause2_2
+																		__slab_ptr_7.V3 = ((_dollar_clause3_3).V1).V1
 																		return __slab_ptr_7
 																	}()
-																	__slab_ptr_9.V2 = ((v3_3).V1).V2
+																	__slab_ptr_9.V2 = ((_dollar_clause3_3).V1).V2
 																	__slab_ptr_9.V3 = func() *Constructor_Main_T {
 																		var __slab_ptr_8 *Constructor_Main_T
 																		if (__rslab.I0) < (len(__rslab.S0)) {
@@ -638,20 +602,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																		}
 																		__slab_ptr_8.Rc = 1
 																		__slab_ptr_8.V0 = uint32(4250879068)
-																		__slab_ptr_8.V1 = ((v3_3).V1).V3
-																		__slab_ptr_8.V2 = (v3_3).V2
-																		__slab_ptr_8.V3 = (v3_3).V3
+																		__slab_ptr_8.V1 = ((_dollar_clause3_3).V1).V3
+																		__slab_ptr_8.V2 = (_dollar_clause3_3).V2
+																		__slab_ptr_8.V3 = (_dollar_clause3_3).V3
 																		return __slab_ptr_8
 																	}()
 																	return __slab_ptr_9
 																}
 															}
 															{
-																var __t_tag_9 *Constructor_Main_T = (v3_3).V3
+																var __t_tag_9 *Constructor_Main_T = (_dollar_clause3_3).V3
 																_ = __t_tag_9
 																var __t_and_11 bool = false
 																if __t_tag_9 != nil {
-																	var __t_tag_10 uint32 = ((v3_3).V3).V0
+																	var __t_tag_10 uint32 = ((_dollar_clause3_3).V3).V0
 																	_ = __t_tag_10
 																	__t_and_11 = (uint32(__t_tag_10) == 3558538316)
 																}
@@ -695,12 +659,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																		}
 																		__slab_ptr_10.Rc = 1
 																		__slab_ptr_10.V0 = uint32(4250879068)
-																		__slab_ptr_10.V1 = v1_1
-																		__slab_ptr_10.V2 = v2_2
-																		__slab_ptr_10.V3 = (v3_3).V1
+																		__slab_ptr_10.V1 = _dollar_clause1_1
+																		__slab_ptr_10.V2 = _dollar_clause2_2
+																		__slab_ptr_10.V3 = (_dollar_clause3_3).V1
 																		return __slab_ptr_10
 																	}()
-																	__slab_ptr_12.V2 = (v3_3).V2
+																	__slab_ptr_12.V2 = (_dollar_clause3_3).V2
 																	__slab_ptr_12.V3 = func() *Constructor_Main_T {
 																		var __slab_ptr_11 *Constructor_Main_T
 																		if (__rslab.I0) < (len(__rslab.S0)) {
@@ -721,9 +685,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																		}
 																		__slab_ptr_11.Rc = 1
 																		__slab_ptr_11.V0 = uint32(4250879068)
-																		__slab_ptr_11.V1 = ((v3_3).V3).V1
-																		__slab_ptr_11.V2 = ((v3_3).V3).V2
-																		__slab_ptr_11.V3 = ((v3_3).V3).V3
+																		__slab_ptr_11.V1 = ((_dollar_clause3_3).V3).V1
+																		__slab_ptr_11.V2 = ((_dollar_clause3_3).V3).V2
+																		__slab_ptr_11.V3 = ((_dollar_clause3_3).V3).V3
 																		return __slab_ptr_11
 																	}()
 																	return __slab_ptr_12
@@ -748,20 +712,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																	}
 																}
 																__slab_ptr_13.Rc = 1
-																__slab_ptr_13.V0 = v_0
-																__slab_ptr_13.V1 = v1_1
-																__slab_ptr_13.V2 = v2_2
-																__slab_ptr_13.V3 = v3_3
+																__slab_ptr_13.V0 = _dollar_clause0_0
+																__slab_ptr_13.V1 = _dollar_clause1_1
+																__slab_ptr_13.V2 = _dollar_clause2_2
+																__slab_ptr_13.V3 = _dollar_clause3_3
 																return __slab_ptr_13
 															}
 														}
 													}
 													{
-														var __t_tag_13 *Constructor_Main_T = (v3_3).V3
+														var __t_tag_13 *Constructor_Main_T = (_dollar_clause3_3).V3
 														_ = __t_tag_13
 														var __t_and_15 bool = false
 														if __t_tag_13 != nil {
-															var __t_tag_14 uint32 = ((v3_3).V3).V0
+															var __t_tag_14 uint32 = ((_dollar_clause3_3).V3).V0
 															_ = __t_tag_14
 															__t_and_15 = (uint32(__t_tag_14) == 3558538316)
 														}
@@ -805,12 +769,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_14.Rc = 1
 																__slab_ptr_14.V0 = uint32(4250879068)
-																__slab_ptr_14.V1 = v1_1
-																__slab_ptr_14.V2 = v2_2
-																__slab_ptr_14.V3 = (v3_3).V1
+																__slab_ptr_14.V1 = _dollar_clause1_1
+																__slab_ptr_14.V2 = _dollar_clause2_2
+																__slab_ptr_14.V3 = (_dollar_clause3_3).V1
 																return __slab_ptr_14
 															}()
-															__slab_ptr_16.V2 = (v3_3).V2
+															__slab_ptr_16.V2 = (_dollar_clause3_3).V2
 															__slab_ptr_16.V3 = func() *Constructor_Main_T {
 																var __slab_ptr_15 *Constructor_Main_T
 																if (__rslab.I0) < (len(__rslab.S0)) {
@@ -831,9 +795,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_15.Rc = 1
 																__slab_ptr_15.V0 = uint32(4250879068)
-																__slab_ptr_15.V1 = ((v3_3).V3).V1
-																__slab_ptr_15.V2 = ((v3_3).V3).V2
-																__slab_ptr_15.V3 = ((v3_3).V3).V3
+																__slab_ptr_15.V1 = ((_dollar_clause3_3).V3).V1
+																__slab_ptr_15.V2 = ((_dollar_clause3_3).V3).V2
+																__slab_ptr_15.V3 = ((_dollar_clause3_3).V3).V3
 																return __slab_ptr_15
 															}()
 															return __slab_ptr_16
@@ -858,10 +822,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 															}
 														}
 														__slab_ptr_17.Rc = 1
-														__slab_ptr_17.V0 = v_0
-														__slab_ptr_17.V1 = v1_1
-														__slab_ptr_17.V2 = v2_2
-														__slab_ptr_17.V3 = v3_3
+														__slab_ptr_17.V0 = _dollar_clause0_0
+														__slab_ptr_17.V1 = _dollar_clause1_1
+														__slab_ptr_17.V2 = _dollar_clause2_2
+														__slab_ptr_17.V3 = _dollar_clause3_3
 														return __slab_ptr_17
 													}
 												}
@@ -885,28 +849,28 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 													}
 												}
 												__slab_ptr_18.Rc = 1
-												__slab_ptr_18.V0 = v_0
-												__slab_ptr_18.V1 = v1_1
-												__slab_ptr_18.V2 = v2_2
-												__slab_ptr_18.V3 = v3_3
+												__slab_ptr_18.V0 = _dollar_clause0_0
+												__slab_ptr_18.V1 = _dollar_clause1_1
+												__slab_ptr_18.V2 = _dollar_clause2_2
+												__slab_ptr_18.V3 = _dollar_clause3_3
 												return __slab_ptr_18
 											}
 										}
 									}
 									{
 										var __t_and_19 bool = false
-										if v3_3 != nil {
-											var __t_tag_18 uint32 = (v3_3).V0
+										if _dollar_clause3_3 != nil {
+											var __t_tag_18 uint32 = (_dollar_clause3_3).V0
 											_ = __t_tag_18
 											__t_and_19 = (uint32(__t_tag_18) == 3558538316)
 										}
 										if __t_and_19 {
 											{
-												var __t_tag_20 *Constructor_Main_T = (v3_3).V1
+												var __t_tag_20 *Constructor_Main_T = (_dollar_clause3_3).V1
 												_ = __t_tag_20
 												if __t_tag_20 != nil {
 													{
-														var __t_tag_21 uint32 = ((v3_3).V1).V0
+														var __t_tag_21 uint32 = ((_dollar_clause3_3).V1).V0
 														_ = __t_tag_21
 														if uint32(__t_tag_21) == 3558538316 {
 															var __slab_ptr_21 *Constructor_Main_T
@@ -948,12 +912,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_19.Rc = 1
 																__slab_ptr_19.V0 = uint32(4250879068)
-																__slab_ptr_19.V1 = v1_1
-																__slab_ptr_19.V2 = v2_2
-																__slab_ptr_19.V3 = ((v3_3).V1).V1
+																__slab_ptr_19.V1 = _dollar_clause1_1
+																__slab_ptr_19.V2 = _dollar_clause2_2
+																__slab_ptr_19.V3 = ((_dollar_clause3_3).V1).V1
 																return __slab_ptr_19
 															}()
-															__slab_ptr_21.V2 = ((v3_3).V1).V2
+															__slab_ptr_21.V2 = ((_dollar_clause3_3).V1).V2
 															__slab_ptr_21.V3 = func() *Constructor_Main_T {
 																var __slab_ptr_20 *Constructor_Main_T
 																if (__rslab.I0) < (len(__rslab.S0)) {
@@ -974,20 +938,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_20.Rc = 1
 																__slab_ptr_20.V0 = uint32(4250879068)
-																__slab_ptr_20.V1 = ((v3_3).V1).V3
-																__slab_ptr_20.V2 = (v3_3).V2
-																__slab_ptr_20.V3 = (v3_3).V3
+																__slab_ptr_20.V1 = ((_dollar_clause3_3).V1).V3
+																__slab_ptr_20.V2 = (_dollar_clause3_3).V2
+																__slab_ptr_20.V3 = (_dollar_clause3_3).V3
 																return __slab_ptr_20
 															}()
 															return __slab_ptr_21
 														}
 													}
 													{
-														var __t_tag_22 *Constructor_Main_T = (v3_3).V3
+														var __t_tag_22 *Constructor_Main_T = (_dollar_clause3_3).V3
 														_ = __t_tag_22
 														var __t_and_24 bool = false
 														if __t_tag_22 != nil {
-															var __t_tag_23 uint32 = ((v3_3).V3).V0
+															var __t_tag_23 uint32 = ((_dollar_clause3_3).V3).V0
 															_ = __t_tag_23
 															__t_and_24 = (uint32(__t_tag_23) == 3558538316)
 														}
@@ -1031,12 +995,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_22.Rc = 1
 																__slab_ptr_22.V0 = uint32(4250879068)
-																__slab_ptr_22.V1 = v1_1
-																__slab_ptr_22.V2 = v2_2
-																__slab_ptr_22.V3 = (v3_3).V1
+																__slab_ptr_22.V1 = _dollar_clause1_1
+																__slab_ptr_22.V2 = _dollar_clause2_2
+																__slab_ptr_22.V3 = (_dollar_clause3_3).V1
 																return __slab_ptr_22
 															}()
-															__slab_ptr_24.V2 = (v3_3).V2
+															__slab_ptr_24.V2 = (_dollar_clause3_3).V2
 															__slab_ptr_24.V3 = func() *Constructor_Main_T {
 																var __slab_ptr_23 *Constructor_Main_T
 																if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1057,9 +1021,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_23.Rc = 1
 																__slab_ptr_23.V0 = uint32(4250879068)
-																__slab_ptr_23.V1 = ((v3_3).V3).V1
-																__slab_ptr_23.V2 = ((v3_3).V3).V2
-																__slab_ptr_23.V3 = ((v3_3).V3).V3
+																__slab_ptr_23.V1 = ((_dollar_clause3_3).V3).V1
+																__slab_ptr_23.V2 = ((_dollar_clause3_3).V3).V2
+																__slab_ptr_23.V3 = ((_dollar_clause3_3).V3).V3
 																return __slab_ptr_23
 															}()
 															return __slab_ptr_24
@@ -1084,20 +1048,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 															}
 														}
 														__slab_ptr_25.Rc = 1
-														__slab_ptr_25.V0 = v_0
-														__slab_ptr_25.V1 = v1_1
-														__slab_ptr_25.V2 = v2_2
-														__slab_ptr_25.V3 = v3_3
+														__slab_ptr_25.V0 = _dollar_clause0_0
+														__slab_ptr_25.V1 = _dollar_clause1_1
+														__slab_ptr_25.V2 = _dollar_clause2_2
+														__slab_ptr_25.V3 = _dollar_clause3_3
 														return __slab_ptr_25
 													}
 												}
 											}
 											{
-												var __t_tag_26 *Constructor_Main_T = (v3_3).V3
+												var __t_tag_26 *Constructor_Main_T = (_dollar_clause3_3).V3
 												_ = __t_tag_26
 												var __t_and_28 bool = false
 												if __t_tag_26 != nil {
-													var __t_tag_27 uint32 = ((v3_3).V3).V0
+													var __t_tag_27 uint32 = ((_dollar_clause3_3).V3).V0
 													_ = __t_tag_27
 													__t_and_28 = (uint32(__t_tag_27) == 3558538316)
 												}
@@ -1141,12 +1105,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_26.Rc = 1
 														__slab_ptr_26.V0 = uint32(4250879068)
-														__slab_ptr_26.V1 = v1_1
-														__slab_ptr_26.V2 = v2_2
-														__slab_ptr_26.V3 = (v3_3).V1
+														__slab_ptr_26.V1 = _dollar_clause1_1
+														__slab_ptr_26.V2 = _dollar_clause2_2
+														__slab_ptr_26.V3 = (_dollar_clause3_3).V1
 														return __slab_ptr_26
 													}()
-													__slab_ptr_28.V2 = (v3_3).V2
+													__slab_ptr_28.V2 = (_dollar_clause3_3).V2
 													__slab_ptr_28.V3 = func() *Constructor_Main_T {
 														var __slab_ptr_27 *Constructor_Main_T
 														if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1167,9 +1131,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_27.Rc = 1
 														__slab_ptr_27.V0 = uint32(4250879068)
-														__slab_ptr_27.V1 = ((v3_3).V3).V1
-														__slab_ptr_27.V2 = ((v3_3).V3).V2
-														__slab_ptr_27.V3 = ((v3_3).V3).V3
+														__slab_ptr_27.V1 = ((_dollar_clause3_3).V3).V1
+														__slab_ptr_27.V2 = ((_dollar_clause3_3).V3).V2
+														__slab_ptr_27.V3 = ((_dollar_clause3_3).V3).V3
 														return __slab_ptr_27
 													}()
 													return __slab_ptr_28
@@ -1194,10 +1158,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 													}
 												}
 												__slab_ptr_29.Rc = 1
-												__slab_ptr_29.V0 = v_0
-												__slab_ptr_29.V1 = v1_1
-												__slab_ptr_29.V2 = v2_2
-												__slab_ptr_29.V3 = v3_3
+												__slab_ptr_29.V0 = _dollar_clause0_0
+												__slab_ptr_29.V1 = _dollar_clause1_1
+												__slab_ptr_29.V2 = _dollar_clause2_2
+												__slab_ptr_29.V3 = _dollar_clause3_3
 												return __slab_ptr_29
 											}
 										}
@@ -1221,20 +1185,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 											}
 										}
 										__slab_ptr_30.Rc = 1
-										__slab_ptr_30.V0 = v_0
-										__slab_ptr_30.V1 = v1_1
-										__slab_ptr_30.V2 = v2_2
-										__slab_ptr_30.V3 = v3_3
+										__slab_ptr_30.V0 = _dollar_clause0_0
+										__slab_ptr_30.V1 = _dollar_clause1_1
+										__slab_ptr_30.V2 = _dollar_clause2_2
+										__slab_ptr_30.V3 = _dollar_clause3_3
 										return __slab_ptr_30
 									}
 								}
 							}
 							{
-								var __t_tag_31 *Constructor_Main_T = (v1_1).V3
+								var __t_tag_31 *Constructor_Main_T = (_dollar_clause1_1).V3
 								_ = __t_tag_31
 								if __t_tag_31 != nil {
 									{
-										var __t_tag_32 uint32 = ((v1_1).V3).V0
+										var __t_tag_32 uint32 = ((_dollar_clause1_1).V3).V0
 										_ = __t_tag_32
 										if uint32(__t_tag_32) == 3558538316 {
 											var __slab_ptr_33 *Constructor_Main_T
@@ -1276,12 +1240,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_31.Rc = 1
 												__slab_ptr_31.V0 = uint32(4250879068)
-												__slab_ptr_31.V1 = (v1_1).V1
-												__slab_ptr_31.V2 = (v1_1).V2
-												__slab_ptr_31.V3 = ((v1_1).V3).V1
+												__slab_ptr_31.V1 = (_dollar_clause1_1).V1
+												__slab_ptr_31.V2 = (_dollar_clause1_1).V2
+												__slab_ptr_31.V3 = ((_dollar_clause1_1).V3).V1
 												return __slab_ptr_31
 											}()
-											__slab_ptr_33.V2 = ((v1_1).V3).V2
+											__slab_ptr_33.V2 = ((_dollar_clause1_1).V3).V2
 											__slab_ptr_33.V3 = func() *Constructor_Main_T {
 												var __slab_ptr_32 *Constructor_Main_T
 												if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1302,9 +1266,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_32.Rc = 1
 												__slab_ptr_32.V0 = uint32(4250879068)
-												__slab_ptr_32.V1 = ((v1_1).V3).V3
-												__slab_ptr_32.V2 = v2_2
-												__slab_ptr_32.V3 = v3_3
+												__slab_ptr_32.V1 = ((_dollar_clause1_1).V3).V3
+												__slab_ptr_32.V2 = _dollar_clause2_2
+												__slab_ptr_32.V3 = _dollar_clause3_3
 												return __slab_ptr_32
 											}()
 											return __slab_ptr_33
@@ -1312,18 +1276,18 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 									}
 									{
 										var __t_and_34 bool = false
-										if v3_3 != nil {
-											var __t_tag_33 uint32 = (v3_3).V0
+										if _dollar_clause3_3 != nil {
+											var __t_tag_33 uint32 = (_dollar_clause3_3).V0
 											_ = __t_tag_33
 											__t_and_34 = (uint32(__t_tag_33) == 3558538316)
 										}
 										if __t_and_34 {
 											{
-												var __t_tag_35 *Constructor_Main_T = (v3_3).V1
+												var __t_tag_35 *Constructor_Main_T = (_dollar_clause3_3).V1
 												_ = __t_tag_35
 												if __t_tag_35 != nil {
 													{
-														var __t_tag_36 uint32 = ((v3_3).V1).V0
+														var __t_tag_36 uint32 = ((_dollar_clause3_3).V1).V0
 														_ = __t_tag_36
 														if uint32(__t_tag_36) == 3558538316 {
 															var __slab_ptr_36 *Constructor_Main_T
@@ -1365,12 +1329,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_34.Rc = 1
 																__slab_ptr_34.V0 = uint32(4250879068)
-																__slab_ptr_34.V1 = v1_1
-																__slab_ptr_34.V2 = v2_2
-																__slab_ptr_34.V3 = ((v3_3).V1).V1
+																__slab_ptr_34.V1 = _dollar_clause1_1
+																__slab_ptr_34.V2 = _dollar_clause2_2
+																__slab_ptr_34.V3 = ((_dollar_clause3_3).V1).V1
 																return __slab_ptr_34
 															}()
-															__slab_ptr_36.V2 = ((v3_3).V1).V2
+															__slab_ptr_36.V2 = ((_dollar_clause3_3).V1).V2
 															__slab_ptr_36.V3 = func() *Constructor_Main_T {
 																var __slab_ptr_35 *Constructor_Main_T
 																if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1391,20 +1355,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_35.Rc = 1
 																__slab_ptr_35.V0 = uint32(4250879068)
-																__slab_ptr_35.V1 = ((v3_3).V1).V3
-																__slab_ptr_35.V2 = (v3_3).V2
-																__slab_ptr_35.V3 = (v3_3).V3
+																__slab_ptr_35.V1 = ((_dollar_clause3_3).V1).V3
+																__slab_ptr_35.V2 = (_dollar_clause3_3).V2
+																__slab_ptr_35.V3 = (_dollar_clause3_3).V3
 																return __slab_ptr_35
 															}()
 															return __slab_ptr_36
 														}
 													}
 													{
-														var __t_tag_37 *Constructor_Main_T = (v3_3).V3
+														var __t_tag_37 *Constructor_Main_T = (_dollar_clause3_3).V3
 														_ = __t_tag_37
 														var __t_and_39 bool = false
 														if __t_tag_37 != nil {
-															var __t_tag_38 uint32 = ((v3_3).V3).V0
+															var __t_tag_38 uint32 = ((_dollar_clause3_3).V3).V0
 															_ = __t_tag_38
 															__t_and_39 = (uint32(__t_tag_38) == 3558538316)
 														}
@@ -1448,12 +1412,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_37.Rc = 1
 																__slab_ptr_37.V0 = uint32(4250879068)
-																__slab_ptr_37.V1 = v1_1
-																__slab_ptr_37.V2 = v2_2
-																__slab_ptr_37.V3 = (v3_3).V1
+																__slab_ptr_37.V1 = _dollar_clause1_1
+																__slab_ptr_37.V2 = _dollar_clause2_2
+																__slab_ptr_37.V3 = (_dollar_clause3_3).V1
 																return __slab_ptr_37
 															}()
-															__slab_ptr_39.V2 = (v3_3).V2
+															__slab_ptr_39.V2 = (_dollar_clause3_3).V2
 															__slab_ptr_39.V3 = func() *Constructor_Main_T {
 																var __slab_ptr_38 *Constructor_Main_T
 																if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1474,9 +1438,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 																}
 																__slab_ptr_38.Rc = 1
 																__slab_ptr_38.V0 = uint32(4250879068)
-																__slab_ptr_38.V1 = ((v3_3).V3).V1
-																__slab_ptr_38.V2 = ((v3_3).V3).V2
-																__slab_ptr_38.V3 = ((v3_3).V3).V3
+																__slab_ptr_38.V1 = ((_dollar_clause3_3).V3).V1
+																__slab_ptr_38.V2 = ((_dollar_clause3_3).V3).V2
+																__slab_ptr_38.V3 = ((_dollar_clause3_3).V3).V3
 																return __slab_ptr_38
 															}()
 															return __slab_ptr_39
@@ -1501,20 +1465,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 															}
 														}
 														__slab_ptr_40.Rc = 1
-														__slab_ptr_40.V0 = v_0
-														__slab_ptr_40.V1 = v1_1
-														__slab_ptr_40.V2 = v2_2
-														__slab_ptr_40.V3 = v3_3
+														__slab_ptr_40.V0 = _dollar_clause0_0
+														__slab_ptr_40.V1 = _dollar_clause1_1
+														__slab_ptr_40.V2 = _dollar_clause2_2
+														__slab_ptr_40.V3 = _dollar_clause3_3
 														return __slab_ptr_40
 													}
 												}
 											}
 											{
-												var __t_tag_41 *Constructor_Main_T = (v3_3).V3
+												var __t_tag_41 *Constructor_Main_T = (_dollar_clause3_3).V3
 												_ = __t_tag_41
 												var __t_and_43 bool = false
 												if __t_tag_41 != nil {
-													var __t_tag_42 uint32 = ((v3_3).V3).V0
+													var __t_tag_42 uint32 = ((_dollar_clause3_3).V3).V0
 													_ = __t_tag_42
 													__t_and_43 = (uint32(__t_tag_42) == 3558538316)
 												}
@@ -1558,12 +1522,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_41.Rc = 1
 														__slab_ptr_41.V0 = uint32(4250879068)
-														__slab_ptr_41.V1 = v1_1
-														__slab_ptr_41.V2 = v2_2
-														__slab_ptr_41.V3 = (v3_3).V1
+														__slab_ptr_41.V1 = _dollar_clause1_1
+														__slab_ptr_41.V2 = _dollar_clause2_2
+														__slab_ptr_41.V3 = (_dollar_clause3_3).V1
 														return __slab_ptr_41
 													}()
-													__slab_ptr_43.V2 = (v3_3).V2
+													__slab_ptr_43.V2 = (_dollar_clause3_3).V2
 													__slab_ptr_43.V3 = func() *Constructor_Main_T {
 														var __slab_ptr_42 *Constructor_Main_T
 														if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1584,9 +1548,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_42.Rc = 1
 														__slab_ptr_42.V0 = uint32(4250879068)
-														__slab_ptr_42.V1 = ((v3_3).V3).V1
-														__slab_ptr_42.V2 = ((v3_3).V3).V2
-														__slab_ptr_42.V3 = ((v3_3).V3).V3
+														__slab_ptr_42.V1 = ((_dollar_clause3_3).V3).V1
+														__slab_ptr_42.V2 = ((_dollar_clause3_3).V3).V2
+														__slab_ptr_42.V3 = ((_dollar_clause3_3).V3).V3
 														return __slab_ptr_42
 													}()
 													return __slab_ptr_43
@@ -1611,10 +1575,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 													}
 												}
 												__slab_ptr_44.Rc = 1
-												__slab_ptr_44.V0 = v_0
-												__slab_ptr_44.V1 = v1_1
-												__slab_ptr_44.V2 = v2_2
-												__slab_ptr_44.V3 = v3_3
+												__slab_ptr_44.V0 = _dollar_clause0_0
+												__slab_ptr_44.V1 = _dollar_clause1_1
+												__slab_ptr_44.V2 = _dollar_clause2_2
+												__slab_ptr_44.V3 = _dollar_clause3_3
 												return __slab_ptr_44
 											}
 										}
@@ -1638,28 +1602,28 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 											}
 										}
 										__slab_ptr_45.Rc = 1
-										__slab_ptr_45.V0 = v_0
-										__slab_ptr_45.V1 = v1_1
-										__slab_ptr_45.V2 = v2_2
-										__slab_ptr_45.V3 = v3_3
+										__slab_ptr_45.V0 = _dollar_clause0_0
+										__slab_ptr_45.V1 = _dollar_clause1_1
+										__slab_ptr_45.V2 = _dollar_clause2_2
+										__slab_ptr_45.V3 = _dollar_clause3_3
 										return __slab_ptr_45
 									}
 								}
 							}
 							{
 								var __t_and_47 bool = false
-								if v3_3 != nil {
-									var __t_tag_46 uint32 = (v3_3).V0
+								if _dollar_clause3_3 != nil {
+									var __t_tag_46 uint32 = (_dollar_clause3_3).V0
 									_ = __t_tag_46
 									__t_and_47 = (uint32(__t_tag_46) == 3558538316)
 								}
 								if __t_and_47 {
 									{
-										var __t_tag_48 *Constructor_Main_T = (v3_3).V1
+										var __t_tag_48 *Constructor_Main_T = (_dollar_clause3_3).V1
 										_ = __t_tag_48
 										if __t_tag_48 != nil {
 											{
-												var __t_tag_49 uint32 = ((v3_3).V1).V0
+												var __t_tag_49 uint32 = ((_dollar_clause3_3).V1).V0
 												_ = __t_tag_49
 												if uint32(__t_tag_49) == 3558538316 {
 													var __slab_ptr_48 *Constructor_Main_T
@@ -1701,12 +1665,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_46.Rc = 1
 														__slab_ptr_46.V0 = uint32(4250879068)
-														__slab_ptr_46.V1 = v1_1
-														__slab_ptr_46.V2 = v2_2
-														__slab_ptr_46.V3 = ((v3_3).V1).V1
+														__slab_ptr_46.V1 = _dollar_clause1_1
+														__slab_ptr_46.V2 = _dollar_clause2_2
+														__slab_ptr_46.V3 = ((_dollar_clause3_3).V1).V1
 														return __slab_ptr_46
 													}()
-													__slab_ptr_48.V2 = ((v3_3).V1).V2
+													__slab_ptr_48.V2 = ((_dollar_clause3_3).V1).V2
 													__slab_ptr_48.V3 = func() *Constructor_Main_T {
 														var __slab_ptr_47 *Constructor_Main_T
 														if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1727,20 +1691,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_47.Rc = 1
 														__slab_ptr_47.V0 = uint32(4250879068)
-														__slab_ptr_47.V1 = ((v3_3).V1).V3
-														__slab_ptr_47.V2 = (v3_3).V2
-														__slab_ptr_47.V3 = (v3_3).V3
+														__slab_ptr_47.V1 = ((_dollar_clause3_3).V1).V3
+														__slab_ptr_47.V2 = (_dollar_clause3_3).V2
+														__slab_ptr_47.V3 = (_dollar_clause3_3).V3
 														return __slab_ptr_47
 													}()
 													return __slab_ptr_48
 												}
 											}
 											{
-												var __t_tag_50 *Constructor_Main_T = (v3_3).V3
+												var __t_tag_50 *Constructor_Main_T = (_dollar_clause3_3).V3
 												_ = __t_tag_50
 												var __t_and_52 bool = false
 												if __t_tag_50 != nil {
-													var __t_tag_51 uint32 = ((v3_3).V3).V0
+													var __t_tag_51 uint32 = ((_dollar_clause3_3).V3).V0
 													_ = __t_tag_51
 													__t_and_52 = (uint32(__t_tag_51) == 3558538316)
 												}
@@ -1784,12 +1748,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_49.Rc = 1
 														__slab_ptr_49.V0 = uint32(4250879068)
-														__slab_ptr_49.V1 = v1_1
-														__slab_ptr_49.V2 = v2_2
-														__slab_ptr_49.V3 = (v3_3).V1
+														__slab_ptr_49.V1 = _dollar_clause1_1
+														__slab_ptr_49.V2 = _dollar_clause2_2
+														__slab_ptr_49.V3 = (_dollar_clause3_3).V1
 														return __slab_ptr_49
 													}()
-													__slab_ptr_51.V2 = (v3_3).V2
+													__slab_ptr_51.V2 = (_dollar_clause3_3).V2
 													__slab_ptr_51.V3 = func() *Constructor_Main_T {
 														var __slab_ptr_50 *Constructor_Main_T
 														if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1810,9 +1774,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 														}
 														__slab_ptr_50.Rc = 1
 														__slab_ptr_50.V0 = uint32(4250879068)
-														__slab_ptr_50.V1 = ((v3_3).V3).V1
-														__slab_ptr_50.V2 = ((v3_3).V3).V2
-														__slab_ptr_50.V3 = ((v3_3).V3).V3
+														__slab_ptr_50.V1 = ((_dollar_clause3_3).V3).V1
+														__slab_ptr_50.V2 = ((_dollar_clause3_3).V3).V2
+														__slab_ptr_50.V3 = ((_dollar_clause3_3).V3).V3
 														return __slab_ptr_50
 													}()
 													return __slab_ptr_51
@@ -1837,20 +1801,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 													}
 												}
 												__slab_ptr_52.Rc = 1
-												__slab_ptr_52.V0 = v_0
-												__slab_ptr_52.V1 = v1_1
-												__slab_ptr_52.V2 = v2_2
-												__slab_ptr_52.V3 = v3_3
+												__slab_ptr_52.V0 = _dollar_clause0_0
+												__slab_ptr_52.V1 = _dollar_clause1_1
+												__slab_ptr_52.V2 = _dollar_clause2_2
+												__slab_ptr_52.V3 = _dollar_clause3_3
 												return __slab_ptr_52
 											}
 										}
 									}
 									{
-										var __t_tag_54 *Constructor_Main_T = (v3_3).V3
+										var __t_tag_54 *Constructor_Main_T = (_dollar_clause3_3).V3
 										_ = __t_tag_54
 										var __t_and_56 bool = false
 										if __t_tag_54 != nil {
-											var __t_tag_55 uint32 = ((v3_3).V3).V0
+											var __t_tag_55 uint32 = ((_dollar_clause3_3).V3).V0
 											_ = __t_tag_55
 											__t_and_56 = (uint32(__t_tag_55) == 3558538316)
 										}
@@ -1894,12 +1858,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_53.Rc = 1
 												__slab_ptr_53.V0 = uint32(4250879068)
-												__slab_ptr_53.V1 = v1_1
-												__slab_ptr_53.V2 = v2_2
-												__slab_ptr_53.V3 = (v3_3).V1
+												__slab_ptr_53.V1 = _dollar_clause1_1
+												__slab_ptr_53.V2 = _dollar_clause2_2
+												__slab_ptr_53.V3 = (_dollar_clause3_3).V1
 												return __slab_ptr_53
 											}()
-											__slab_ptr_55.V2 = (v3_3).V2
+											__slab_ptr_55.V2 = (_dollar_clause3_3).V2
 											__slab_ptr_55.V3 = func() *Constructor_Main_T {
 												var __slab_ptr_54 *Constructor_Main_T
 												if (__rslab.I0) < (len(__rslab.S0)) {
@@ -1920,9 +1884,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_54.Rc = 1
 												__slab_ptr_54.V0 = uint32(4250879068)
-												__slab_ptr_54.V1 = ((v3_3).V3).V1
-												__slab_ptr_54.V2 = ((v3_3).V3).V2
-												__slab_ptr_54.V3 = ((v3_3).V3).V3
+												__slab_ptr_54.V1 = ((_dollar_clause3_3).V3).V1
+												__slab_ptr_54.V2 = ((_dollar_clause3_3).V3).V2
+												__slab_ptr_54.V3 = ((_dollar_clause3_3).V3).V3
 												return __slab_ptr_54
 											}()
 											return __slab_ptr_55
@@ -1947,10 +1911,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 											}
 										}
 										__slab_ptr_56.Rc = 1
-										__slab_ptr_56.V0 = v_0
-										__slab_ptr_56.V1 = v1_1
-										__slab_ptr_56.V2 = v2_2
-										__slab_ptr_56.V3 = v3_3
+										__slab_ptr_56.V0 = _dollar_clause0_0
+										__slab_ptr_56.V1 = _dollar_clause1_1
+										__slab_ptr_56.V2 = _dollar_clause2_2
+										__slab_ptr_56.V3 = _dollar_clause3_3
 										return __slab_ptr_56
 									}
 								}
@@ -1974,28 +1938,28 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 									}
 								}
 								__slab_ptr_57.Rc = 1
-								__slab_ptr_57.V0 = v_0
-								__slab_ptr_57.V1 = v1_1
-								__slab_ptr_57.V2 = v2_2
-								__slab_ptr_57.V3 = v3_3
+								__slab_ptr_57.V0 = _dollar_clause0_0
+								__slab_ptr_57.V1 = _dollar_clause1_1
+								__slab_ptr_57.V2 = _dollar_clause2_2
+								__slab_ptr_57.V3 = _dollar_clause3_3
 								return __slab_ptr_57
 							}
 						}
 					}
 					{
 						var __t_and_60 bool = false
-						if v3_3 != nil {
-							var __t_tag_59 uint32 = (v3_3).V0
+						if _dollar_clause3_3 != nil {
+							var __t_tag_59 uint32 = (_dollar_clause3_3).V0
 							_ = __t_tag_59
 							__t_and_60 = (uint32(__t_tag_59) == 3558538316)
 						}
 						if __t_and_60 {
 							{
-								var __t_tag_61 *Constructor_Main_T = (v3_3).V1
+								var __t_tag_61 *Constructor_Main_T = (_dollar_clause3_3).V1
 								_ = __t_tag_61
 								if __t_tag_61 != nil {
 									{
-										var __t_tag_62 uint32 = ((v3_3).V1).V0
+										var __t_tag_62 uint32 = ((_dollar_clause3_3).V1).V0
 										_ = __t_tag_62
 										if uint32(__t_tag_62) == 3558538316 {
 											var __slab_ptr_60 *Constructor_Main_T
@@ -2037,12 +2001,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_58.Rc = 1
 												__slab_ptr_58.V0 = uint32(4250879068)
-												__slab_ptr_58.V1 = v1_1
-												__slab_ptr_58.V2 = v2_2
-												__slab_ptr_58.V3 = ((v3_3).V1).V1
+												__slab_ptr_58.V1 = _dollar_clause1_1
+												__slab_ptr_58.V2 = _dollar_clause2_2
+												__slab_ptr_58.V3 = ((_dollar_clause3_3).V1).V1
 												return __slab_ptr_58
 											}()
-											__slab_ptr_60.V2 = ((v3_3).V1).V2
+											__slab_ptr_60.V2 = ((_dollar_clause3_3).V1).V2
 											__slab_ptr_60.V3 = func() *Constructor_Main_T {
 												var __slab_ptr_59 *Constructor_Main_T
 												if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2063,20 +2027,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_59.Rc = 1
 												__slab_ptr_59.V0 = uint32(4250879068)
-												__slab_ptr_59.V1 = ((v3_3).V1).V3
-												__slab_ptr_59.V2 = (v3_3).V2
-												__slab_ptr_59.V3 = (v3_3).V3
+												__slab_ptr_59.V1 = ((_dollar_clause3_3).V1).V3
+												__slab_ptr_59.V2 = (_dollar_clause3_3).V2
+												__slab_ptr_59.V3 = (_dollar_clause3_3).V3
 												return __slab_ptr_59
 											}()
 											return __slab_ptr_60
 										}
 									}
 									{
-										var __t_tag_63 *Constructor_Main_T = (v3_3).V3
+										var __t_tag_63 *Constructor_Main_T = (_dollar_clause3_3).V3
 										_ = __t_tag_63
 										var __t_and_65 bool = false
 										if __t_tag_63 != nil {
-											var __t_tag_64 uint32 = ((v3_3).V3).V0
+											var __t_tag_64 uint32 = ((_dollar_clause3_3).V3).V0
 											_ = __t_tag_64
 											__t_and_65 = (uint32(__t_tag_64) == 3558538316)
 										}
@@ -2120,12 +2084,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_61.Rc = 1
 												__slab_ptr_61.V0 = uint32(4250879068)
-												__slab_ptr_61.V1 = v1_1
-												__slab_ptr_61.V2 = v2_2
-												__slab_ptr_61.V3 = (v3_3).V1
+												__slab_ptr_61.V1 = _dollar_clause1_1
+												__slab_ptr_61.V2 = _dollar_clause2_2
+												__slab_ptr_61.V3 = (_dollar_clause3_3).V1
 												return __slab_ptr_61
 											}()
-											__slab_ptr_63.V2 = (v3_3).V2
+											__slab_ptr_63.V2 = (_dollar_clause3_3).V2
 											__slab_ptr_63.V3 = func() *Constructor_Main_T {
 												var __slab_ptr_62 *Constructor_Main_T
 												if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2146,9 +2110,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 												}
 												__slab_ptr_62.Rc = 1
 												__slab_ptr_62.V0 = uint32(4250879068)
-												__slab_ptr_62.V1 = ((v3_3).V3).V1
-												__slab_ptr_62.V2 = ((v3_3).V3).V2
-												__slab_ptr_62.V3 = ((v3_3).V3).V3
+												__slab_ptr_62.V1 = ((_dollar_clause3_3).V3).V1
+												__slab_ptr_62.V2 = ((_dollar_clause3_3).V3).V2
+												__slab_ptr_62.V3 = ((_dollar_clause3_3).V3).V3
 												return __slab_ptr_62
 											}()
 											return __slab_ptr_63
@@ -2173,20 +2137,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 											}
 										}
 										__slab_ptr_64.Rc = 1
-										__slab_ptr_64.V0 = v_0
-										__slab_ptr_64.V1 = v1_1
-										__slab_ptr_64.V2 = v2_2
-										__slab_ptr_64.V3 = v3_3
+										__slab_ptr_64.V0 = _dollar_clause0_0
+										__slab_ptr_64.V1 = _dollar_clause1_1
+										__slab_ptr_64.V2 = _dollar_clause2_2
+										__slab_ptr_64.V3 = _dollar_clause3_3
 										return __slab_ptr_64
 									}
 								}
 							}
 							{
-								var __t_tag_67 *Constructor_Main_T = (v3_3).V3
+								var __t_tag_67 *Constructor_Main_T = (_dollar_clause3_3).V3
 								_ = __t_tag_67
 								var __t_and_69 bool = false
 								if __t_tag_67 != nil {
-									var __t_tag_68 uint32 = ((v3_3).V3).V0
+									var __t_tag_68 uint32 = ((_dollar_clause3_3).V3).V0
 									_ = __t_tag_68
 									__t_and_69 = (uint32(__t_tag_68) == 3558538316)
 								}
@@ -2230,12 +2194,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_65.Rc = 1
 										__slab_ptr_65.V0 = uint32(4250879068)
-										__slab_ptr_65.V1 = v1_1
-										__slab_ptr_65.V2 = v2_2
-										__slab_ptr_65.V3 = (v3_3).V1
+										__slab_ptr_65.V1 = _dollar_clause1_1
+										__slab_ptr_65.V2 = _dollar_clause2_2
+										__slab_ptr_65.V3 = (_dollar_clause3_3).V1
 										return __slab_ptr_65
 									}()
-									__slab_ptr_67.V2 = (v3_3).V2
+									__slab_ptr_67.V2 = (_dollar_clause3_3).V2
 									__slab_ptr_67.V3 = func() *Constructor_Main_T {
 										var __slab_ptr_66 *Constructor_Main_T
 										if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2256,9 +2220,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_66.Rc = 1
 										__slab_ptr_66.V0 = uint32(4250879068)
-										__slab_ptr_66.V1 = ((v3_3).V3).V1
-										__slab_ptr_66.V2 = ((v3_3).V3).V2
-										__slab_ptr_66.V3 = ((v3_3).V3).V3
+										__slab_ptr_66.V1 = ((_dollar_clause3_3).V3).V1
+										__slab_ptr_66.V2 = ((_dollar_clause3_3).V3).V2
+										__slab_ptr_66.V3 = ((_dollar_clause3_3).V3).V3
 										return __slab_ptr_66
 									}()
 									return __slab_ptr_67
@@ -2283,10 +2247,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 									}
 								}
 								__slab_ptr_68.Rc = 1
-								__slab_ptr_68.V0 = v_0
-								__slab_ptr_68.V1 = v1_1
-								__slab_ptr_68.V2 = v2_2
-								__slab_ptr_68.V3 = v3_3
+								__slab_ptr_68.V0 = _dollar_clause0_0
+								__slab_ptr_68.V1 = _dollar_clause1_1
+								__slab_ptr_68.V2 = _dollar_clause2_2
+								__slab_ptr_68.V3 = _dollar_clause3_3
 								return __slab_ptr_68
 							}
 						}
@@ -2310,28 +2274,28 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 							}
 						}
 						__slab_ptr_69.Rc = 1
-						__slab_ptr_69.V0 = v_0
-						__slab_ptr_69.V1 = v1_1
-						__slab_ptr_69.V2 = v2_2
-						__slab_ptr_69.V3 = v3_3
+						__slab_ptr_69.V0 = _dollar_clause0_0
+						__slab_ptr_69.V1 = _dollar_clause1_1
+						__slab_ptr_69.V2 = _dollar_clause2_2
+						__slab_ptr_69.V3 = _dollar_clause3_3
 						return __slab_ptr_69
 					}
 				}
 			}
 			{
 				var __t_and_73 bool = false
-				if v3_3 != nil {
-					var __t_tag_72 uint32 = (v3_3).V0
+				if _dollar_clause3_3 != nil {
+					var __t_tag_72 uint32 = (_dollar_clause3_3).V0
 					_ = __t_tag_72
 					__t_and_73 = (uint32(__t_tag_72) == 3558538316)
 				}
 				if __t_and_73 {
 					{
-						var __t_tag_74 *Constructor_Main_T = (v3_3).V1
+						var __t_tag_74 *Constructor_Main_T = (_dollar_clause3_3).V1
 						_ = __t_tag_74
 						if __t_tag_74 != nil {
 							{
-								var __t_tag_75 uint32 = ((v3_3).V1).V0
+								var __t_tag_75 uint32 = ((_dollar_clause3_3).V1).V0
 								_ = __t_tag_75
 								if uint32(__t_tag_75) == 3558538316 {
 									var __slab_ptr_72 *Constructor_Main_T
@@ -2373,12 +2337,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_70.Rc = 1
 										__slab_ptr_70.V0 = uint32(4250879068)
-										__slab_ptr_70.V1 = v1_1
-										__slab_ptr_70.V2 = v2_2
-										__slab_ptr_70.V3 = ((v3_3).V1).V1
+										__slab_ptr_70.V1 = _dollar_clause1_1
+										__slab_ptr_70.V2 = _dollar_clause2_2
+										__slab_ptr_70.V3 = ((_dollar_clause3_3).V1).V1
 										return __slab_ptr_70
 									}()
-									__slab_ptr_72.V2 = ((v3_3).V1).V2
+									__slab_ptr_72.V2 = ((_dollar_clause3_3).V1).V2
 									__slab_ptr_72.V3 = func() *Constructor_Main_T {
 										var __slab_ptr_71 *Constructor_Main_T
 										if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2399,20 +2363,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_71.Rc = 1
 										__slab_ptr_71.V0 = uint32(4250879068)
-										__slab_ptr_71.V1 = ((v3_3).V1).V3
-										__slab_ptr_71.V2 = (v3_3).V2
-										__slab_ptr_71.V3 = (v3_3).V3
+										__slab_ptr_71.V1 = ((_dollar_clause3_3).V1).V3
+										__slab_ptr_71.V2 = (_dollar_clause3_3).V2
+										__slab_ptr_71.V3 = (_dollar_clause3_3).V3
 										return __slab_ptr_71
 									}()
 									return __slab_ptr_72
 								}
 							}
 							{
-								var __t_tag_76 *Constructor_Main_T = (v3_3).V3
+								var __t_tag_76 *Constructor_Main_T = (_dollar_clause3_3).V3
 								_ = __t_tag_76
 								var __t_and_78 bool = false
 								if __t_tag_76 != nil {
-									var __t_tag_77 uint32 = ((v3_3).V3).V0
+									var __t_tag_77 uint32 = ((_dollar_clause3_3).V3).V0
 									_ = __t_tag_77
 									__t_and_78 = (uint32(__t_tag_77) == 3558538316)
 								}
@@ -2456,12 +2420,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_73.Rc = 1
 										__slab_ptr_73.V0 = uint32(4250879068)
-										__slab_ptr_73.V1 = v1_1
-										__slab_ptr_73.V2 = v2_2
-										__slab_ptr_73.V3 = (v3_3).V1
+										__slab_ptr_73.V1 = _dollar_clause1_1
+										__slab_ptr_73.V2 = _dollar_clause2_2
+										__slab_ptr_73.V3 = (_dollar_clause3_3).V1
 										return __slab_ptr_73
 									}()
-									__slab_ptr_75.V2 = (v3_3).V2
+									__slab_ptr_75.V2 = (_dollar_clause3_3).V2
 									__slab_ptr_75.V3 = func() *Constructor_Main_T {
 										var __slab_ptr_74 *Constructor_Main_T
 										if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2482,9 +2446,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 										}
 										__slab_ptr_74.Rc = 1
 										__slab_ptr_74.V0 = uint32(4250879068)
-										__slab_ptr_74.V1 = ((v3_3).V3).V1
-										__slab_ptr_74.V2 = ((v3_3).V3).V2
-										__slab_ptr_74.V3 = ((v3_3).V3).V3
+										__slab_ptr_74.V1 = ((_dollar_clause3_3).V3).V1
+										__slab_ptr_74.V2 = ((_dollar_clause3_3).V3).V2
+										__slab_ptr_74.V3 = ((_dollar_clause3_3).V3).V3
 										return __slab_ptr_74
 									}()
 									return __slab_ptr_75
@@ -2509,20 +2473,20 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 									}
 								}
 								__slab_ptr_76.Rc = 1
-								__slab_ptr_76.V0 = v_0
-								__slab_ptr_76.V1 = v1_1
-								__slab_ptr_76.V2 = v2_2
-								__slab_ptr_76.V3 = v3_3
+								__slab_ptr_76.V0 = _dollar_clause0_0
+								__slab_ptr_76.V1 = _dollar_clause1_1
+								__slab_ptr_76.V2 = _dollar_clause2_2
+								__slab_ptr_76.V3 = _dollar_clause3_3
 								return __slab_ptr_76
 							}
 						}
 					}
 					{
-						var __t_tag_80 *Constructor_Main_T = (v3_3).V3
+						var __t_tag_80 *Constructor_Main_T = (_dollar_clause3_3).V3
 						_ = __t_tag_80
 						var __t_and_82 bool = false
 						if __t_tag_80 != nil {
-							var __t_tag_81 uint32 = ((v3_3).V3).V0
+							var __t_tag_81 uint32 = ((_dollar_clause3_3).V3).V0
 							_ = __t_tag_81
 							__t_and_82 = (uint32(__t_tag_81) == 3558538316)
 						}
@@ -2566,12 +2530,12 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 								}
 								__slab_ptr_77.Rc = 1
 								__slab_ptr_77.V0 = uint32(4250879068)
-								__slab_ptr_77.V1 = v1_1
-								__slab_ptr_77.V2 = v2_2
-								__slab_ptr_77.V3 = (v3_3).V1
+								__slab_ptr_77.V1 = _dollar_clause1_1
+								__slab_ptr_77.V2 = _dollar_clause2_2
+								__slab_ptr_77.V3 = (_dollar_clause3_3).V1
 								return __slab_ptr_77
 							}()
-							__slab_ptr_79.V2 = (v3_3).V2
+							__slab_ptr_79.V2 = (_dollar_clause3_3).V2
 							__slab_ptr_79.V3 = func() *Constructor_Main_T {
 								var __slab_ptr_78 *Constructor_Main_T
 								if (__rslab.I0) < (len(__rslab.S0)) {
@@ -2592,9 +2556,9 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 								}
 								__slab_ptr_78.Rc = 1
 								__slab_ptr_78.V0 = uint32(4250879068)
-								__slab_ptr_78.V1 = ((v3_3).V3).V1
-								__slab_ptr_78.V2 = ((v3_3).V3).V2
-								__slab_ptr_78.V3 = ((v3_3).V3).V3
+								__slab_ptr_78.V1 = ((_dollar_clause3_3).V3).V1
+								__slab_ptr_78.V2 = ((_dollar_clause3_3).V3).V2
+								__slab_ptr_78.V3 = ((_dollar_clause3_3).V3).V3
 								return __slab_ptr_78
 							}()
 							return __slab_ptr_79
@@ -2619,10 +2583,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 							}
 						}
 						__slab_ptr_80.Rc = 1
-						__slab_ptr_80.V0 = v_0
-						__slab_ptr_80.V1 = v1_1
-						__slab_ptr_80.V2 = v2_2
-						__slab_ptr_80.V3 = v3_3
+						__slab_ptr_80.V0 = _dollar_clause0_0
+						__slab_ptr_80.V1 = _dollar_clause1_1
+						__slab_ptr_80.V2 = _dollar_clause2_2
+						__slab_ptr_80.V3 = _dollar_clause3_3
 						return __slab_ptr_80
 					}
 				}
@@ -2646,10 +2610,10 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 					}
 				}
 				__slab_ptr_81.Rc = 1
-				__slab_ptr_81.V0 = v_0
-				__slab_ptr_81.V1 = v1_1
-				__slab_ptr_81.V2 = v2_2
-				__slab_ptr_81.V3 = v3_3
+				__slab_ptr_81.V0 = _dollar_clause0_0
+				__slab_ptr_81.V1 = _dollar_clause1_1
+				__slab_ptr_81.V2 = _dollar_clause2_2
+				__slab_ptr_81.V3 = _dollar_clause3_3
 				return __slab_ptr_81
 			}
 		}
@@ -2673,29 +2637,29 @@ func Call_Main_balance___gopurs_rslab(v_0 uint32, v1_1 *Constructor_Main_T, v2_2
 			}
 		}
 		__slab_ptr_82.Rc = 1
-		__slab_ptr_82.V0 = v_0
-		__slab_ptr_82.V1 = v1_1
-		__slab_ptr_82.V2 = v2_2
-		__slab_ptr_82.V3 = v3_3
+		__slab_ptr_82.V0 = _dollar_clause0_0
+		__slab_ptr_82.V1 = _dollar_clause1_1
+		__slab_ptr_82.V2 = _dollar_clause2_2
+		__slab_ptr_82.V3 = _dollar_clause3_3
 		return __slab_ptr_82
 	}
 }
 
-func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *Constructor_Main_T) *Constructor_Main_T {
+func Call_Main_balance(_dollar_clause0_0 uint32, _dollar_clause1_1 *Constructor_Main_T, _dollar_clause2_2 int64, _dollar_clause3_3 *Constructor_Main_T) *Constructor_Main_T {
 	__rslab := struct {
 		S0 []Constructor_Main_T
 		I0 int
 		C0 int
 	}{C0: 1}
-	return Call_Main_balance___gopurs_rslab(v_0, v1_1, v2_2, v3_3, &__rslab)
+	return Call_Main_balance___gopurs_rslab(_dollar_clause0_0, _dollar_clause1_1, _dollar_clause2_2, _dollar_clause3_3, &__rslab)
 }
 
-func Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0 int64, v_3 *Constructor_Main_T, __rslab *struct {
+func Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0 int64, _dollar_clause0_3 *Constructor_Main_T, __rslab *struct {
 	S0 []Constructor_Main_T
 	I0 int
 	C0 int
 }) *Constructor_Main_T {
-	if v_3 == nil {
+	if _dollar_clause0_3 == nil {
 		var __slab_ptr_0 *Constructor_Main_T
 		if (__rslab.I0) < (len(__rslab.S0)) {
 			__slab_ptr_0 = &__rslab.S0[__rslab.I0]
@@ -2721,30 +2685,30 @@ func Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0 int64, v_3 *Constructo
 		return __slab_ptr_0
 	} else {
 		{
-			if (__cap_0) < ((v_3).V2) {
-				return Call_Main_balance___gopurs_rslab((v_3).V0, Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, (v_3).V1, __rslab), (v_3).V2, (v_3).V3, __rslab)
+			if (__cap_0) < ((_dollar_clause0_3).V2) {
+				return Call_Main_balance___gopurs_rslab((_dollar_clause0_3).V0, Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, (_dollar_clause0_3).V1, __rslab), (_dollar_clause0_3).V2, (_dollar_clause0_3).V3, __rslab)
 			}
 		}
 		{
 			{
-				if (__cap_0) > ((v_3).V2) {
-					return Call_Main_balance___gopurs_rslab((v_3).V0, (v_3).V1, (v_3).V2, Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, (v_3).V3, __rslab), __rslab)
+				if (__cap_0) > ((_dollar_clause0_3).V2) {
+					return Call_Main_balance___gopurs_rslab((_dollar_clause0_3).V0, (_dollar_clause0_3).V1, (_dollar_clause0_3).V2, Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, (_dollar_clause0_3).V3, __rslab), __rslab)
 				}
 			}
 			{
-				return v_3
+				return _dollar_clause0_3
 			}
 		}
 	}
 }
 
-func Call_Main___gopurs_localrec_1(__cap_0 int64, v_3 *Constructor_Main_T) *Constructor_Main_T {
+func Call_Main___gopurs_localrec_1(__cap_0 int64, _dollar_clause0_3 *Constructor_Main_T) *Constructor_Main_T {
 	__rslab := struct {
 		S0 []Constructor_Main_T
 		I0 int
 		C0 int
 	}{C0: 1}
-	return Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, v_3, &__rslab)
+	return Call_Main___gopurs_localrec_1___gopurs_rslab(__cap_0, _dollar_clause0_3, &__rslab)
 }
 
 func Call_Main_insert___gopurs_rslab(x_0 int64, s_1 *Constructor_Main_T, __rslab *struct {
@@ -2783,7 +2747,7 @@ func Call_Main_insert(x_0 int64, s_1 *Constructor_Main_T) *Constructor_Main_T {
 	}
 }
 
-func Call_Main_buildTree(v_0_loop int64, v1_1_loop *Constructor_Main_T) *Constructor_Main_T {
+func Call_Main_buildTree(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop *Constructor_Main_T) *Constructor_Main_T {
 	__rslab_h_0 := struct {
 		S0 []Constructor_Main_T
 		I0 int
@@ -2794,19 +2758,55 @@ buildTree:
 		if false {
 			continue buildTree
 		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		var v1_1 *Constructor_Main_T = v1_1_loop
-		_ = v1_1
+		var _dollar_clause0_0 int64 = _dollar_clause0_0_loop
+		_ = _dollar_clause0_0
+		var _dollar_clause1_1 *Constructor_Main_T = _dollar_clause1_1_loop
+		_ = _dollar_clause1_1
 		{
-			if (v_0) == (int64(0)) {
-				return v1_1
+			if (_dollar_clause0_0) == (int64(0)) {
+				return _dollar_clause1_1
 			}
 		}
 		{
-			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = Call_Main_insert___gopurs_rslab(v_0, v1_1, &__rslab_h_0)
+			_dollar_clause0_0_loop = gopurs_runtime.IntSub(_dollar_clause0_0, int64(1))
+			_dollar_clause1_1_loop = Call_Main_insert___gopurs_rslab(_dollar_clause0_0, _dollar_clause1_1, &__rslab_h_0)
 			continue buildTree
+		}
+	}
+}
+
+func Call_Main_max(x_0 int64, y_1 int64) int64 {
+	{
+		if (x_0) > (y_1) {
+			return x_0
+		}
+	}
+	{
+		return y_1
+	}
+}
+
+func Call_Main_depth(_dollar_clause0_0 *Constructor_Main_T) int64 {
+	if _dollar_clause0_0 == nil {
+		return int64(0)
+	} else {
+		__local_var_1_0 := int64(0)
+		_ = __local_var_1_0
+		if __nc___local_var_1_0 := (_dollar_clause0_0).V1; __nc___local_var_1_0 != nil {
+			__local_var_1_0 = Call_Main_depth(__nc___local_var_1_0)
+		}
+		__local_var_2_1 := int64(0)
+		_ = __local_var_2_1
+		if __nc___local_var_2_1 := (_dollar_clause0_0).V3; __nc___local_var_2_1 != nil {
+			__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
+		}
+		{
+			if (__local_var_1_0) > (__local_var_2_1) {
+				return gopurs_runtime.IntAdd(int64(1), __local_var_1_0)
+			}
+		}
+		{
+			return gopurs_runtime.IntAdd(int64(1), __local_var_2_1)
 		}
 	}
 }

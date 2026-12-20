@@ -68,8 +68,11 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
             TypeString -> true
             TypeNativeArray _ -> true
             _ -> false
+          preserveErasedNativeArray = mbExpectedGoType == Nothing && expectedGoType == TypeNativeArray TypeValue && case type_, result.exprType of
+            Array innerTy, TypeNativeArray innerGo | isErasedType innerTy && innerGo /= TypeValue -> true
+            _, _ -> false
         in
-          if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum || preserveErasedNative then result
+          if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum || preserveErasedNative || preserveErasedNativeArray then result
           else coerceResult context expression expectedGoType result
   where
   -- Inside an immediate effect block, an effect annotation `Effect a` / `ST r a`

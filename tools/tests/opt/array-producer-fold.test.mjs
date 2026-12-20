@@ -81,6 +81,7 @@ const concatProducer = (left = local(20, array), right = local(21, array)) =>
 const factoryInfo = (name) => ({
   arrayFold: Nothing.value,
   codePointFold: Nothing.value,
+  pureWorker: Nothing.value,
   reference: new SymbolReference(generated("Factories")(`Call_Factories_${name}`)),
   fArgs: [new G.TypeNativeArray(G.TypeInt64.value)],
   fRet: new G.TypeNativeArray(G.TypeInt64.value),

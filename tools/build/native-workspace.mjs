@@ -97,16 +97,18 @@ export function nodeWorkspaceConfig(root) {
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
   const muDir = resolveMu(root);
+  const purwgslKernelDir = resolve(process.env.GOPURS_PURWGSL_KERNEL_DIR || join(root, "../../purwgsl-router/kernel"));
   const override = [
     `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
     ...(muDir ? [`    mu:\n      path: ${JSON.stringify(muDir)}`] : []),
+    ...(existsSync(join(purwgslKernelDir, "spago.yaml")) ? [`    purwgsl-kernel:\n      path: ${JSON.stringify(purwgslKernelDir)}`] : []),
   ].join("\n");
   const result = [];
   let skipOverride = false;
   let hasExtraPackages = false;
   for (const line of lines.slice(start)) {
     if (/^ {0,4}\S/.test(line)) skipOverride = false;
-    if (/^    (?:backend-optimizer|mu):/.test(line)) skipOverride = true;
+    if (/^    (?:backend-optimizer|mu|purwgsl-kernel):/.test(line)) skipOverride = true;
     if (skipOverride) continue;
     result.push(line);
     if (/^  extraPackages:\s*$/.test(line)) {
@@ -163,7 +165,12 @@ export function prepareNativeGoLibraries(root, workspace, { libraryRoot = proces
 export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
-  const packages = new Map([["backend-optimizer", optimizer], ...(muDir ? [["mu", muDir]] : [])]);
+  const purwgslKernelDir = resolve(process.env.GOPURS_PURWGSL_KERNEL_DIR || join(root, "../../purwgsl-router/kernel"));
+  const packages = new Map([
+    ["backend-optimizer", optimizer],
+    ...(muDir ? [["mu", muDir]] : []),
+    ...(existsSync(join(purwgslKernelDir, "spago.yaml")) ? [["purwgsl-kernel", purwgslKernelDir]] : []),
+  ]);
   const family = "gopurs-";
   const libraries = resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));
   for (const name of readdirSync(libraries).sort()) {

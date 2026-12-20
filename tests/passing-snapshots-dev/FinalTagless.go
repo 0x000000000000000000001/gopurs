@@ -6,32 +6,10 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Id() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
-func Get_Main_runId() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_runId)
-}
-
 func Get_Main_num() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_num(gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](dict_0_box))
 	})
-}
-
-var cache_Main_exprId gopurs_runtime.Value
-var once_Main_exprId sync.Once
-
-func Get_Main_exprId() gopurs_runtime.Value {
-	once_Main_exprId.Do(func() {
-		cache_Main_exprId = gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer((&Constructor_Main_E[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float((v_0.FloatVal()) + (v1_1.FloatVal()))
-		}), Get_Main_Id()}))}
-	})
-	return cache_Main_exprId
 }
 
 func Get_Main_add() gopurs_runtime.Value {
@@ -40,15 +18,37 @@ func Get_Main_add() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_Id() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return value0
+	})
+}
+
+var cache_Main_exprId gopurs_runtime.Value
+var once_Main_exprId sync.Once
+
+func Get_Main_exprId() gopurs_runtime.Value {
+	once_Main_exprId.Do(func() {
+		cache_Main_exprId = gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer((&Constructor_Main_E[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_arg0_0 gopurs_runtime.Value, _arg2_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Float((_arg0_0.FloatVal()) + (_arg2_1.FloatVal()))
+		}), Get_Main_Id()}))}
+	})
+	return cache_Main_exprId
+}
+
+func Get_Main_runId() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_runId)
+}
+
 func Get_Main_three() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_three)
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(Call_Main_runId(Call_Main_three(gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](Get_Main_exprId()))})).FloatVal()))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(3.0))
+		_unused9_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused9_1_1
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
@@ -70,10 +70,6 @@ func init() {
 	gopurs_runtime.RegisterValueDict(1955825563, "Constructor_Main_E", "add", "num")
 }
 
-func Call_Main_runId(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return v_0
-}
-
 func Call_Main_num(dict_0 *Constructor_Main_E[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V1
 }
@@ -82,6 +78,10 @@ func Call_Main_add(dict_0 *Constructor_Main_E[gopurs_runtime.Value]) gopurs_runt
 	return dict_0.V0
 }
 
-func Call_Main_three(dictE_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictE_0, "add"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictE_0, "num"), gopurs_runtime.Float(1.0)), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictE_0, "num"), gopurs_runtime.Float(2.0)))
+func Call_Main_runId(_arg2_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return _arg2_0
+}
+
+func Call_Main_three(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dict_0_0, "add"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "num"), gopurs_runtime.Float(1.0)), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "num"), gopurs_runtime.Float(2.0)))
 }

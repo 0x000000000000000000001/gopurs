@@ -6,112 +6,100 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_showArray gopurs_runtime.Value
-var once_Main_showArray sync.Once
+var cache_Main__dollar_dict_0 gopurs_runtime.Value
+var once_Main__dollar_dict_0 sync.Once
 
-func Get_Main_showArray() gopurs_runtime.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_3467499472_1386611502((&Constructor_Data_Show_Show[[]float64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl())})))}
+func Get_Main__dollar_dict_0() gopurs_runtime.Value {
+	once_Main__dollar_dict_0.Do(func() {
+		cache_Main__dollar_dict_0 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_3467499472_1386611502((&Constructor_Data_Show_Show[[]float64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl())})))}
 	})
-	return cache_Main_showArray
-}
-
-func Get_Main_logShow() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_logShow(a_0_box.FloatVal())
-	})
-}
-
-func Get_Main_g() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_g)
+	return cache_Main__dollar_dict_0
 }
 
 func Get_Main_f() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_f)
 }
 
+func Get_Main_g() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_g)
+}
+
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Data_Function_Uncurried_runFn0(), gopurs_runtime.Apply(Get_Data_Function_Uncurried_mkFn0(), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Data_Function_Uncurried_runFn0(), gopurs_runtime.Apply(Get_Data_Function_Uncurried_mkFn0(), gopurs_runtime.Func(func(_unused8_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(0.0)))
 		})))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(func(__local_var_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(__local_var_2.FloatVal())))
-		}(gopurs_runtime.Float(0.0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		__ffi_effect_arg_4 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
-		__ffi_effect_arg_6 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
-		__ffi_effect_arg_8 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_8)
-		__ffi_effect_arg_10 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_10)
-		__ffi_effect_arg_12 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_12)
-		__ffi_effect_arg_14 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
-		__ffi_effect_arg_16 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
-		__ffi_effect_arg_18 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
-		__ffi_effect_arg_20 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_20)
-		__ffi_effect_arg_22 := Data_Show_ShowNumberImpl(gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(0.0), gopurs_runtime.Float(0.0)).FloatVal())
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_22)
-		__ffi_effect_arg_24 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_24)
+		_unused12_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused12_1_1
+		__ffi_effect_arg_3 := Data_Show_ShowNumberImpl(0.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		__ffi_effect_arg_5 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
+		__ffi_effect_arg_7 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
+		__ffi_effect_arg_9 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
+		__ffi_effect_arg_11 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
+		__ffi_effect_arg_13 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
+		__ffi_effect_arg_15 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
+		__ffi_effect_arg_17 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_17)
+		__ffi_effect_arg_19 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_19)
+		__ffi_effect_arg_21 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0})).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_21)
+		__ffi_effect_arg_23 := Data_Show_ShowNumberImpl(gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(0.0), gopurs_runtime.Float(0.0)).FloatVal())
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_23)
+		__ffi_effect_arg_25 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_25)
 	})
 }
 
-func Call_Main_logShow(a_0 float64) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(a_0)))
-}
-
-func Call_Main___scc_g(__scc_state int64, __scc_p0_loop gopurs_runtime.Value, __scc_p1_loop gopurs_runtime.Value) gopurs_runtime.Value {
-__scc_loop_g:
+func Call_Main___scc_f(__scc_state int64, __scc_p0_loop gopurs_runtime.Value, __scc_p1_loop gopurs_runtime.Value) gopurs_runtime.Value {
+__scc_loop_f:
 	for {
 		if false {
-			continue __scc_loop_g
+			continue __scc_loop_f
 		}
 		switch __scc_state {
 		case 0:
-			var __local_var_0 gopurs_runtime.Value = __scc_p0_loop
-			_ = __local_var_0
-			var __local_var_1 gopurs_runtime.Value = __scc_p1_loop
-			_ = __local_var_1
+			var a_0 gopurs_runtime.Value = __scc_p0_loop
+			_ = a_0
+			var b_1 gopurs_runtime.Value = __scc_p1_loop
+			_ = b_1
+			return gopurs_runtime.Float((gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(a_0.FloatVal()), gopurs_runtime.Float(b_1.FloatVal())).FloatVal()) + (gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(b_1.FloatVal()), gopurs_runtime.Float(a_0.FloatVal())).FloatVal()))
+		case 1:
+			var a_0 gopurs_runtime.Value = __scc_p0_loop
+			_ = a_0
+			var b_1 gopurs_runtime.Value = __scc_p1_loop
+			_ = b_1
 			{
-				if ((__local_var_0.FloatVal()) <= (0.0)) || ((__local_var_1.FloatVal()) <= (0.0)) {
-					return __local_var_1
+				if ((a_0.FloatVal()) <= (0.0)) || ((b_1.FloatVal()) <= (0.0)) {
+					return b_1
 				}
 			}
 			{
-				__scc_state = int64(1)
-				__scc_p0_loop = gopurs_runtime.Float((__local_var_0.FloatVal()) - (0.0))
-				__scc_p1_loop = gopurs_runtime.Float((__local_var_1.FloatVal()) - (0.0))
-				continue __scc_loop_g
+				__scc_state = int64(0)
+				__scc_p0_loop = gopurs_runtime.Float((a_0.FloatVal()) - (0.0))
+				__scc_p1_loop = gopurs_runtime.Float((b_1.FloatVal()) - (0.0))
+				continue __scc_loop_f
 			}
-		case 1:
-			var __local_var_0 gopurs_runtime.Value = __scc_p0_loop
-			_ = __local_var_0
-			var __local_var_1 gopurs_runtime.Value = __scc_p1_loop
-			_ = __local_var_1
-			return gopurs_runtime.Float((gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(__local_var_0.FloatVal()), gopurs_runtime.Float(__local_var_1.FloatVal())).FloatVal()) + (gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(__local_var_1.FloatVal()), gopurs_runtime.Float(__local_var_0.FloatVal())).FloatVal()))
 		default:
 			panic("unreachable mutual-rec state")
 		}
 	}
 }
 
-func Call_Main_g(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main___scc_g(int64(0), __local_var_0, __local_var_1)
+func Call_Main_f(a_0 gopurs_runtime.Value, b_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return Call_Main___scc_f(int64(0), a_0, b_1)
 }
 
-func Call_Main_f(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main___scc_g(int64(1), __local_var_0, __local_var_1)
+func Call_Main_g(a_0 gopurs_runtime.Value, b_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return Call_Main___scc_f(int64(1), a_0, b_1)
 }
 
 func Rebox_Main_3467499472_1386611502(in *Constructor_Data_Show_Show[[]float64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {

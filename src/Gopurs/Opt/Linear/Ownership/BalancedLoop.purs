@@ -110,6 +110,7 @@ prepare metadata moduleName accepted =
         fnInfo =
           { arrayFold: Nothing
           , codePointFold: Nothing
+          , pureWorker: Nothing
           , reference: SymbolReference (generated owner buildFastName)
           , fArgs: b.fn.argTypes
           , fRet: b.fn.spec.goType

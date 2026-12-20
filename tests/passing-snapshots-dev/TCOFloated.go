@@ -31,9 +31,9 @@ looper:
 		var x_0 gopurs_runtime.Value = x_0_loop
 		_ = x_0
 		{
-			var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Ord_ordRecord(gopurs_runtime.Value{}, gopurs_runtime.Apply3(Call_Data_Ord_ordRecordCons(Get_Data_Ord_ordRecordNil()), gopurs_runtime.Value{}, gopurs_runtime.RecordDict1("reflectSymbol", gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.RecordGet(gopurs_runtime.Apply(Call_Data_Ord_ordRecord(gopurs_runtime.Value{}), gopurs_runtime.Apply3(Call_Data_Ord_ordRecordCons(Get_Data_Ord_ordRecordNil()), gopurs_runtime.Value{}, gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar_proxy_1 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.StrWithCodeUnits("foo", 3)
-			})), gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordInt()))})), "compare"), x_0, gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(int64(0))))
+			})}))}, gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordInt()))})), "compare"), x_0, gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(int64(0))))
 			_ = __t_tag_0
 			if (uint32(__t_tag_0.IntVal) == 380165415) != (true) {
 				return "Done"

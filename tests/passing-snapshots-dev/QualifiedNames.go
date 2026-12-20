@@ -19,15 +19,15 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_either(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_either(_dollar_clause0_0 gopurs_runtime.Value, _dollar_clause1_1 gopurs_runtime.Value, _dollar_clause2_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 1485529257 {
-			return gopurs_runtime.Apply(v_0, (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0)
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 1485529257 {
+			return gopurs_runtime.Apply(_dollar_clause0_0, (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0)
 		}
 	}
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 3726768370 {
-			return gopurs_runtime.Apply(v1_1, (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0)
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 3726768370 {
+			return gopurs_runtime.Apply(_dollar_clause1_1, (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0)
 		}
 	}
 	{

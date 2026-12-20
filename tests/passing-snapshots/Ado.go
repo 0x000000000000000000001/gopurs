@@ -12,8 +12,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		refWr_st_6.Mu.Lock()
 		refWr_st_6.Val = gopurs_runtime.StrWithCodeUnits("D", 1)
 		refWr_st_6.Mu.Unlock()
-		f_prime__2_4 := gopurs_runtime.Func3(func(v1_3 gopurs_runtime.Value, v2_4 gopurs_runtime.Value, v3_5 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(gopurs_runtime.ConcatString4(v1_3.StrVal(), v2_4.StrVal(), "n", v3_5.StrVal()))
+		f_prime__2_4 := gopurs_runtime.Func3(func(a_3 gopurs_runtime.Value, b_4 gopurs_runtime.Value, d_5 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Str(gopurs_runtime.ConcatString4(a_3.StrVal(), b_4.StrVal(), "n", d_5.StrVal()))
 		})
 		refRd_st_8 := gopurs_runtime.AsEffectRef(r_1_0)
 		refRd_st_8.Mu.Lock()

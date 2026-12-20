@@ -21,6 +21,7 @@ import Gopurs.Intrinsics.ArrayIntrinsics.Callback as Callback
 import Gopurs.Intrinsics.ArrayTraverse as ArrayTraverse
 import Gopurs.Opt.Fusion.ArrayIndexedFold as ArrayIndexedFold
 import Gopurs.Intrinsics.ArrayEquality as ArrayEquality
+import Gopurs.Intrinsics.ParParallel as ParParallel
 import Gopurs.Opt.Fusion.ScalarArrayFold as ScalarArrayFold
 import Gopurs.Opt.Fusion.ArrayRangeFold as ArrayRangeFold
 import Gopurs.Opt.Fusion.CodePointFold as CodePointFold
@@ -299,11 +300,13 @@ application translate context nextId expression =
     Just result -> result
     Nothing -> arrayApplication fn args
 
-  arrayApplication fn args = case ArrayEquality.emit translate context nextId fn args of
+  arrayApplication fn args = case ParParallel.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> case ArrayConcat.emit translate context nextId fn args of
+    Nothing -> case ArrayEquality.emit translate context nextId fn args of
       Just result -> result
-      Nothing -> arrayApplicationRest fn args
+      Nothing -> case ArrayConcat.emit translate context nextId fn args of
+        Just result -> result
+        Nothing -> arrayApplicationRest fn args
 
   arrayApplicationRest fn args = case ArrayTraverse.emit translate context nextId fn args of
         Just result -> result

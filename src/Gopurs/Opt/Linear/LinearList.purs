@@ -85,6 +85,7 @@ prepare metadata mod =
         workerFuncs = Map.fromFoldable $ map (\c -> Tuple (sanitizeName (unwrap c.worker))
           { arrayFold: Nothing
           , codePointFold: Nothing
+          , pureWorker: Nothing
           , reference: SymbolReference (generated unit c.native)
           , fArgs: [ c.shape.goType ]
           , fRet: c.shape.goType
@@ -93,6 +94,7 @@ prepare metadata mod =
         fusedFuncs = Map.fromFoldable $ map (\f -> Tuple (sanitizeName (unwrap f.worker))
           { arrayFold: Nothing
           , codePointFold: Nothing
+          , pureWorker: Nothing
           , reference: SymbolReference (generated unit f.native)
           , fArgs: [ TypeInt64, TypeInt64, TypeInt64 ]
           , fRet: TypeInt64

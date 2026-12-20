@@ -12,44 +12,44 @@ var once_Main_applyN sync.Once
 func Get_Main_applyN() gopurs_runtime.Value {
 	once_Main_applyN.Do(func() {
 		cache_Main_applyN = func() gopurs_runtime.Value {
-			var Call_local_Main_go__go_0_0_0 func(gopurs_runtime.Value, int64, gopurs_runtime.Value) gopurs_runtime.Value = func(v_1_loop gopurs_runtime.Value, v1_2_loop int64, v2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
-			go__go_0_0_0:
+			var Call_local_Main_go__678889975_0_0_0 func(gopurs_runtime.Value, int64, gopurs_runtime.Value) gopurs_runtime.Value = func(_dollar_clause0_1_loop gopurs_runtime.Value, _dollar_clause1_2_loop int64, _dollar_clause2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
+			go__678889975_0_0_0:
 				for {
 					if false {
-						continue go__go_0_0_0
+						continue go__678889975_0_0_0
 					}
-					var v_1 gopurs_runtime.Value = v_1_loop
-					_ = v_1
-					var v1_2 int64 = v1_2_loop
-					_ = v1_2
-					var v2_3 gopurs_runtime.Value = v2_3_loop
-					_ = v2_3
+					var _dollar_clause0_1 gopurs_runtime.Value = _dollar_clause0_1_loop
+					_ = _dollar_clause0_1
+					var _dollar_clause1_2 int64 = _dollar_clause1_2_loop
+					_ = _dollar_clause1_2
+					var _dollar_clause2_3 gopurs_runtime.Value = _dollar_clause2_3_loop
+					_ = _dollar_clause2_3
 					var __t1 gopurs_runtime.Value
 					{
-						if (v1_2) <= (int64(0)) {
-							__t1 = v_1
+						if (_dollar_clause1_2) <= (int64(0)) {
+							__t1 = _dollar_clause0_1
 							goto end_branch_1
 						}
 					}
 					{
-						v_1_loop = gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-							return gopurs_runtime.Apply(v2_3, gopurs_runtime.Apply(v_1, x_4))
+						_dollar_clause0_1_loop = gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.Apply(_dollar_clause2_3, gopurs_runtime.Apply(_dollar_clause0_1, x_4))
 						})
-						v1_2_loop = gopurs_runtime.IntSub(v1_2, int64(1))
-						v2_3_loop = v2_3
-						continue go__go_0_0_0
+						_dollar_clause1_2_loop = gopurs_runtime.IntSub(_dollar_clause1_2, int64(1))
+						_dollar_clause2_3_loop = _dollar_clause2_3
+						continue go__678889975_0_0_0
 					}
 				end_branch_1:
 					return __t1
 				}
 			}
-			_ = Call_local_Main_go__go_0_0_0
-			var go__go_0_0_0 gopurs_runtime.Value
-			_ = go__go_0_0_0
-			go__go_0_0_0 = gopurs_runtime.Func3(func(v_1_loop_val gopurs_runtime.Value, v1_2_loop_val gopurs_runtime.Value, v2_3_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-				return Call_local_Main_go__go_0_0_0(v_1_loop_val, v1_2_loop_val.IntVal, v2_3_loop_val)
+			_ = Call_local_Main_go__678889975_0_0_0
+			var go__678889975_0_0_0 gopurs_runtime.Value
+			_ = go__678889975_0_0_0
+			go__678889975_0_0_0 = gopurs_runtime.Func3(func(_dollar_clause0_1_loop_val gopurs_runtime.Value, _dollar_clause1_2_loop_val gopurs_runtime.Value, _dollar_clause2_3_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
+				return Call_local_Main_go__678889975_0_0_0(_dollar_clause0_1_loop_val, _dollar_clause1_2_loop_val.IntVal, _dollar_clause2_3_loop_val)
 			})
-			return gopurs_runtime.Apply(go__go_0_0_0, gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Apply(go__678889975_0_0_0, gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
 				return x_1
 			}))
 		}()
@@ -136,8 +136,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_35)
 		var __loop_res_39 int64
 		{
-			var v_10_loop gopurs_runtime.Value = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(1))}))}
-			_ = v_10_loop
+			var _dollar_clause0_10_loop gopurs_runtime.Value = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(1))}))}
+			_ = _dollar_clause0_10_loop
 			var __slab_0 []Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]
 			var __slab_idx_0 int
 			__slab_cap_0 := 1
@@ -149,14 +149,14 @@ func Get_Main_main() gopurs_runtime.Value {
 				if false {
 					continue go__go_9_36_14
 				}
-				var v_10 gopurs_runtime.Value = v_10_loop
-				_ = v_10
+				var _dollar_clause0_10 gopurs_runtime.Value = _dollar_clause0_10_loop
+				_ = _dollar_clause0_10
 				var __t38 int64
 				{
-					if v_10.Type == 9 && v_10.IntVal == 525585346 {
+					if _dollar_clause0_10.Type == 9 && _dollar_clause0_10.IntVal == 525585346 {
 						var __t37 gopurs_runtime.Value
 						{
-							if ((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_10.UnsafePtr).V0.IntVal) < (int64(10000)) {
+							if ((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause0_10.UnsafePtr).V0.IntVal) < (int64(10000)) {
 								var __slab_ptr_0 *Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]
 								if (__slab_idx_0) < (len(__slab_0)) {
 									__slab_ptr_0 = &__slab_0[__slab_idx_0]
@@ -175,7 +175,7 @@ func Get_Main_main() gopurs_runtime.Value {
 									}
 								}
 								__slab_ptr_0.Rc = 1
-								__slab_ptr_0.V0 = gopurs_runtime.Int(gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_10.UnsafePtr).V0.IntVal, int64(1)))
+								__slab_ptr_0.V0 = gopurs_runtime.Int(gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause0_10.UnsafePtr).V0.IntVal, int64(1)))
 								__t37 = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer(__slab_ptr_0)}
 								goto end_branch_37
 							}
@@ -203,13 +203,13 @@ func Get_Main_main() gopurs_runtime.Value {
 							__t37 = gopurs_runtime.Value{Type: 9, IntVal: 60402430, UnsafePtr: unsafe.Pointer(__slab_ptr_1)}
 						}
 					end_branch_37:
-						v_10_loop = __t37
+						_dollar_clause0_10_loop = __t37
 						continue go__go_9_36_14
 					}
 				}
 				{
-					if v_10.Type == 9 && v_10.IntVal == 60402430 {
-						__t38 = (*Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value])(v_10.UnsafePtr).V0.IntVal
+					if _dollar_clause0_10.Type == 9 && _dollar_clause0_10.IntVal == 60402430 {
+						__t38 = (*Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause0_10.UnsafePtr).V0.IntVal
 						goto end_branch_38
 					}
 				}
@@ -230,33 +230,33 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main___gopurs_localrec_2(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_3_0_1:
+func Call_Main___gopurs_localrec_2(_dollar_clause0_4_loop gopurs_runtime.Value, _dollar_clause1_5_loop int64, _dollar_clause2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_3_0_1:
 	for {
 		if false {
-			continue go__go_3_0_1
+			continue go__1633702519_3_0_1
 		}
-		var v_4 gopurs_runtime.Value = v_4_loop
-		_ = v_4
-		var v1_5 int64 = v1_5_loop
-		_ = v1_5
-		var v2_6 gopurs_runtime.Value = v2_6_loop
-		_ = v2_6
+		var _dollar_clause0_4 gopurs_runtime.Value = _dollar_clause0_4_loop
+		_ = _dollar_clause0_4
+		var _dollar_clause1_5 int64 = _dollar_clause1_5_loop
+		_ = _dollar_clause1_5
+		var _dollar_clause2_6 gopurs_runtime.Value = _dollar_clause2_6_loop
+		_ = _dollar_clause2_6
 		{
-			if (v1_5) <= (int64(0)) {
-				return v_4
+			if (_dollar_clause1_5) <= (int64(0)) {
+				return _dollar_clause0_4
 			}
 		}
 		{
 			__native_fn_1 := func(x_7 int64) int64 {
-				return gopurs_runtime.Apply(v2_6, gopurs_runtime.Int(gopurs_runtime.Apply(v_4, gopurs_runtime.Int(x_7)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_6, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_4, gopurs_runtime.Int(x_7)).IntVal)).IntVal
 			}
-			v_4_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_7 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_4_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_7 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_1(x_7.IntVal))
 			}), __native_fn_1)
-			v1_5_loop = gopurs_runtime.IntSub(v1_5, int64(1))
-			v2_6_loop = v2_6
-			continue go__go_3_0_1
+			_dollar_clause1_5_loop = gopurs_runtime.IntSub(_dollar_clause1_5, int64(1))
+			_dollar_clause2_6_loop = _dollar_clause2_6
+			continue go__1633702519_3_0_1
 		}
 	}
 }
@@ -270,157 +270,157 @@ func Call_Main_applyN__1066644181(__eta0_0 int64, __eta1_1 gopurs_runtime.Value,
 	}), __native_fn_3), __eta0_0, __eta1_1), gopurs_runtime.Int(__eta2_2)).IntVal
 }
 
-func Call_Main___gopurs_localrec_4(v_1_loop gopurs_runtime.Value, v1_2_loop int64, v2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_0_1_3:
+func Call_Main___gopurs_localrec_4(_dollar_clause0_1_loop gopurs_runtime.Value, _dollar_clause1_2_loop int64, _dollar_clause2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_0_1_3:
 	for {
 		if false {
-			continue go__go_0_1_3
+			continue go__1633702519_0_1_3
 		}
-		var v_1 gopurs_runtime.Value = v_1_loop
-		_ = v_1
-		var v1_2 int64 = v1_2_loop
-		_ = v1_2
-		var v2_3 gopurs_runtime.Value = v2_3_loop
-		_ = v2_3
+		var _dollar_clause0_1 gopurs_runtime.Value = _dollar_clause0_1_loop
+		_ = _dollar_clause0_1
+		var _dollar_clause1_2 int64 = _dollar_clause1_2_loop
+		_ = _dollar_clause1_2
+		var _dollar_clause2_3 gopurs_runtime.Value = _dollar_clause2_3_loop
+		_ = _dollar_clause2_3
 		{
-			if (v1_2) <= (int64(0)) {
-				return v_1
+			if (_dollar_clause1_2) <= (int64(0)) {
+				return _dollar_clause0_1
 			}
 		}
 		{
 			__native_fn_2 := func(x_4 int64) int64 {
-				return gopurs_runtime.Apply(v2_3, gopurs_runtime.Int(gopurs_runtime.Apply(v_1, gopurs_runtime.Int(x_4)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_3, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_1, gopurs_runtime.Int(x_4)).IntVal)).IntVal
 			}
-			v_1_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_1_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_2(x_4.IntVal))
 			}), __native_fn_2)
-			v1_2_loop = gopurs_runtime.IntSub(v1_2, int64(1))
-			v2_3_loop = v2_3
-			continue go__go_0_1_3
+			_dollar_clause1_2_loop = gopurs_runtime.IntSub(_dollar_clause1_2, int64(1))
+			_dollar_clause2_3_loop = _dollar_clause2_3
+			continue go__1633702519_0_1_3
 		}
 	}
 }
 
-func Call_Main___gopurs_localrec_6(v_3_loop gopurs_runtime.Value, v1_4_loop int64, v2_5_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_2_7_5:
+func Call_Main___gopurs_localrec_6(_dollar_clause0_3_loop gopurs_runtime.Value, _dollar_clause1_4_loop int64, _dollar_clause2_5_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_2_7_5:
 	for {
 		if false {
-			continue go__go_2_7_5
+			continue go__1633702519_2_7_5
 		}
-		var v_3 gopurs_runtime.Value = v_3_loop
-		_ = v_3
-		var v1_4 int64 = v1_4_loop
-		_ = v1_4
-		var v2_5 gopurs_runtime.Value = v2_5_loop
-		_ = v2_5
+		var _dollar_clause0_3 gopurs_runtime.Value = _dollar_clause0_3_loop
+		_ = _dollar_clause0_3
+		var _dollar_clause1_4 int64 = _dollar_clause1_4_loop
+		_ = _dollar_clause1_4
+		var _dollar_clause2_5 gopurs_runtime.Value = _dollar_clause2_5_loop
+		_ = _dollar_clause2_5
 		{
-			if (v1_4) <= (int64(0)) {
-				return v_3
+			if (_dollar_clause1_4) <= (int64(0)) {
+				return _dollar_clause0_3
 			}
 		}
 		{
 			__native_fn_8 := func(x_6 int64) int64 {
-				return gopurs_runtime.Apply(v2_5, gopurs_runtime.Int(gopurs_runtime.Apply(v_3, gopurs_runtime.Int(x_6)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_5, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_3, gopurs_runtime.Int(x_6)).IntVal)).IntVal
 			}
-			v_3_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_6 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_3_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_6 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_8(x_6.IntVal))
 			}), __native_fn_8)
-			v1_4_loop = gopurs_runtime.IntSub(v1_4, int64(1))
-			v2_5_loop = v2_5
-			continue go__go_2_7_5
+			_dollar_clause1_4_loop = gopurs_runtime.IntSub(_dollar_clause1_4, int64(1))
+			_dollar_clause2_5_loop = _dollar_clause2_5
+			continue go__1633702519_2_7_5
 		}
 	}
 }
 
-func Call_Main___gopurs_localrec_8(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_3_13_7:
+func Call_Main___gopurs_localrec_8(_dollar_clause0_4_loop gopurs_runtime.Value, _dollar_clause1_5_loop int64, _dollar_clause2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_3_13_7:
 	for {
 		if false {
-			continue go__go_3_13_7
+			continue go__1633702519_3_13_7
 		}
-		var v_4 gopurs_runtime.Value = v_4_loop
-		_ = v_4
-		var v1_5 int64 = v1_5_loop
-		_ = v1_5
-		var v2_6 gopurs_runtime.Value = v2_6_loop
-		_ = v2_6
+		var _dollar_clause0_4 gopurs_runtime.Value = _dollar_clause0_4_loop
+		_ = _dollar_clause0_4
+		var _dollar_clause1_5 int64 = _dollar_clause1_5_loop
+		_ = _dollar_clause1_5
+		var _dollar_clause2_6 gopurs_runtime.Value = _dollar_clause2_6_loop
+		_ = _dollar_clause2_6
 		{
-			if (v1_5) <= (int64(0)) {
-				return v_4
+			if (_dollar_clause1_5) <= (int64(0)) {
+				return _dollar_clause0_4
 			}
 		}
 		{
 			__native_fn_14 := func(x_7 int64) int64 {
-				return gopurs_runtime.Apply(v2_6, gopurs_runtime.Int(gopurs_runtime.Apply(v_4, gopurs_runtime.Int(x_7)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_6, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_4, gopurs_runtime.Int(x_7)).IntVal)).IntVal
 			}
-			v_4_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_7 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_4_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_7 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_14(x_7.IntVal))
 			}), __native_fn_14)
-			v1_5_loop = gopurs_runtime.IntSub(v1_5, int64(1))
-			v2_6_loop = v2_6
-			continue go__go_3_13_7
+			_dollar_clause1_5_loop = gopurs_runtime.IntSub(_dollar_clause1_5, int64(1))
+			_dollar_clause2_6_loop = _dollar_clause2_6
+			continue go__1633702519_3_13_7
 		}
 	}
 }
 
-func Call_Main___gopurs_localrec_10(v_5_loop gopurs_runtime.Value, v1_6_loop int64, v2_7_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_4_19_9:
+func Call_Main___gopurs_localrec_10(_dollar_clause0_5_loop gopurs_runtime.Value, _dollar_clause1_6_loop int64, _dollar_clause2_7_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_4_19_9:
 	for {
 		if false {
-			continue go__go_4_19_9
+			continue go__1633702519_4_19_9
 		}
-		var v_5 gopurs_runtime.Value = v_5_loop
-		_ = v_5
-		var v1_6 int64 = v1_6_loop
-		_ = v1_6
-		var v2_7 gopurs_runtime.Value = v2_7_loop
-		_ = v2_7
+		var _dollar_clause0_5 gopurs_runtime.Value = _dollar_clause0_5_loop
+		_ = _dollar_clause0_5
+		var _dollar_clause1_6 int64 = _dollar_clause1_6_loop
+		_ = _dollar_clause1_6
+		var _dollar_clause2_7 gopurs_runtime.Value = _dollar_clause2_7_loop
+		_ = _dollar_clause2_7
 		{
-			if (v1_6) <= (int64(0)) {
-				return v_5
+			if (_dollar_clause1_6) <= (int64(0)) {
+				return _dollar_clause0_5
 			}
 		}
 		{
 			__native_fn_20 := func(x_8 int64) int64 {
-				return gopurs_runtime.Apply(v2_7, gopurs_runtime.Int(gopurs_runtime.Apply(v_5, gopurs_runtime.Int(x_8)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_7, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_5, gopurs_runtime.Int(x_8)).IntVal)).IntVal
 			}
-			v_5_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_8 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_5_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_8 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_20(x_8.IntVal))
 			}), __native_fn_20)
-			v1_6_loop = gopurs_runtime.IntSub(v1_6, int64(1))
-			v2_7_loop = v2_7
-			continue go__go_4_19_9
+			_dollar_clause1_6_loop = gopurs_runtime.IntSub(_dollar_clause1_6, int64(1))
+			_dollar_clause2_7_loop = _dollar_clause2_7
+			continue go__1633702519_4_19_9
 		}
 	}
 }
 
-func Call_Main___gopurs_localrec_12(v_6_loop gopurs_runtime.Value, v1_7_loop int64, v2_8_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__go_5_25_11:
+func Call_Main___gopurs_localrec_12(_dollar_clause0_6_loop gopurs_runtime.Value, _dollar_clause1_7_loop int64, _dollar_clause2_8_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__1633702519_5_25_11:
 	for {
 		if false {
-			continue go__go_5_25_11
+			continue go__1633702519_5_25_11
 		}
-		var v_6 gopurs_runtime.Value = v_6_loop
-		_ = v_6
-		var v1_7 int64 = v1_7_loop
-		_ = v1_7
-		var v2_8 gopurs_runtime.Value = v2_8_loop
-		_ = v2_8
+		var _dollar_clause0_6 gopurs_runtime.Value = _dollar_clause0_6_loop
+		_ = _dollar_clause0_6
+		var _dollar_clause1_7 int64 = _dollar_clause1_7_loop
+		_ = _dollar_clause1_7
+		var _dollar_clause2_8 gopurs_runtime.Value = _dollar_clause2_8_loop
+		_ = _dollar_clause2_8
 		{
-			if (v1_7) <= (int64(0)) {
-				return v_6
+			if (_dollar_clause1_7) <= (int64(0)) {
+				return _dollar_clause0_6
 			}
 		}
 		{
 			__native_fn_26 := func(x_9 int64) int64 {
-				return gopurs_runtime.Apply(v2_8, gopurs_runtime.Int(gopurs_runtime.Apply(v_6, gopurs_runtime.Int(x_9)).IntVal)).IntVal
+				return gopurs_runtime.Apply(_dollar_clause2_8, gopurs_runtime.Int(gopurs_runtime.Apply(_dollar_clause0_6, gopurs_runtime.Int(x_9)).IntVal)).IntVal
 			}
-			v_6_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_9 gopurs_runtime.Value) gopurs_runtime.Value {
+			_dollar_clause0_6_loop = gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_9 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Int(__native_fn_26(x_9.IntVal))
 			}), __native_fn_26)
-			v1_7_loop = gopurs_runtime.IntSub(v1_7, int64(1))
-			v2_8_loop = v2_8
-			continue go__go_5_25_11
+			_dollar_clause1_7_loop = gopurs_runtime.IntSub(_dollar_clause1_7, int64(1))
+			_dollar_clause2_8_loop = _dollar_clause2_8
+			continue go__1633702519_5_25_11
 		}
 	}
 }

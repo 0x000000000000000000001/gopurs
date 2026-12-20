@@ -15,7 +15,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if (gopurs_runtime.Apply(Call_SolvingIsSymbol_Lib_libReflectSymbol((&Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				if (gopurs_runtime.Apply(Call_SolvingIsSymbol_Lib_libReflectSymbol((&Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar_proxy_1 gopurs_runtime.Value) gopurs_runtime.Value {
 					return gopurs_runtime.StrWithCodeUnits("literal", 7)
 				})})), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(Get_SolvingIsSymbol_Lib_literalSymbol().IntVal)), UnsafePtr: nil}).StrVal()) == ("literal") {
 					__t1 = __local_var_0_0

@@ -64,6 +64,7 @@ import Gopurs.Codegen.AdtExprs as AdtExprs
 import Gopurs.Codegen.ConstructorExprs as ConstructorExprs
 import Gopurs.Codegen.LiteralExprs as LiteralExprs
 import Gopurs.Intrinsics.ArrayIntrinsics as ArrayIntrinsics
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoPar as AutoPar
 import Gopurs.Intrinsics.StringOps as StringOps
 import Gopurs.Opt.Calls.ClosedDictionaries (cacheClosedDictionaries)
 import Gopurs.Opt.Loops.ClosedScalar as ClosedScalar
@@ -97,7 +98,9 @@ import Gopurs.Opt.Linear.LinearLoopRecordState as LinearLoopRecordState
 import Gopurs.Opt.Loops.SliceLoopFusion as SliceLoopFusion
 import Gopurs.Opt.Linear.LinearRecordState as LinearRecordState
 import Gopurs.Opt.Linear.InterpreterArena as InterpreterArena
+import Gopurs.Opt.Linear.ConstArrayCafs as ConstArrayCafs
 import Gopurs.Opt.Linear.LinearArraySnoc as LinearArraySnoc
+import Gopurs.Opt.Linear.OwnedArrayPipelines as OwnedArrayPipelines
 import Gopurs.Opt.Linear.LinearStringBuilder as LinearStringBuilder
 import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
@@ -236,6 +239,11 @@ translatePreparedWithFunctions sourceMetadata prepared =
     ffiLocalFunctions = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) _) -> map (Tuple (sanitizeName name)) (Map.lookup name metadata.ffiFunctions))
       (Map.toUnfoldable mod.foreign)
+    localAdtCtors = Map.fromFoldable $ Array.concatMap
+      (\decl ->
+        let ctorSet = Set.fromFoldable (map _.name decl.constructors)
+        in map (\ctor -> Tuple ctor.name ctorSet) decl.constructors)
+      mod.dataDecls
     describedFunctions =
       if prepared.devMode then preparedBindings.functions
       else
@@ -244,10 +252,12 @@ translatePreparedWithFunctions sourceMetadata prepared =
             map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (ClosedIndexedFolds.describe value)) group.bindings) mod.bindings)
           codePointDescriptors = Map.fromFoldable (Array.concatMap (\group -> if group.recursive then [] else
             map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (CodePointFold.describe value)) group.bindings) mod.bindings)
+          localPureWorkers = AutoPar.analyzeLocalPureWorkersWithExternal modNameStr localAdtCtors metadata.globalFunctions preparedBindings.bindings
         in
           Map.fromFoldable (map (\(Tuple name info) -> Tuple name (info
             { arrayFold = if info.fArgs == [ TypeNativeArray TypeInt64 ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name foldDescriptors) else Nothing
             , codePointFold = if info.fArgs == [ TypeString ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name codePointDescriptors) else Nothing
+            , pureWorker = Map.lookup name localPureWorkers
             })) (Map.toUnfoldable preparedBindings.functions :: Array (Tuple String FunctionInfo)))
     moduleFunctions = Map.union (Map.union prepared.functions describedFunctions) ffiLocalFunctions
     normalFunctions = Map.fromFoldable $ Array.concatMap
@@ -267,7 +277,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
       let
         proofs = if prepared.devMode then Map.empty else RecordConsumer.prepare modNameStr moduleFunctions preparedBindings.bindings
         translator = if Map.isEmpty proofs then translateExpr else translateExprWith proofs
-        d = ModuleBindings.declarations translator metadata codegenStateRef modNameStr moduleFunctions preparedBindings.bindings
+        d = ModuleBindings.declarations translator metadata mod codegenStateRef modNameStr moduleFunctions localAdtCtors preparedBindings.bindings
       h <- Ref.read codegenStateRef
       pure (Tuple d h)
 
@@ -294,6 +304,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
           runWhen cond pass ds = if cond then pass ds else ds
           allModuleDecls =
             rawModuleDecls
+              # ConstArrayCafs.optimizeDecls modNameStr reboxDecls
               # runWhen (hasLoop || hasAny (DeclFeatures.bitOrdMap .|. DeclFeatures.bitCharCode)) (OwnedListLoops.optimizeDecls metadata)
               # runWhen (has DeclFeatures.bitGoFor) (ListProducerFusion.optimizeDecls modNameStr)
               # runWhen (has DeclFeatures.bitBoxedCtor) (ClosedAdtHoist.optimizeDecls modNameStr)
@@ -330,6 +341,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
                   { hasLoop
                   , hasEqOrOpt: hasAny (DeclFeatures.bitEqFn .|. DeclFeatures.bitStructDecl .|. DeclFeatures.bitStructValue .|. DeclFeatures.bitSTArray)
                   } modNameStr
+              # runWhen (hasAny (DeclFeatures.bitNativeArray .|. DeclFeatures.bitNativeArrayReturn)) (OwnedArrayPipelines.optimizeDecls modNameStr)
           finalizeDecls =
             if has DeclFeatures.bitRecord then Int32Loops.collapseDecls <<< map RecordReadGroups.declaration
             else Int32Loops.collapseDecls

@@ -23,14 +23,14 @@ type GRec_Main_855218678 = struct {
 	P_isTail bool
 }
 
-var cache_Main_eqArray gopurs_runtime.Value
-var once_Main_eqArray sync.Once
+var cache_Main__dollar_dict_0 gopurs_runtime.Value
+var once_Main__dollar_dict_0 sync.Once
 
-func Get_Main_eqArray() gopurs_runtime.Value {
-	once_Main_eqArray.Do(func() {
-		cache_Main_eqArray = Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})
+func Get_Main__dollar_dict_0() gopurs_runtime.Value {
+	once_Main__dollar_dict_0.Do(func() {
+		cache_Main__dollar_dict_0 = Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})
 	})
-	return cache_Main_eqArray
+	return cache_Main__dollar_dict_0
 }
 
 var cache_Main_sortEntries gopurs_runtime.Value
@@ -83,13 +83,27 @@ func Get_Main_check() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t6 string
+		input_0_0 := []struct {
+			P_key  int64
+			P_name string
+		}{struct {
+			P_key  int64
+			P_name string
+		}{int64(2), "new"}, struct {
+			P_key  int64
+			P_name string
+		}{int64(2), "old"}, struct {
+			P_key  int64
+			P_name string
+		}{int64(1), "first"}}
+		_ = input_0_0
+		var __t7 string
 		{
-			arrayIntrinsic_arg_1 := func(v_0 GRec_Main_679682570) string {
-				return v_0.P_name
+			arrayIntrinsic_arg_2 := func(_dollar_w0_1 GRec_Main_679682570) string {
+				return _dollar_w0_1.P_name
 			}
-			_ = arrayIntrinsic_arg_1
-			arrayIntrinsic_arg_3 := func(_in []GRec_Main_679682570) []GRec_Main_679682570 {
+			_ = arrayIntrinsic_arg_2
+			arrayIntrinsic_arg_4 := func(_in []GRec_Main_679682570) []GRec_Main_679682570 {
 				_src := _in
 				_out := make([]struct {
 					P_key  int64
@@ -97,10 +111,10 @@ func Get_Main_main() gopurs_runtime.Value {
 				}, len(_src))
 				copy(_out, _src)
 				if len(_out) >= 2 {
-					_ms_le := func(sortBy_a_2 GRec_Main_679682570, sortBy_b_2 GRec_Main_679682570) bool {
-						_ = sortBy_a_2
-						_ = sortBy_b_2
-						return (sortBy_a_2.P_key) <= (sortBy_b_2.P_key)
+					_ms_le := func(sortBy_a_3 GRec_Main_679682570, sortBy_b_3 GRec_Main_679682570) bool {
+						_ = sortBy_a_3
+						_ = sortBy_b_3
+						return (sortBy_a_3.P_key) <= (sortBy_b_3.P_key)
 					}
 					_ = _ms_le
 					_ms_n := len(_out)
@@ -176,112 +190,88 @@ func Get_Main_main() gopurs_runtime.Value {
 					}
 				}
 				return _out
-			}([]struct {
-				P_key  int64
-				P_name string
-			}{struct {
-				P_key  int64
-				P_name string
-			}{int64(2), "new"}, struct {
-				P_key  int64
-				P_name string
-			}{int64(2), "old"}, struct {
-				P_key  int64
-				P_name string
-			}{int64(1), "first"}})
-			_ = arrayIntrinsic_arg_3
-			arrayEq_arg_4 := func() []string {
-				arr_val_arrayMap3 := arrayIntrinsic_arg_3
-				_ = arr_val_arrayMap3
-				arr_go_arrayMap3 := arr_val_arrayMap3
-				_ = arr_go_arrayMap3
-				res_go_arrayMap3 := make([]string, len(arr_go_arrayMap3))
-				for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
-					res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_1(v_arrayMap3)
-				}
-				return res_go_arrayMap3
-			}()
-			_ = arrayEq_arg_4
-			arrayEq_arg_5 := []string{"first", "new", "old"}
-			_ = arrayEq_arg_5
-			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_4
-				arrayEq_rightValue := arrayEq_arg_5
-				arrayEq_left_6 := arrayEq_leftValue
-				_ = arrayEq_left_6
-				arrayEq_right_6 := arrayEq_rightValue
-				_ = arrayEq_right_6
-				return slices.Equal(arrayEq_left_6, arrayEq_right_6)
-				return true
-			}() {
-				__t6 = "stable duplicate keys"
-				goto end_branch_6
-			}
-		}
-		{
-			__t6 = "Fail: stable duplicate keys"
-		}
-	end_branch_6:
-		__ffi_effect_arg_7 := __t6
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
-		var __t13 string
-		{
-			arrayIntrinsic_arg_9 := func(v_2 GRec_Main_679682570) string {
-				return v_2.P_name
-			}
-			_ = arrayIntrinsic_arg_9
-			arrayIntrinsic_arg_10 := []struct {
-				P_key  int64
-				P_name string
-			}{struct {
-				P_key  int64
-				P_name string
-			}{int64(2), "new"}, struct {
-				P_key  int64
-				P_name string
-			}{int64(2), "old"}, struct {
-				P_key  int64
-				P_name string
-			}{int64(1), "first"}}
-			_ = arrayIntrinsic_arg_10
-			arrayEq_arg_11 := func() []string {
-				arr_val_arrayMap4 := arrayIntrinsic_arg_10
+			}(input_0_0)
+			_ = arrayIntrinsic_arg_4
+			arrayEq_arg_5 := func() []string {
+				arr_val_arrayMap4 := arrayIntrinsic_arg_4
 				_ = arr_val_arrayMap4
 				arr_go_arrayMap4 := arr_val_arrayMap4
 				_ = arr_go_arrayMap4
 				res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
 				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_9(v_arrayMap4)
+					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_2(v_arrayMap4)
 				}
 				return res_go_arrayMap4
 			}()
-			_ = arrayEq_arg_11
-			arrayEq_arg_12 := []string{"new", "old", "first"}
-			_ = arrayEq_arg_12
+			_ = arrayEq_arg_5
+			arrayEq_arg_6 := []string{"first", "new", "old"}
+			_ = arrayEq_arg_6
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_11
-				arrayEq_rightValue := arrayEq_arg_12
-				arrayEq_left_13 := arrayEq_leftValue
-				_ = arrayEq_left_13
-				arrayEq_right_13 := arrayEq_rightValue
-				_ = arrayEq_right_13
-				return slices.Equal(arrayEq_left_13, arrayEq_right_13)
+				arrayEq_leftValue := arrayEq_arg_5
+				arrayEq_rightValue := arrayEq_arg_6
+				arrayEq_left_7 := arrayEq_leftValue
+				_ = arrayEq_left_7
+				arrayEq_right_7 := arrayEq_rightValue
+				_ = arrayEq_right_7
+				return slices.Equal(arrayEq_left_7, arrayEq_right_7)
 				return true
 			}() {
-				__t13 = "persistent input"
-				goto end_branch_13
+				__t7 = "stable duplicate keys"
+				goto end_branch_7
 			}
 		}
 		{
-			__t13 = "Fail: persistent input"
+			__t7 = "Fail: stable duplicate keys"
 		}
-	end_branch_13:
-		__ffi_effect_arg_14 := __t13
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
-		__ffi_effect_arg_16 := "constant record updates"
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
-		__ffi_effect_arg_18 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
+	end_branch_7:
+		__ffi_effect_arg_8 := __t7
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_8)
+		var __t14 string
+		{
+			arrayIntrinsic_arg_10 := func(_dollar_w0_3 GRec_Main_679682570) string {
+				return _dollar_w0_3.P_name
+			}
+			_ = arrayIntrinsic_arg_10
+			arrayIntrinsic_arg_11 := input_0_0
+			_ = arrayIntrinsic_arg_11
+			arrayEq_arg_12 := func() []string {
+				arr_val_arrayMap5 := arrayIntrinsic_arg_11
+				_ = arr_val_arrayMap5
+				arr_go_arrayMap5 := arr_val_arrayMap5
+				_ = arr_go_arrayMap5
+				res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
+				for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+					res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_10(v_arrayMap5)
+				}
+				return res_go_arrayMap5
+			}()
+			_ = arrayEq_arg_12
+			arrayEq_arg_13 := []string{"new", "old", "first"}
+			_ = arrayEq_arg_13
+			if func() bool {
+				arrayEq_leftValue := arrayEq_arg_12
+				arrayEq_rightValue := arrayEq_arg_13
+				arrayEq_left_14 := arrayEq_leftValue
+				_ = arrayEq_left_14
+				arrayEq_right_14 := arrayEq_rightValue
+				_ = arrayEq_right_14
+				return slices.Equal(arrayEq_left_14, arrayEq_right_14)
+				return true
+			}() {
+				__t14 = "persistent input"
+				goto end_branch_14
+			}
+		}
+		{
+			__t14 = "Fail: persistent input"
+		}
+	end_branch_14:
+		__ffi_effect_arg_15 := __t14
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
+		__ffi_effect_arg_17 := "constant record updates"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_17)
+		__ffi_effect_arg_19 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_19)
 	})
 }
 

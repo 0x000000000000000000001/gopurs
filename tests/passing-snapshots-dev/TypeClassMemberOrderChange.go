@@ -6,6 +6,12 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_fn() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_fn(gopurs_runtime.CoerceToStruct[Constructor_Main_Test[gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 func Get_Main_val() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_val)
 }
@@ -20,12 +26,6 @@ func Get_Main_testBoolean() gopurs_runtime.Value {
 		}), gopurs_runtime.Bool(true)}))}
 	})
 	return cache_Main_testBoolean
-}
-
-func Get_Main_fn() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_fn(gopurs_runtime.CoerceToStruct[Constructor_Main_Test[gopurs_runtime.Value]](dict_0_box))
-	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -48,10 +48,10 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3423238824, "Constructor_Main_Test", "fn", "val")
 }
 
-func Call_Main_val(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordGet(dict_0, "val")
-}
-
 func Call_Main_fn(dict_0 *Constructor_Main_Test[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
+}
+
+func Call_Main_val(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordGet(dict_0, "val")
 }

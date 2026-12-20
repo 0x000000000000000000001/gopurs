@@ -56,6 +56,12 @@ hasGuardedMul = go
 
 matchGuardedMul :: GoExpr -> Maybe { checkedSide :: String, shift :: Int, lhs :: GoExpr, rhs :: GoExpr }
 matchGuardedMul = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fn)
+    [ lhs, rhs, GoBinOp "<<" (GoCall (GoVar "int64") [ GoInt 1 ]) (GoInt shift) ]
+    | fn == "IntMulGuardedLeft" ->
+        Just { checkedSide: "guardedLeft", shift, lhs, rhs }
+    | fn == "IntMulGuardedRight" ->
+        Just { checkedSide: "guardedRight", shift, lhs, rhs }
   GoCall
     (GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
       [ GoIfElse

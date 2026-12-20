@@ -370,7 +370,7 @@ exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 = go
         else Nothing
       Nothing -> Nothing
     GoCall (GoSelector (GoVar "gopurs_runtime") m) args
-      | m == "IntAdd" || m == "IntSub" || m == "IntMul" || m == "IntMulSlow"
+      | m == "IntAdd" || m == "IntSub" || m == "IntMul" || m == "IntMulSlow" || m == "IntMulGuardedLeft" || m == "IntMulGuardedRight"
           || m == "IntNegate" || m == "IntBitAnd" || m == "IntBitOr" || m == "IntBitXor"
           || m == "IntBitNot" || m == "IntShl" || m == "IntShr" || m == "IntZshr" ->
           Just Set.empty

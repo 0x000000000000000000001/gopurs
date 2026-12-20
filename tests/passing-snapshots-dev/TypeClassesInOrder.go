@@ -6,6 +6,12 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_foo() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_foo(gopurs_runtime.CoerceToStruct[Constructor_Main_Foo[gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 var cache_Main_fooString gopurs_runtime.Value
 var once_Main_fooString sync.Once
 
@@ -16,12 +22,6 @@ func Get_Main_fooString() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_fooString
-}
-
-func Get_Main_foo() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_foo(gopurs_runtime.CoerceToStruct[Constructor_Main_Foo[gopurs_runtime.Value]](dict_0_box))
-	})
 }
 
 var cache_Main_main gopurs_runtime.Value

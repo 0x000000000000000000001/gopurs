@@ -5,34 +5,28 @@ import (
 	sync "sync"
 )
 
-func Get_Main_identity() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_identity(x_0_box.StrVal()))
-	})
-}
-
 func Get_Main_either() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(Call_Main_either)
 }
 
 //go:noinline
-func Get_Main_either__1840012924() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(v_unused_0_box gopurs_runtime.Value, v1_unused_1_box gopurs_runtime.Value, v2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_either__1840012924(func(boxedFn gopurs_runtime.Value) func(string) string {
+func Get_Main_either__2334712732() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(func(_dollar_clause0_unused_0_box gopurs_runtime.Value, _dollar_clause1_unused_1_box gopurs_runtime.Value, _dollar_clause2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_either__2334712732(func(boxedFn gopurs_runtime.Value) func(string) string {
 			if _native, _ok := gopurs_runtime.FunctionData[func(string) string](boxedFn); _ok {
 				return _native
 			}
 			return func(fnArg0 string) string {
 				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Str(fnArg0)).StrVal()
 			}
-		}(v_unused_0_box), func(boxedFn gopurs_runtime.Value) func(string) string {
+		}(_dollar_clause0_unused_0_box), func(boxedFn gopurs_runtime.Value) func(string) string {
 			if _native, _ok := gopurs_runtime.FunctionData[func(string) string](boxedFn); _ok {
 				return _native
 			}
 			return func(fnArg0 string) string {
 				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Str(fnArg0)).StrVal()
 			}
-		}(v1_unused_1_box), v2_2_box))
+		}(_dollar_clause1_unused_1_box), _dollar_clause2_2_box))
 	})
 }
 
@@ -46,19 +40,15 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_identity(x_0 string) string {
-	return x_0
-}
-
-func Call_Main_either(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_either(_dollar_clause0_0 gopurs_runtime.Value, _dollar_clause1_1 gopurs_runtime.Value, _dollar_clause2_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 1485529257 {
-			return gopurs_runtime.Apply(v_0, (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0)
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 1485529257 {
+			return gopurs_runtime.Apply(_dollar_clause0_0, (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0)
 		}
 	}
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 3726768370 {
-			return gopurs_runtime.Apply(v1_1, (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0)
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 3726768370 {
+			return gopurs_runtime.Apply(_dollar_clause1_1, (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0)
 		}
 	}
 	{
@@ -66,15 +56,15 @@ func Call_Main_either(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value, v2_2 
 	}
 }
 
-func Call_Main_either__1840012924(v_unused_0 func(string) string, v1_unused_1 func(string) string, v2_2 gopurs_runtime.Value) string {
+func Call_Main_either__2334712732(_dollar_clause0_unused_0 func(string) string, _dollar_clause1_unused_1 func(string) string, _dollar_clause2_2 gopurs_runtime.Value) string {
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 1485529257 {
-			return (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0.StrVal()
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 1485529257 {
+			return (*Constructor_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0.StrVal()
 		}
 	}
 	{
-		if v2_2.Type == 9 && v2_2.IntVal == 3726768370 {
-			return (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(v2_2.UnsafePtr).V0.StrVal()
+		if _dollar_clause2_2.Type == 9 && _dollar_clause2_2.IntVal == 3726768370 {
+			return (*Constructor_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause2_2.UnsafePtr).V0.StrVal()
 		}
 	}
 	{

@@ -13,45 +13,49 @@ func Get_Main_collatz() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(Call_Main_collatz(int64(1000))))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		_unused7_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused7_1_1
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
 func Call_Main_collatz(n_0 int64) int64 {
-	r_1_0 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(n_0))
-	count_2_2 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(int64(0)))
-	_dollar___unused_3_4 := gopurs_runtime.Apply3(Get_Control_Monad_ST_Internal_while(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_5 := gopurs_runtime.ReadSTRef(r_1_0).IntVal
-		return gopurs_runtime.Bool(((__local_var_3_5) == (int64(1))) != (true))
-	}), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_7 := gopurs_runtime.ReadSTRef(count_2_2)
-		_dollar___unused_3_6 := gopurs_runtime.WriteSTRef(count_2_2, gopurs_runtime.Int(gopurs_runtime.IntAdd(__local_var_3_7.IntVal, int64(1))))
-		_ = _dollar___unused_3_6
-		m_4_8 := gopurs_runtime.ReadSTRef(r_1_0)
-		_ = m_4_8
-		var __t10 int64
+	__st_ref0 := int64(n_0)
+	__st_ref1 := int64(int64(0))
+	for {
+		__st_value2 := int64(__st_ref0)
+		if !(((__st_value2) == (int64(1))) != (true)) {
+			break
+		}
+		__st_value3 := int64(__st_ref1)
+		__st_ref1 = gopurs_runtime.IntAdd(__st_value3, int64(1))
+		__st_value4 := int64(__st_ref1)
+		_ = __st_value4
+		__st_value5 := int64(__st_ref0)
+		_ = __st_value5
+		var __t6 int64
 		{
-			if ((m_4_8.IntVal) & (1)) == (0) {
-				__t10 = (m_4_8.IntVal) >> (1)
-				goto end_branch_10
+			if ((__st_value5) & (1)) == (0) {
+				__t6 = (__st_value5) >> (1)
+				goto end_branch_6
 			}
 		}
 		{
-			__t10 = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
+			__t6 = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedRight) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
 				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(3), m_4_8.IntVal), int64(1))
+			}(int64(3), __st_value5), int64(1))
 		}
-	end_branch_10:
-		__local_var_5_9 := __t10
-		_ = gopurs_runtime.WriteSTRef(r_1_0, gopurs_runtime.Int(__local_var_5_9)).IntVal
-		return gopurs_runtime.Value{}
-	}), gopurs_runtime.Value{})
-	_ = _dollar___unused_3_4
-	return gopurs_runtime.ReadSTRef(count_2_2).IntVal
+	end_branch_6:
+		__st_ref0 = __t6
+		__st_value7 := int64(__st_ref0)
+		_ = __st_value7
+		_ = Get_Data_Unit_unit()
+	}
+	__st_value8 := gopurs_runtime.Value{}
+	_ = __st_value8
+	return __st_ref1
 }

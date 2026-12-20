@@ -162,7 +162,7 @@ console.log(JSON.stringify(mode==="integrity-error"?{status:"error",reason:"corr
       mkdirSync(join(stage, "prior", owner), { recursive: true });
       writeFileSync(join(stage, "prior", owner, "3.json"), payloads[owner]);
     }
-    const parts = [{}, {}, {}, { codec: mode === "old-codec" ? "gopurs/workers-v1" : "gopurs/workers-v4" }];
+    const parts = [{}, {}, {}, { codec: mode === "old-codec" ? "gopurs/workers-v1" : "gopurs/workers-v5" }];
     return {
       session: { stage },
       lazyContributions: true,

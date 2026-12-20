@@ -16,6 +16,9 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Intrinsics.ArrayIntrinsics.Source (borrowedArraySource, borrowedArraySourceWith)
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoGpu as AutoGpu
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoPar as AutoPar
+import Gopurs.Intrinsics.ArrayIntrinsics.ExplainRouting as ExplainRouting
 import Gopurs.Intrinsics.ArrayIntrinsics.Callback as Callback
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs)
 import Gopurs.Codegen.CallArguments (Arguments, applyBoxed)
@@ -50,6 +53,8 @@ type UncurriedSetup =
   , capturedType :: GoType
   , capturedCallback :: Array GoExpr
   , callCallback :: Array GoExpr -> Array GoType -> { expr :: GoExpr, exprType :: GoType }
+  , parPlan :: Maybe AutoPar.ParPlan
+  , fnArg :: Maybe TcoExpr
   }
 
 -- Inline `Control.Bind.arrayBind arr (\x -> body)` natively without boxing
@@ -69,97 +74,239 @@ emitInlineBindLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     _ -> Nothing
   let
     cbSig = extractFuncType cbArg
-    elemExprTy = cbSig >>= \s -> Array.index s.fArgs 0
-    requestedElement = case scalarArrayElement context arrArg of
-      Just t -> Just t
-      Nothing -> elemExprTy >>= scalarGoTypeOf context
-    rArrRaw = translate (childContext context Nothing) nextId arrArg
-    rArr = case requestedElement, rArrRaw.expr of
-      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
-      _, _ -> rArrRaw
-    effectiveRequestedElement = case requestedElement of
-      Just t -> Just t
-      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
-        Just t -> Just t
-        Nothing -> elemExprTy >>= typedRecordGoTypeOf context
-      Nothing -> Nothing
-    suffix = show rArr.nextId
-    arrValName = "arr_val_ab_" <> suffix
-    arrGoName = "arr_go_ab_" <> suffix
-    resGoName = "res_go_ab_" <> suffix
-    vName = "v_ab_" <> suffix
-    elemVar = "elem_ab_" <> suffix
-    innerValName = "inner_val_ab_" <> suffix
-    innerGoName = "inner_go_ab_" <> suffix
-    source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
-    elemType = source.elementType
-    inputType = fromMaybe elemType effectiveRequestedElement
-    needsElemCoerce = elemType /= inputType
-    elemBindName = if needsElemCoerce then elemVar else vName
-    Tuple elemIdent elemLvl = elemParam
-    bodyBound = Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound
     retExprTy = map _.fRet cbSig
-    rBody = translate (childContext (context { bound = bodyBound }) retExprTy) (rArr.nextId + 1) cbBody
-    requestedOutElem = retExprTy >>= case _ of
-      Array el -> scalarGoTypeOf context el
+    retElemExprTy = retExprTy >>= case _ of
+      Array el -> Just el
       _ -> Nothing
-    innerSource = borrowedArraySource requestedOutElem innerValName innerGoName rBody.exprType
-    outElemTy = innerSource.elementType
-    outType = TypeNativeArray outElemTy
-    elemBindStmts = if needsElemCoerce then
-      [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
-      , GoMutate "_" (GoVar elemVar)
-      ]
-    else
-      [ GoMutate "_" (GoVar vName) ]
-    innerAppendStmts = case rBody.exprType of
-      TypeNativeArray innerElemTy ->
-        case fuseAppendOnlyIIFE resGoName innerElemTy rBody.expr of
-          Just fusedStmts -> fusedStmts
-          Nothing ->
-            [ GoAssign innerValName rBody.expr
-            , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerValName <> "...") ])
-            ]
-      _ ->
-        [ GoAssign innerValName rBody.expr
-        , GoMutate "_" (GoVar innerValName)
-        , innerSource.assignment
-        , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerSource.target <> "...") ])
-        ]
-    loopStmts = elemBindStmts <> flattenStmts rBody.stmts <> innerAppendStmts
-    iifeBodyStmts =
-      [ GoAssign arrValName rArr.expr
-      , GoMutate "_" (GoVar arrValName)
-      , source.assignment
-      , GoAssign resGoName (rawGo ("[]" <> goTypeToStr outElemTy <> "{}"))
-      , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
-      ]
-    bindExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) outType) []
-  pure
-    { stmts: rArr.stmts
-    , expr: bindExpr
-    , exprType: outType
-    , nextId: rBody.nextId
-    }
+    requestedOutElem = retElemExprTy >>= scalarGoTypeOf context
+    Tuple elemIdent elemLvl = elemParam
+    mbSingletonElem = unwrapSingletonBind retElemExprTy cbBody
+    emitBodyFor :: String -> GoType -> Int -> { bodyStmts :: Array GoExpr, outElemTy :: GoType, nextId :: Int }
+    emitBodyFor elemBindName inputType bodyNextId =
+      let
+        bodyBound = Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound
+        resGoName = "res_go_ab_" <> show bodyNextId
+        innerValName = "inner_val_ab_" <> show bodyNextId
+        innerGoName = "inner_go_ab_" <> show bodyNextId
+      in case mbSingletonElem of
+        Just singleExpr ->
+          let
+            rSingle = translate (childContext (context { bound = bodyBound }) retElemExprTy) (bodyNextId + 1) singleExpr
+            outElemTy = fromMaybe rSingle.exprType requestedOutElem
+            coerced = coerceGoExpr codegenStateRef modNameStr rSingle.expr rSingle.exprType outElemTy
+          in
+            { bodyStmts: flattenStmts rSingle.stmts <> [ GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, coerced ]) ]
+            , outElemTy
+            , nextId: rSingle.nextId
+            }
+        Nothing ->
+          let
+            rBody = translate (childContext (context { bound = bodyBound }) retExprTy) (bodyNextId + 1) cbBody
+            innerSource = borrowedArraySource requestedOutElem innerValName innerGoName rBody.exprType
+            outElemTy = innerSource.elementType
+            innerAppendStmts = case rBody.exprType of
+              TypeNativeArray innerElemTy ->
+                case fuseAppendOnlyIIFE resGoName innerElemTy rBody.expr of
+                  Just fusedStmts -> fusedStmts
+                  Nothing ->
+                    [ GoAssign innerValName rBody.expr
+                    , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerValName <> "...") ])
+                    ]
+              _ ->
+                [ GoAssign innerValName rBody.expr
+                , GoMutate "_" (GoVar innerValName)
+                , innerSource.assignment
+                , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerSource.target <> "...") ])
+                ]
+          in
+            { bodyStmts: flattenStmts rBody.stmts <> innerAppendStmts
+            , outElemTy
+            , nextId: rBody.nextId
+            }
+  case matchRangeArg arrArg of
+    Just { lo, hi } ->
+      let
+        rLo = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) nextId lo
+        rHi = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) rLo.nextId hi
+        bodyNextId = rHi.nextId
+        suffix = show bodyNextId
+        loName = "ab_lo_" <> suffix
+        hiName = "ab_hi_" <> suffix
+        stepName = "ab_step_" <> suffix
+        lenName = "ab_len_" <> suffix
+        iName = "ab_i_" <> suffix
+        vName = "v_ab_" <> suffix
+        resGoName = "res_go_ab_" <> suffix
+        loExpr = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
+        hiExpr = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
+        built = emitBodyFor vName TypeInt64 bodyNextId
+        outType = TypeNativeArray built.outElemTy
+        innerMult = estimateBindBodyConstLen cbBody
+        capExpr =
+          if innerMult > 1 then
+            GoBinOp "*" (GoCall (GoVar "int") [ GoVar lenName ]) (GoInt innerMult)
+          else
+            GoCall (GoVar "int") [ GoVar lenName ]
+        loopStmts =
+          [ GoAssign vName (GoBinOp "+" (GoVar loName) (GoBinOp "*" (GoVar iName) (GoVar stepName)))
+          , GoMutate "_" (GoVar vName)
+          ] <> built.bodyStmts
+        iifeBodyStmts =
+          [ GoAssign loName loExpr
+          , GoAssign hiName hiExpr
+          , GoAssign stepName (rawGo "int64(1)")
+          , GoAssign lenName (GoBinOp "+" (GoBinOp "-" (GoVar hiName) (GoVar loName)) (rawGo "int64(1)"))
+          , GoIfElse (GoBinOp ">" (GoVar loName) (GoVar hiName))
+              [ GoMutate stepName (rawGo "int64(-1)")
+              , GoMutate lenName (GoBinOp "+" (GoBinOp "-" (GoVar loName) (GoVar hiName)) (rawGo "int64(1)"))
+              ]
+              []
+          , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr built.outElemTy), GoInt 0, capExpr ])
+          , GoForRange (iName <> " := int64(0); " <> iName <> " < " <> lenName <> "; " <> iName <> "++") loopStmts
+          ]
+        bindExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) outType) []
+      in
+        pure
+          { stmts: rLo.stmts <> rHi.stmts
+          , expr: bindExpr
+          , exprType: outType
+          , nextId: built.nextId
+          }
+    Nothing ->
+      let
+        elemExprTy = cbSig >>= \s -> Array.index s.fArgs 0
+        requestedElement = case scalarArrayElement context arrArg of
+          Just t -> Just t
+          Nothing -> elemExprTy >>= scalarGoTypeOf context
+        rArrRaw = translate (childContext context Nothing) nextId arrArg
+        rArr = case requestedElement, rArrRaw.expr of
+          Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+          _, _ -> rArrRaw
+        effectiveRequestedElement = case requestedElement of
+          Just t -> Just t
+          Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+            Just t -> Just t
+            Nothing -> elemExprTy >>= typedRecordGoTypeOf context
+          Nothing -> Nothing
+        bodyNextId = rArr.nextId
+        suffix = show bodyNextId
+        arrValName = "arr_val_ab_" <> suffix
+        arrGoName = "arr_go_ab_" <> suffix
+        resGoName = "res_go_ab_" <> suffix
+        vName = "v_ab_" <> suffix
+        elemVar = "elem_ab_" <> suffix
+        source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
+        elemType = source.elementType
+        inputType = fromMaybe elemType effectiveRequestedElement
+        needsElemCoerce = elemType /= inputType
+        elemBindName = if needsElemCoerce then elemVar else vName
+        built = emitBodyFor elemBindName inputType bodyNextId
+        outType = TypeNativeArray built.outElemTy
+        elemBindStmts = if needsElemCoerce then
+          [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+          , GoMutate "_" (GoVar elemVar)
+          ]
+        else
+          [ GoMutate "_" (GoVar vName) ]
+        loopStmts = elemBindStmts <> built.bodyStmts
+        iifeBodyStmts =
+          [ GoAssign arrValName rArr.expr
+          , GoMutate "_" (GoVar arrValName)
+          , source.assignment
+          , GoAssign resGoName (rawGo ("[]" <> goTypeToStr built.outElemTy <> "{}"))
+          , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+          ]
+        bindExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) outType) []
+      in
+        pure
+          { stmts: rArr.stmts
+          , expr: bindExpr
+          , exprType: outType
+          , nextId: built.nextId
+          }
 
--- Fuse `res = append(res, func() []T { in := ...; src := ...; out := make([]T, 0, len); for ... { out = append(out, e) }; return out }()...)`
--- directly into `in := ...; src := ...; for ... { res = append(res, e) }` with zero intermediate slice allocations.
+-- Peel `Typed` and `Let` bindings wrapping a singleton array literal `[ single ]`
+-- so `arrayBind` appends `single` directly without allocating a 1-element slice.
+unwrapSingletonBind :: Maybe ExprType -> TcoExpr -> Maybe TcoExpr
+unwrapSingletonBind mbElemTy (TcoExpr an syn) = case syn of
+  Typed (Array el) inner -> unwrapSingletonBind (Just el) inner
+  Typed _ inner -> unwrapSingletonBind mbElemTy inner
+  Lit (LitArray [ single ]) ->
+    case mbElemTy, single of
+      Just el, TcoExpr san sSyn ->
+        case sSyn of
+          Typed _ _ -> Just single
+          _ -> Just (TcoExpr san (Typed el single))
+      Nothing, _ -> Just single
+  Let mbIdent lvl binding body ->
+    map (\inner -> TcoExpr an (Let mbIdent lvl binding inner)) (unwrapSingletonBind mbElemTy body)
+  _ -> Nothing
+
+-- Estimate a conservative constant per-iteration output length for nested
+-- `Control.Bind.arrayBind (Data.Array.range lo hi) (\_ -> ...)` so the outer
+-- `make([]T, 0, cap)` avoids intermediate `growslice` reallocations.
+estimateBindBodyConstLen :: TcoExpr -> Int
+estimateBindBodyConstLen expr = case unwrapTcoExpr expr of
+  Lit (LitArray xs) -> Array.length xs
+  Let _ _ _ body -> estimateBindBodyConstLen body
+  UncurriedApp fn [ arr, cb ] | isArrayBindVar fn ->
+    case matchConstRangeLen arr of
+      Just n -> min 65536 (n * max 1 (cbConstLen cb))
+      Nothing -> 1
+  App _ _ ->
+    let Tuple sFn sArgs = collectGoSpine expr
+    in case getGoSpineArgs sArgs of
+      [ arr, cb ] | isArrayBindVar sFn ->
+        case matchConstRangeLen arr of
+          Just n -> min 65536 (n * max 1 (cbConstLen cb))
+          Nothing -> 1
+      _ -> 1
+  _ -> 1
+  where
+  isArrayBindVar fn = case unwrapTcoExpr fn of
+    Var (Qualified (Just (ModuleName "Control.Bind")) (Ident "arrayBind")) -> true
+    _ -> false
+  matchConstRangeLen arr = do
+    { lo, hi } <- matchRangeArg arr
+    case unwrapTcoExpr lo, unwrapTcoExpr hi of
+      Lit (LitInt a), Lit (LitInt b) ->
+        let d = if a <= b then b - a + 1 else a - b + 1
+        in if d > 0 && d <= 4096 then Just d else Nothing
+      _, _ -> Nothing
+  cbConstLen cb = case unwrapTcoExpr cb of
+    Abs params body -> estimateBindBodyConstLen (collectCurriedAbs params body).body
+    UncurriedAbs _ body -> estimateBindBodyConstLen body
+    _ -> 1
+
+-- Fuse `res = append(res, func() []T { ...; out := make([]T, 0, ...) / []T{}; for ... { out = append(out, e) }; return out }()...)`
+-- directly into `...; for ... { res = append(res, e) }` with zero intermediate slice allocations.
 -- Fails closed if `out` is referenced anywhere other than direct `out = append(out, elem)` statements.
 fuseAppendOnlyIIFE :: String -> GoType -> GoExpr -> Maybe (Array GoExpr)
 fuseAppendOnlyIIFE resVar elemTy = case _ of
-  GoCall (GoFuncLit [] [ initIn@(GoAssign inVar _), initSrc@(GoAssign srcVar _), GoAssign outVar (GoCall (GoVar "make") [ _, GoInt 0, _ ]), GoForRange hdr loopBody ] (GoVar retVar) (TypeNativeArray ty)) []
-    | outVar == retVar
-    , ty == elemTy
-    , outVar /= resVar
-    , outVar /= inVar
-    , outVar /= srcVar
-    , not (mentionsVar outVar initIn)
-    , not (mentionsVar outVar initSrc)
-    , not (String.contains (Pattern outVar) hdr) -> do
-        rewritten <- rewriteStmts outVar resVar loopBody
-        Just [ initIn, initSrc, GoForRange hdr rewritten ]
+  GoCall (GoFuncLit [] stmts (GoVar retVar) (TypeNativeArray ty)) []
+    | ty == elemTy
+    , retVar /= resVar ->
+        splitAtInit retVar stmts >>= \{ before, after } ->
+          if Array.any (mentionsVar retVar) before then Nothing
+          else map (\rewritten -> before <> rewritten) (rewriteStmts retVar resVar after)
   _ -> Nothing
   where
+  isEmptySliceInit :: GoExpr -> Boolean
+  isEmptySliceInit = case _ of
+    GoCall (GoVar "make") [ _, GoInt 0, _ ] -> true
+    GoCall (GoVar "make") [ _, GoInt 0 ] -> true
+    GoRaw r -> String.contains (Pattern "{}") r.text
+    _ -> false
+
+  splitAtInit :: String -> Array GoExpr -> Maybe { before :: Array GoExpr, after :: Array GoExpr }
+  splitAtInit target ss = go 0
+    where
+    go i = case Array.index ss i of
+      Nothing -> Nothing
+      Just (GoAssign v rhs) | v == target && isEmptySliceInit rhs ->
+        Just { before: Array.take i ss, after: Array.drop (i + 1) ss }
+      Just _ -> go (i + 1)
+
   mentionsVar :: String -> GoExpr -> Boolean
   mentionsVar target = go
     where
@@ -687,16 +834,667 @@ extractRightStringAppendPieces (Tuple _ accLvl) = go
         _ -> Nothing
     _ -> Nothing
 
+matchRangeArg :: TcoExpr -> Maybe { lo :: TcoExpr, hi :: TcoExpr }
+matchRangeArg expr =
+  let
+    isRangeVar fn = case unwrapTcoExpr fn of
+      Var (Qualified (Just (ModuleName "Data.Array")) (Ident n)) -> n == "range" || n == "rangeImpl"
+      _ -> false
+  in case unwrapTcoExpr expr of
+    UncurriedApp fn [ lo, hi ] | isRangeVar fn -> Just { lo, hi }
+    App _ _ ->
+      let Tuple sFn sArgs = collectGoSpine expr
+      in case getGoSpineArgs sArgs of
+        [ lo, hi ] | isRangeVar sFn -> Just { lo, hi }
+        _ -> Nothing
+    _ -> Nothing
+
 emitUncurriedDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
 emitUncurriedDefault translate context nextId args intrinsic =
-  let setup = prepareUncurriedSetup translate context nextId args intrinsic
-  in case intrinsic of
-    MapArray -> emitUncurriedMap context setup
-    MapWithIndexArray -> emitUncurriedMapWithIndex context setup
-    FoldlArray -> emitUncurriedFoldl context setup
-    FoldrArray -> emitUncurriedFoldr context setup
-    FilterArray -> emitUncurriedFilter context (Array.length args) setup
-    BindArray -> emitBindDefault translate context nextId args
+  case intrinsic, args of
+    MapArray, [ fnArg, arrArg ] | Just rg <- matchRangeArg arrArg ->
+      emitRangeMap translate context nextId false fnArg rg.lo rg.hi
+    MapWithIndexArray, [ fnArg, arrArg ] | Just rg <- matchRangeArg arrArg ->
+      emitRangeMap translate context nextId true fnArg rg.lo rg.hi
+    MapArray, [ fnArg, arrArg ]
+      | Just inlined <- tryEmitInlineMap translate context nextId false fnArg arrArg ->
+          inlined
+    MapWithIndexArray, [ fnArg, arrArg ]
+      | Just inlined <- tryEmitInlineMap translate context nextId true fnArg arrArg ->
+          inlined
+    ZipWithArray, [ fnArg, arrA, arrB ] ->
+      emitUncurriedZipWith translate context nextId fnArg arrA arrB
+    _, _ ->
+      let setup = prepareUncurriedSetup translate context nextId args intrinsic
+      in case intrinsic of
+        MapArray -> emitUncurriedMap context setup
+        MapWithIndexArray -> emitUncurriedMapWithIndex context setup
+        FoldlArray -> emitUncurriedFoldl context setup
+        FoldrArray -> emitUncurriedFoldr context setup
+        FilterArray -> emitUncurriedFilter context (Array.length args) setup
+        BindArray -> emitBindDefault translate context nextId args
+        ZipWithArray -> emitUncurriedMap context setup
+
+extractDirectCallback :: Int -> TcoExpr -> Maybe { params :: Array (Tuple (Maybe Ident) Level), body :: TcoExpr }
+extractDirectCallback arity expr = case unwrapTcoExpr expr of
+  Abs params body ->
+    let grouped = collectCurriedAbs params body
+    in if NEA.length grouped.args == arity then
+      Just { params: NEA.toArray grouped.args, body: grouped.body }
+    else Nothing
+  UncurriedAbs params body | Array.length params == arity ->
+    Just { params, body }
+  _ -> Nothing
+
+stmtContainsTopReturn :: GoExpr -> Boolean
+stmtContainsTopReturn = go
+  where
+  go = case _ of
+    GoReturn _ -> true
+    GoBlock ss -> Array.any go ss
+    GoIfElse _ y n -> Array.any go y || Array.any go n
+    GoFor _ ss -> Array.any go ss
+    GoForRange _ ss -> Array.any go ss
+    GoBranch arms def -> Array.any (\(Tuple _ t) -> go t) arms || go def
+    GoIIFE _ _ b -> go b
+    GoLetRec _ b -> go b
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    _ -> false
+
+tryInlineCallback
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> Array (Tuple (Maybe Ident) Level)
+  -> Array (Tuple String GoType)
+  -> Maybe ExprType
+  -> TcoExpr
+  -> Maybe { stmts :: Array GoExpr, expr :: GoExpr, exprType :: GoType, nextId :: Int }
+tryInlineCallback translate context startId params bindings expectedRetExpr body =
+  let
+    bound' = Array.foldl
+      (\b (Tuple (Tuple mbIdent lvl) (Tuple goName goTy)) ->
+        Map.insert (localId mbIdent lvl) { name: goName, goType: goTy } b)
+      context.bound
+      (Array.zip params bindings)
+    res = translate
+      (context
+        { depth = context.depth + 1
+        , bound = bound'
+        , tcoIdent = Nothing
+        , loopCtx = []
+        , options = { isTail: false, inEffectBlock: false }
+        , mbExpectedExprType = expectedRetExpr
+        , mbExpectedGoType = Nothing
+        })
+      startId
+      body
+    stmts = flattenStmts res.stmts
+  in
+    if Array.any stmtContainsTopReturn stmts then Nothing
+    else Just { stmts, expr: res.expr, exprType: res.exprType, nextId: res.nextId }
+
+constRangeLen :: TcoExpr -> TcoExpr -> Maybe Int
+constRangeLen loArg hiArg = case unwrapTcoExpr loArg, unwrapTcoExpr hiArg of
+  Lit (LitInt a), Lit (LitInt b) ->
+    let d = if a <= b then b - a + 1 else a - b + 1
+    in if d > 0 then Just d else Nothing
+  _, _ -> Nothing
+
+-- Inline direct `Abs` / `UncurriedAbs` callbacks directly into `map` and
+-- `mapWithIndex` loop bodies (sequential and parallel arms with unique IDs),
+-- eliminating closure allocation and indirect call overhead while preserving
+-- AutoPar / AutoGpu routing and exact evaluation order.
+tryEmitInlineMap :: TranslateExpr -> ExprContext -> Int -> Boolean -> TcoExpr -> TcoExpr -> Maybe ExprResult
+tryEmitInlineMap translate context@{ metadata, codegenStateRef, modNameStr, depth } nextId withIndex fnArg arrArg = do
+  let arity = if withIndex then 2 else 1
+  cb <- extractDirectCallback arity fnArg
+  let
+    cbSig = extractFuncType fnArg
+    expectedRetExpr = map _.fRet cbSig
+    elemParamIdx = if withIndex then 1 else 0
+    cbElemExprTy = cbSig >>= \s -> Array.index s.fArgs elemParamIdx
+    requestedElement = case scalarArrayElement context arrArg of
+      Just t -> Just t
+      Nothing -> cbElemExprTy >>= scalarGoTypeOf context
+    rArrRaw = translate (childContext context Nothing) nextId arrArg
+    rArr = case requestedElement, rArrRaw.expr of
+      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+      _, _ -> rArrRaw
+    effectiveRequestedElement = case requestedElement of
+      Just t -> Just t
+      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+        Just t -> Just t
+        Nothing -> cbElemExprTy >>= typedRecordGoTypeOf context
+      Nothing -> Nothing
+    names = loopNames (if withIndex then MapWithIndexArray else MapArray) depth
+    { arrValName, arrGoName, resGoName, iName, vName } = names
+    source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
+    elemType = source.elementType
+    cbParamGoTy = fromMaybe TypeValue (map (goTypeOf metadata modNameStr) cbElemExprTy)
+    baseInputType = fromMaybe elemType effectiveRequestedElement
+    inputType =
+      if baseInputType == TypeValue && cbParamGoTy /= TypeValue then cbParamGoTy
+      else baseInputType
+    needsElemCoerce = elemType /= inputType
+    sfx = show rArr.nextId
+    idxVar = "idx_mwi_" <> sfx
+    elemVar = "elem_map_" <> sfx
+    elemBindName = if needsElemCoerce then elemVar else vName
+    paramBindings =
+      if withIndex then [ Tuple idxVar TypeInt64, Tuple elemBindName inputType ]
+      else [ Tuple elemBindName inputType ]
+  -- Probe once before reporting routing so a fail-closed fallback never logs twice.
+  probe <- tryInlineCallback translate context (rArr.nextId + 1) cb.params paramBindings expectedRetExpr cb.body
+  let
+    retType = probe.exprType
+    finalRetType = TypeNativeArray retType
+    opLabel = if withIndex then "Data.Array.mapWithIndex" else "Data.Array.map"
+    traceLabel = if withIndex then "mapWithIndex" else "map"
+    parPlan = ExplainRouting.reportArrayOp context opLabel (Just fnArg) (AutoPar.analyzeCallback context fnArg)
+    gpuPlan = do
+      plan <- parPlan
+      AutoGpu.tryPlanMap context plan withIndex fnArg inputType retType
+    mkInlineStmts res =
+      let
+        idxBind =
+          if withIndex then
+            [ GoAssign idxVar (GoCall (GoVar "int64") [ GoVar iName ])
+            , GoMutate "_" (GoVar idxVar)
+            ]
+          else []
+        elemBind =
+          if needsElemCoerce then
+            [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+            , GoMutate "_" (GoVar elemVar)
+            ]
+          else
+            [ GoMutate "_" (GoVar vName) ]
+        assignOut = GoMutate (resGoName <> "[" <> iName <> "]")
+          (coerceGoExpr codegenStateRef modNameStr res.expr res.exprType retType)
+      in
+        idxBind <> elemBind <> res.stmts <> [ assignOut ]
+    buildLoop armId mbPreRes srcName elemVarName bindStmts =
+      let
+        seqRes = case mbPreRes of
+          Just r -> r
+          Nothing -> fromMaybe probe (tryInlineCallback translate context armId cb.params paramBindings expectedRetExpr cb.body)
+        seqStmts = bindStmts <> mkInlineStmts seqRes
+        seqLoop = GoForRange (iName <> ", " <> elemVarName <> " := range " <> srcName) seqStmts
+      in case parPlan of
+        Nothing ->
+          { loopStmt: seqLoop, nextId: seqRes.nextId }
+        Just plan ->
+          let
+            parRes = fromMaybe seqRes (tryInlineCallback translate context seqRes.nextId cb.params paramBindings expectedRetExpr cb.body)
+            loName = "__par_lo_" <> sfx
+            hiName = "__par_hi_" <> sfx
+            extraUse = if elemVarName == vName then [] else [ GoMutate "_" (GoVar vName) ]
+            parInner =
+              [ GoAssign elemVarName (GoIndex (GoVar srcName) (GoVar iName))
+              , GoMutate "_" (GoVar elemVarName)
+              ] <> bindStmts <> extraUse <> mkInlineStmts parRes
+            parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+              [ GoCall (GoVar "len") [ rawGo srcName ]
+              , GoInt plan.minLen
+              , GoString traceLabel
+              , GoFuncLit [ Tuple loName TypeInt64, Tuple hiName TypeInt64 ]
+                  [ GoForRange (iName <> " := " <> loName <> "; " <> iName <> " < " <> hiName <> "; " <> iName <> "++") parInner ]
+                  (GoInt 0)
+                  TypeInt64
+              ]
+          in
+            { loopStmt: GoIfElse (GoBinOp ">=" (GoCall (GoVar "len") [ rawGo srcName ]) (GoInt plan.minLen)) [ parCall ] [ seqLoop ]
+            , nextId: parRes.nextId
+            }
+    wrapGpu tag srcName isI64 cpuLoop = case gpuPlan of
+      Just gp | isI64 ->
+        wrapGpuMapLoop (tag <> "_" <> sfx) srcName resGoName gp cpuLoop
+      _ -> [ cpuLoop ]
+    gpuTag = if withIndex then "mi" else "m"
+    Tuple iifeBodyStmts finalNextId =
+      if rArr.exprType == TypeValue && effectiveRequestedElement == Just TypeInt64 then
+        let
+          arr32 = arrGoName <> "_i32"
+          ok32 = arrGoName <> "_ok32"
+          v32 = vName <> "_i32"
+          arr64 = arrGoName <> "_i64"
+          ok64 = arrGoName <> "_ok64"
+          arrBox = arrGoName <> "_box"
+          vBox = vName <> "_box"
+          b32 = buildLoop probe.nextId (Just probe) arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ]
+          b64 = buildLoop b32.nextId Nothing arr64 vName []
+          bBox = buildLoop b64.nextId Nothing arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ]
+          mkBranch srcName b isI64 =
+            [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
+            ] <> wrapGpu gpuTag srcName isI64 b.loopStmt
+          dispatchStmt =
+            GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+              (mkBranch arr32 b32 false)
+              [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+                  (mkBranch arr64 b64 true)
+                  ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
+                    <> mkBranch arrBox bBox false)
+              ]
+        in
+          Tuple
+            [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr retType)
+            , dispatchStmt
+            ]
+            bBox.nextId
+      else
+        let
+          built = buildLoop probe.nextId (Just probe) source.target vName []
+        in
+          Tuple
+            ([ source.assignment
+             , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
+             ] <> wrapGpu gpuTag source.target (elemType == TypeInt64) built.loopStmt)
+            built.nextId
+  pure
+    { stmts: rArr.stmts
+    , expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName rArr.expr) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) []
+    , exprType: finalRetType
+    , nextId: finalNextId
+    }
+
+-- | Zero-allocation `map[WithIndex] f (Array.range lo hi)` with adaptive 2-tier Go goroutines.
+emitRangeMap :: TranslateExpr -> ExprContext -> Int -> Boolean -> TcoExpr -> TcoExpr -> TcoExpr -> ExprResult
+emitRangeMap translate context@{ codegenStateRef, modNameStr, depth } nextId withIndex fnArg loArg hiArg =
+  case tryEmitInlineRangeMap of
+    Just inlined -> inlined
+    Nothing -> emitRangeMapFallback
+  where
+  callbackArity = if withIndex then 2 else 1
+  mbConstLen = constRangeLen loArg hiArg
+  filterConstParPlan raw = case raw, mbConstLen of
+    Just plan, Just n | n < plan.minLen -> Nothing
+    _, _ -> raw
+  filterConstGpuPlan raw = case raw, mbConstLen of
+    Just gp, Just n | n < gp.minLen -> Nothing
+    _, _ -> raw
+
+  tryEmitInlineRangeMap :: Maybe ExprResult
+  tryEmitInlineRangeMap = do
+    cb <- extractDirectCallback callbackArity fnArg
+    let
+      rLo = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) nextId loArg
+      rHi = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) rLo.nextId hiArg
+      loExpr = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
+      hiExpr = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
+      sfx = show depth <> "_" <> show rHi.nextId
+      loName = "rangeMap_lo_" <> sfx
+      hiName = "rangeMap_hi_" <> sfx
+      lenName = "rangeMap_len_" <> sfx
+      stepName = "rangeMap_step_" <> sfx
+      resName = "rangeMap_res_" <> sfx
+      iName = "rangeMap_i_" <> sfx
+      vName = "rangeMap_v_" <> sfx
+      paramBindings =
+        if withIndex then [ Tuple iName TypeInt64, Tuple vName TypeInt64 ]
+        else [ Tuple vName TypeInt64 ]
+      expectedRetExpr = map _.fRet (extractFuncType fnArg)
+    seqRes <- tryInlineCallback translate context (rHi.nextId + 1) cb.params paramBindings expectedRetExpr cb.body
+    let
+      retType = seqRes.exprType
+      finalRetType = TypeNativeArray retType
+      opLabel = if withIndex then "Data.Array.mapWithIndex(range)" else "Data.Array.map(range)"
+      traceLabel = if withIndex then "mapWithIndex-range" else "map-range"
+      parPlan = ExplainRouting.reportArrayOp context opLabel (Just fnArg) (filterConstParPlan (AutoPar.analyzeCallback context fnArg))
+      mkBodyStmts res =
+        [ GoAssign vName (rawGo (loName <> " + " <> iName <> "*" <> stepName))
+        , GoMutate "_" (GoVar vName)
+        ] <> res.stmts <>
+        [ GoMutate (resName <> "[" <> iName <> "]") (coerceGoExpr codegenStateRef modNameStr res.expr res.exprType retType) ]
+      seqLoop = GoForRange (iName <> " := int64(0); " <> iName <> " < " <> lenName <> "; " <> iName <> "++") (mkBodyStmts seqRes)
+      Tuple loopStmt finalNextId = case parPlan of
+        Nothing -> Tuple seqLoop seqRes.nextId
+        Just plan ->
+          let
+            parRes = fromMaybe seqRes (tryInlineCallback translate context seqRes.nextId cb.params paramBindings expectedRetExpr cb.body)
+            pLo = "__par_lo_" <> sfx
+            pHi = "__par_hi_" <> sfx
+            parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+              [ GoCall (GoVar "int") [ GoVar lenName ]
+              , GoInt plan.minLen
+              , GoString traceLabel
+              , GoFuncLit [ Tuple pLo TypeInt64, Tuple pHi TypeInt64 ]
+                  [ GoForRange (iName <> " := " <> pLo <> "; " <> iName <> " < " <> pHi <> "; " <> iName <> "++") (mkBodyStmts parRes) ]
+                  (GoInt 0)
+                  TypeInt64
+              ]
+          in
+            Tuple (GoIfElse (GoBinOp ">=" (GoVar lenName) (rawGo ("int64(" <> show plan.minLen <> ")"))) [ parCall ] [ seqLoop ]) parRes.nextId
+      gpuPlan = filterConstGpuPlan (parPlan >>= \p -> AutoGpu.tryPlanRangeMap context p withIndex fnArg retType)
+      execStmts = case gpuPlan of
+        Nothing -> [ loopStmt ]
+        Just gp ->
+          let
+            caps = AutoGpu.emitGpuCapsSlice ("rm_" <> sfx) gp.arrayCaps
+            paramsExpr = AutoGpu.emitGpuParamsBytes gp.scalars
+            wVar = "__gpu_w_" <> sfx
+            giVar = "__gpu_i_" <> sfx
+            condExpr = GoBinOp "&&" (GoBinOp ">=" (GoCall (GoVar "int") [ GoVar lenName ]) (GoInt gp.minLen)) caps.okExpr
+          in case gp.outRec of
+            Nothing ->
+              caps.stmts <>
+              [ GoIfElse
+                  (GoBinOp "&&" condExpr
+                    (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapRangeI64")
+                      [ GoString gp.kernelId
+                      , GoString gp.wgsl
+                      , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                      , GoVar loName
+                      , GoVar stepName
+                      , GoCall (GoVar "int") [ GoVar lenName ]
+                      , paramsExpr
+                      , caps.capsExpr
+                      , GoVar resName
+                      ]))
+                  []
+                  [ loopStmt ]
+              ]
+            Just recLayout ->
+              caps.stmts <>
+              [ rawGo ("var " <> wVar <> " []int32")
+              , GoIfElse condExpr
+                  [ GoMutate wVar
+                      (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapRangeWords")
+                        [ GoString gp.kernelId
+                        , GoString gp.wgsl
+                        , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                        , rawGo ("uint32(" <> show recLayout.outWords <> ")")
+                        , GoVar loName
+                        , GoVar stepName
+                        , GoCall (GoVar "int") [ GoVar lenName ]
+                        , paramsExpr
+                        , caps.capsExpr
+                        ])
+                  ] []
+              , GoIfElse (rawGo (wVar <> " != nil"))
+                  [ GoForRange (giVar <> " := int64(0); " <> giVar <> " < " <> lenName <> "; " <> giVar <> "++")
+                      [ GoMutate (resName <> "[" <> giVar <> "]") (AutoGpu.emitUnpackWordsToRecord recLayout wVar giVar) ]
+                  ]
+                  [ loopStmt ]
+              ]
+      iifeBody =
+        [ GoAssign loName loExpr
+        , GoAssign hiName hiExpr
+        , GoAssign stepName (rawGo "int64(1)")
+        , GoAssign lenName (rawGo (hiName <> " - " <> loName <> " + 1"))
+        , GoIfElse (rawGo (loName <> " > " <> hiName))
+            [ GoMutate stepName (rawGo "int64(-1)")
+            , GoMutate lenName (rawGo (loName <> " - " <> hiName <> " + 1"))
+            ] []
+        , GoAssign resName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "int") [ GoVar lenName ] ])
+        ] <> execStmts
+    pure
+      { stmts: rLo.stmts <> rHi.stmts
+      , expr: GoCall (GoFuncLit [] iifeBody (GoVar resName) finalRetType) []
+      , exprType: finalRetType
+      , nextId: finalNextId
+      }
+
+  emitRangeMapFallback :: ExprResult
+  emitRangeMapFallback =
+    let
+      mbFnArityInfo = Callback.worker context callbackArity fnArg
+      cbHints = if withIndex then [ Just TypeInt64, Just TypeInt64 ] else [ Just TypeInt64 ]
+      accArgs = CallArguments.capture { prefix: "rangeMap_arg_", markUsed: true }
+        (\index argId arg ->
+          if index == 0 then
+            case Callback.nativeLambdaWithHints translate context argId callbackArity cbHints Nothing arg of
+              Just native -> native
+              Nothing -> translate (childContext context Nothing) argId arg
+          else
+            translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) argId arg
+        )
+        nextId [ fnArg, loArg, hiArg ]
+      fExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 0)
+      fExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 0)
+      loExprRaw = fromMaybe (GoInt 0) (Array.index accArgs.exprs 1)
+      loExprTy = fromMaybe TypeInt64 (Array.index accArgs.exprTypes 1)
+      hiExprRaw = fromMaybe (GoInt 0) (Array.index accArgs.exprs 2)
+      hiExprTy = fromMaybe TypeInt64 (Array.index accArgs.exprTypes 2)
+      loExpr = coerceGoExpr codegenStateRef modNameStr loExprRaw loExprTy TypeInt64
+      hiExpr = coerceGoExpr codegenStateRef modNameStr hiExprRaw hiExprTy TypeInt64
+      nativeFn = case fExprType of
+        TypeFunc ps _ -> Array.length ps == callbackArity
+        _ -> false
+      directCb = nativeFn || case mbFnArityInfo of
+        Just _ -> true
+        Nothing -> false
+      sfx = show depth <> "_" <> show accArgs.nextId
+      cbName = "rangeMap_cb_" <> sfx
+      loName = "rangeMap_lo_" <> sfx
+      hiName = "rangeMap_hi_" <> sfx
+      lenName = "rangeMap_len_" <> sfx
+      stepName = "rangeMap_step_" <> sfx
+      resName = "rangeMap_res_" <> sfx
+      iName = "rangeMap_i_" <> sfx
+      vName = "rangeMap_v_" <> sfx
+      capturedCb = if directCb then [] else [ GoAssign cbName (boxGoExpr codegenStateRef modNameStr fExprRaw fExprType) ]
+      callCb inputs inputTys = case mbFnArityInfo of
+        Just info ->
+          { expr: GoCall (GoRef info.reference) (Array.zipWith (\v (Tuple a t) -> coerceGoExpr codegenStateRef modNameStr v a t) inputs (Array.zip inputTys info.fArgs))
+          , exprType: info.fRet }
+        Nothing -> case fExprType of
+          TypeFunc expected ret | Array.length expected == callbackArity ->
+            { expr: GoCall fExprRaw (Array.zipWith (\v (Tuple a t) -> coerceGoExpr codegenStateRef modNameStr v a t) inputs (Array.zip inputTys expected))
+            , exprType: ret }
+          _ ->
+            { expr: applyBoxed (GoVar cbName) (Array.zipWith (boxGoExpr codegenStateRef modNameStr) inputs inputTys)
+            , exprType: TypeValue }
+      retType = case fExprType of
+        TypeFunc _ ret -> ret
+        _ -> case mbFnArityInfo of
+          Just info -> info.fRet
+          Nothing -> TypeValue
+      finalRetType = TypeNativeArray retType
+      opLabel = if withIndex then "Data.Array.mapWithIndex(range)" else "Data.Array.map(range)"
+      traceLabel = if withIndex then "mapWithIndex-range" else "map-range"
+      parPlan = ExplainRouting.reportArrayOp context opLabel (Just fnArg) (filterConstParPlan (AutoPar.analyzeCallback context fnArg))
+      callRes =
+        if withIndex then callCb [ GoVar iName, GoVar vName ] [ TypeInt64, TypeInt64 ]
+        else callCb [ GoVar vName ] [ TypeInt64 ]
+      bodyStmts =
+        [ GoAssign vName (rawGo (loName <> " + " <> iName <> "*" <> stepName))
+        , GoMutate (resName <> "[" <> iName <> "]") (coerceGoExpr codegenStateRef modNameStr callRes.expr callRes.exprType retType)
+        ]
+      loopStmt = case parPlan of
+        Nothing ->
+          GoForRange (iName <> " := int64(0); " <> iName <> " < " <> lenName <> "; " <> iName <> "++") bodyStmts
+        Just plan ->
+          let
+            pLo = "__par_lo_" <> sfx
+            pHi = "__par_hi_" <> sfx
+            seqLoop = GoForRange (iName <> " := int64(0); " <> iName <> " < " <> lenName <> "; " <> iName <> "++") bodyStmts
+            parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+              [ GoCall (GoVar "int") [ GoVar lenName ]
+              , GoInt plan.minLen
+              , GoString traceLabel
+              , GoFuncLit [ Tuple pLo TypeInt64, Tuple pHi TypeInt64 ]
+                  [ GoForRange (iName <> " := " <> pLo <> "; " <> iName <> " < " <> pHi <> "; " <> iName <> "++") bodyStmts ]
+                  (GoInt 0)
+                  TypeInt64
+              ]
+          in
+            GoIfElse (GoBinOp ">=" (GoVar lenName) (rawGo ("int64(" <> show plan.minLen <> ")"))) [ parCall ] [ seqLoop ]
+      gpuPlan = filterConstGpuPlan (parPlan >>= \p -> AutoGpu.tryPlanRangeMap context p withIndex fnArg retType)
+      execStmts = case gpuPlan of
+        Nothing -> [ loopStmt ]
+        Just gp ->
+          let
+            caps = AutoGpu.emitGpuCapsSlice ("rm_" <> sfx) gp.arrayCaps
+            paramsExpr = AutoGpu.emitGpuParamsBytes gp.scalars
+            wVar = "__gpu_w_" <> sfx
+            giVar = "__gpu_i_" <> sfx
+            condExpr = GoBinOp "&&" (GoBinOp ">=" (GoCall (GoVar "int") [ GoVar lenName ]) (GoInt gp.minLen)) caps.okExpr
+          in case gp.outRec of
+            Nothing ->
+              caps.stmts <>
+              [ GoIfElse
+                  (GoBinOp "&&" condExpr
+                    (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapRangeI64")
+                      [ GoString gp.kernelId
+                      , GoString gp.wgsl
+                      , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                      , GoVar loName
+                      , GoVar stepName
+                      , GoCall (GoVar "int") [ GoVar lenName ]
+                      , paramsExpr
+                      , caps.capsExpr
+                      , GoVar resName
+                      ]))
+                  []
+                  [ loopStmt ]
+              ]
+            Just recLayout ->
+              caps.stmts <>
+              [ rawGo ("var " <> wVar <> " []int32")
+              , GoIfElse condExpr
+                  [ GoMutate wVar
+                      (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapRangeWords")
+                        [ GoString gp.kernelId
+                        , GoString gp.wgsl
+                        , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                        , rawGo ("uint32(" <> show recLayout.outWords <> ")")
+                        , GoVar loName
+                        , GoVar stepName
+                        , GoCall (GoVar "int") [ GoVar lenName ]
+                        , paramsExpr
+                        , caps.capsExpr
+                        ])
+                  ] []
+              , GoIfElse (rawGo (wVar <> " != nil"))
+                  [ GoForRange (giVar <> " := int64(0); " <> giVar <> " < " <> lenName <> "; " <> giVar <> "++")
+                      [ GoMutate (resName <> "[" <> giVar <> "]") (AutoGpu.emitUnpackWordsToRecord recLayout wVar giVar) ]
+                  ]
+                  [ loopStmt ]
+              ]
+      iifeBody = capturedCb <>
+        [ GoAssign loName loExpr
+        , GoAssign hiName hiExpr
+        , GoAssign stepName (rawGo "int64(1)")
+        , GoAssign lenName (rawGo (hiName <> " - " <> loName <> " + 1"))
+        , GoIfElse (rawGo (loName <> " > " <> hiName))
+            [ GoMutate stepName (rawGo "int64(-1)")
+            , GoMutate lenName (rawGo (loName <> " - " <> hiName <> " + 1"))
+            ] []
+        , GoAssign resName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "int") [ GoVar lenName ] ])
+        ] <> execStmts
+    in
+      { stmts: accArgs.stmts
+      , expr: GoCall (GoFuncLit [] iifeBody (GoVar resName) finalRetType) []
+      , exprType: finalRetType
+      , nextId: accArgs.nextId + 1
+      }
+
+-- | Native `Data.Array.zipWith` / `zipWithImpl` with adaptive 2-tier Go goroutines.
+emitUncurriedZipWith :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> TcoExpr -> ExprResult
+emitUncurriedZipWith translate context@{ codegenStateRef, modNameStr, depth } nextId fnArg arrAArg arrBArg =
+  let
+    mbFnArityInfo = Callback.worker context 2 fnArg
+    reqA = scalarArrayElement context arrAArg
+    reqB = scalarArrayElement context arrBArg
+    accArgs = CallArguments.capture { prefix: "zipWith_arg_", markUsed: true }
+      (\index argId arg ->
+        if index == 0 then
+          case Callback.nativeLambdaWithHints translate context argId 2 [ reqA, reqB ] Nothing arg of
+            Just native -> native
+            Nothing -> translate (childContext context Nothing) argId arg
+        else
+          translate (childContext context Nothing) argId arg
+      )
+      nextId [ fnArg, arrAArg, arrBArg ]
+    fExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 0)
+    fExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 0)
+    aExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
+    aExprTy = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
+    bExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 2)
+    bExprTy = fromMaybe TypeValue (Array.index accArgs.exprTypes 2)
+    sfx = show depth <> "_" <> show accArgs.nextId
+    aValName = "zw_aval_" <> sfx
+    aGoName = "zw_ago_" <> sfx
+    bValName = "zw_bval_" <> sfx
+    bGoName = "zw_bgo_" <> sfx
+    nName = "zw_n_" <> sfx
+    resName = "zw_res_" <> sfx
+    iName = "zw_i_" <> sfx
+    cbName = "zw_cb_" <> sfx
+    srcA = borrowedArraySourceWith (recordUnboxerFor context) reqA aValName aGoName aExprTy
+    srcB = borrowedArraySourceWith (recordUnboxerFor context) reqB bValName bGoName bExprTy
+    inTyA = fromMaybe srcA.elementType reqA
+    inTyB = fromMaybe srcB.elementType reqB
+    nativeFn = case fExprType of
+      TypeFunc ps _ -> Array.length ps == 2
+      _ -> false
+    directCb = nativeFn || case mbFnArityInfo of
+      Just _ -> true
+      Nothing -> false
+    capturedCb = if directCb then [] else [ GoAssign cbName (boxGoExpr codegenStateRef modNameStr fExprRaw fExprType) ]
+    callCb inputs inputTys = case mbFnArityInfo of
+      Just info ->
+        { expr: GoCall (GoRef info.reference) (Array.zipWith (\v (Tuple a t) -> coerceGoExpr codegenStateRef modNameStr v a t) inputs (Array.zip inputTys info.fArgs))
+        , exprType: info.fRet }
+      Nothing -> case fExprType of
+        TypeFunc expected ret | Array.length expected == 2 ->
+          { expr: GoCall fExprRaw (Array.zipWith (\v (Tuple a t) -> coerceGoExpr codegenStateRef modNameStr v a t) inputs (Array.zip inputTys expected))
+          , exprType: ret }
+        _ ->
+          { expr: applyBoxed (GoVar cbName) (Array.zipWith (boxGoExpr codegenStateRef modNameStr) inputs inputTys)
+          , exprType: TypeValue }
+    retType = case fExprType of
+      TypeFunc _ ret -> ret
+      _ -> case mbFnArityInfo of
+        Just info -> info.fRet
+        Nothing -> TypeValue
+    finalRetType = TypeNativeArray retType
+    parPlan = ExplainRouting.reportArrayOp context "Data.Array.zipWith" (Just fnArg) (AutoPar.analyzeCallback context fnArg)
+    elA = coerceGoExpr codegenStateRef modNameStr (GoIndex (GoVar srcA.target) (GoVar iName)) srcA.elementType inTyA
+    elB = coerceGoExpr codegenStateRef modNameStr (GoIndex (GoVar srcB.target) (GoVar iName)) srcB.elementType inTyB
+    callRes = callCb [ elA, elB ] [ inTyA, inTyB ]
+    loopBody = [ GoMutate (resName <> "[" <> iName <> "]") (coerceGoExpr codegenStateRef modNameStr callRes.expr callRes.exprType retType) ]
+    loopStmt = case parPlan of
+      Nothing ->
+        GoForRange (iName <> " := int64(0); " <> iName <> " < " <> nName <> "; " <> iName <> "++") loopBody
+      Just plan ->
+        let
+          pLo = "__par_lo_" <> sfx
+          pHi = "__par_hi_" <> sfx
+          seqLoop = GoForRange (iName <> " := int64(0); " <> iName <> " < " <> nName <> "; " <> iName <> "++") loopBody
+          parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+            [ GoCall (GoVar "int") [ GoVar nName ]
+            , GoInt plan.minLen
+            , GoString "zipWith"
+            , GoFuncLit [ Tuple pLo TypeInt64, Tuple pHi TypeInt64 ]
+                [ GoForRange (iName <> " := " <> pLo <> "; " <> iName <> " < " <> pHi <> "; " <> iName <> "++") loopBody ]
+                (GoInt 0)
+                TypeInt64
+            ]
+        in
+          GoIfElse (GoBinOp ">=" (GoVar nName) (rawGo ("int64(" <> show plan.minLen <> ")"))) [ parCall ] [ seqLoop ]
+    iifeBody =
+      [ GoAssign aValName aExprRaw
+      , GoMutate "_" (GoVar aValName)
+      , GoAssign bValName bExprRaw
+      , GoMutate "_" (GoVar bValName)
+      ] <> capturedCb <>
+      [ srcA.assignment
+      , srcB.assignment
+      , GoAssign nName (rawGo ("int64(len(" <> srcA.target <> "))"))
+      , GoIfElse (rawGo ("int64(len(" <> srcB.target <> ")) < " <> nName))
+          [ GoMutate nName (rawGo ("int64(len(" <> srcB.target <> "))")) ] []
+      , GoAssign resName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "int") [ GoVar nName ] ])
+      , loopStmt
+      ]
+  in
+    { stmts: accArgs.stmts
+    , expr: GoCall (GoFuncLit [] iifeBody (GoVar resName) finalRetType) []
+    , exprType: finalRetType
+    , nextId: accArgs.nextId + 1
+    }
 
 prepareUncurriedSetup :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> UncurriedSetup
 prepareUncurriedSetup translate context@{ codegenStateRef, modNameStr, depth } nextId args intrinsic =
@@ -707,7 +1505,13 @@ prepareUncurriedSetup translate context@{ codegenStateRef, modNameStr, depth } n
       FoldlArray -> 2
       FoldrArray -> 2
       _ -> 1
-    mbFnArityInfo = Array.head args >>= Callback.worker context callbackArity
+    mbDirectWorker = Array.head args >>= Callback.worker context callbackArity
+    mbPartialWorker = case mbDirectWorker of
+      Just _ -> Nothing
+      Nothing -> Array.head args >>= Callback.partialWorker context callbackArity
+    mbFnArityInfo = case mbDirectWorker of
+      Just info -> Just info
+      Nothing -> map (\pw -> pw.info { fArgs = Array.drop (Array.length pw.prefixArgs) pw.info.fArgs }) mbPartialWorker
     sourceIndex = case intrinsic of
       FoldlArray -> 2
       FoldrArray -> 2
@@ -745,22 +1549,48 @@ prepareUncurriedSetup translate context@{ codegenStateRef, modNameStr, depth } n
     worker = case mbFnArityInfo of
       Just info -> GoRef info.reference
       Nothing -> rawGo "nil"
+    translateTailArg index argumentId arg =
+      let
+        effectiveArg = if intrinsic == FoldlArray && index == 1 && foldInitHint /= Nothing then unwrapTcoExprExpr arg else arg
+        argCtx = if index == 1 && (intrinsic == FoldlArray || intrinsic == FoldrArray) && workerAccHint /= Nothing
+          then (childContext context Nothing) { mbExpectedGoType = workerAccHint }
+          else childContext context Nothing
+        result = translate argCtx argumentId effectiveArg
+      in case index == sourceIndex, requestedElement, result.expr of
+        true, Just TypeInt64, GoUnboxIntArray source -> result { expr = source, exprType = TypeValue }
+        _, _, _ -> result
     -- Known native workers still evaluate their source callback argument once.
-    -- Keep every captured native type, including the callback's result type.
-    accArgs = CallArguments.capture { prefix: "arrayIntrinsic_arg_", markUsed: true }
-      (\index argumentId arg -> case if index == 0 then Callback.nativeLambdaWithHints translate context argumentId callbackArity callbackHints foldInitHint arg else Nothing of
-        Just native -> native
-        Nothing ->
-          let
-            effectiveArg = if intrinsic == FoldlArray && index == 1 && foldInitHint /= Nothing then unwrapTcoExprExpr arg else arg
-            argCtx = if index == 1 && (intrinsic == FoldlArray || intrinsic == FoldrArray) && workerAccHint /= Nothing
-              then (childContext context Nothing) { mbExpectedGoType = workerAccHint }
-              else childContext context Nothing
-            result = translate argCtx argumentId effectiveArg
-          in case index == sourceIndex, requestedElement, result.expr of
-            true, Just TypeInt64, GoUnboxIntArray source -> result { expr = source, exprType = TypeValue }
-            _, _, _ -> result)
-      nextId args
+    -- Partial applications of known direct workers evaluate their supplied
+    -- prefix arguments once before the loop and invoke the worker natively.
+    Tuple capturedPrefixExprs accArgs = case mbPartialWorker of
+      Just pw ->
+        let
+          capP = CallArguments.capture { prefix: "arrayIntrinsic_parg_", markUsed: true }
+            (\pIdx argId pArg ->
+              let expectedTy = fromMaybe TypeValue (Array.index pw.info.fArgs pIdx)
+                  pCtx = (childContext context Nothing) { mbExpectedGoType = if expectedTy == TypeValue then Nothing else Just expectedTy }
+                  r = translate pCtx argId pArg
+              in r { expr = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType expectedTy, exprType = expectedTy })
+            nextId pw.prefixArgs
+          capRest = CallArguments.capture { prefix: "arrayIntrinsic_arg_", markUsed: true }
+            (\rIdx argId rArg -> translateTailArg (rIdx + 1) argId rArg)
+            capP.nextId (Array.drop 1 args)
+        in
+          Tuple capP.exprs
+            { stmts: capP.stmts <> capRest.stmts
+            , exprs: Array.cons (rawGo "nil") capRest.exprs
+            , exprTypes: Array.cons TypeValue capRest.exprTypes
+            , nextId: capRest.nextId
+            }
+      Nothing ->
+        let
+          capAll = CallArguments.capture { prefix: "arrayIntrinsic_arg_", markUsed: true }
+            (\index argumentId arg -> case if index == 0 then Callback.nativeLambdaWithHints translate context argumentId callbackArity callbackHints foldInitHint arg else Nothing of
+              Just native -> native
+              Nothing -> translateTailArg index argumentId arg)
+            nextId args
+        in
+          Tuple [] capAll
     capturedType = fromMaybe TypeValue (Array.index accArgs.exprTypes 0)
     nativeFunction = case capturedType of
       TypeFunc parameters _ -> Array.length parameters == callbackArity
@@ -776,7 +1606,7 @@ prepareUncurriedSetup translate context@{ codegenStateRef, modNameStr, depth } n
       ]
     callCallback inputs inputTypes = case mbFnArityInfo of
       Just info ->
-        { expr: GoCall worker (Array.zipWith (\value (Tuple actual target) -> coerceGoExpr codegenStateRef modNameStr value actual target) inputs (Array.zip inputTypes info.fArgs))
+        { expr: GoCall worker (capturedPrefixExprs <> Array.zipWith (\value (Tuple actual target) -> coerceGoExpr codegenStateRef modNameStr value actual target) inputs (Array.zip inputTypes info.fArgs))
         , exprType: info.fRet }
       Nothing -> case capturedType of
         TypeFunc expected resultType | Array.length expected == callbackArity ->
@@ -786,8 +1616,60 @@ prepareUncurriedSetup translate context@{ codegenStateRef, modNameStr, depth } n
         _ ->
           { expr: applyBoxed (GoVar callbackName) (Array.zipWith (boxGoExpr codegenStateRef modNameStr) inputs inputTypes)
           , exprType: TypeValue }
+    parPlan = case intrinsic of
+      MapArray -> ExplainRouting.reportArrayOp context "Data.Array.map" (Array.head args) (Array.head args >>= AutoPar.analyzeCallback context)
+      MapWithIndexArray -> ExplainRouting.reportArrayOp context "Data.Array.mapWithIndex" (Array.head args) (Array.head args >>= AutoPar.analyzeCallback context)
+      FilterArray -> ExplainRouting.reportArrayOp context "Data.Array.filter" (Array.head args) (Array.head args >>= AutoPar.analyzeCallback context)
+      _ -> Nothing
   in
-    { names, callbackArity, mbFnArityInfo, requestedElement, workerAccHint, accArgs, capturedType, capturedCallback, callCallback }
+    { names, callbackArity, mbFnArityInfo, requestedElement, workerAccHint, accArgs, capturedType, capturedCallback, callCallback, parPlan, fnArg: Array.head args }
+
+wrapGpuMapLoop :: String -> String -> String -> AutoGpu.GpuMapPlan -> GoExpr -> Array GoExpr
+wrapGpuMapLoop sfx srcName resGoName gp cpuLoop =
+  let
+    caps = AutoGpu.emitGpuCapsSlice sfx gp.arrayCaps
+    paramsExpr = AutoGpu.emitGpuParamsBytes gp.scalars
+    wVar = "__gpu_w_" <> sfx
+    giVar = "__gpu_i_" <> sfx
+    condExpr = GoBinOp "&&" (GoBinOp ">=" (GoCall (GoVar "len") [ rawGo srcName ]) (GoInt gp.minLen)) caps.okExpr
+  in case gp.outRec of
+    Nothing ->
+      caps.stmts <>
+      [ GoIfElse
+          (GoBinOp "&&" condExpr
+            (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapI64")
+              [ GoString gp.kernelId
+              , GoString gp.wgsl
+              , rawGo ("uint32(" <> show gp.wgSize <> ")")
+              , rawGo srcName
+              , paramsExpr
+              , caps.capsExpr
+              , GoVar resGoName
+              ]))
+          []
+          [ cpuLoop ]
+      ]
+    Just recLayout ->
+      caps.stmts <>
+      [ rawGo ("var " <> wVar <> " []int32")
+      , GoIfElse condExpr
+          [ GoMutate wVar
+              (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryMapWords")
+                [ GoString gp.kernelId
+                , GoString gp.wgsl
+                , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                , rawGo ("uint32(" <> show recLayout.outWords <> ")")
+                , rawGo srcName
+                , paramsExpr
+                , caps.capsExpr
+                ])
+          ] []
+      , GoIfElse (rawGo (wVar <> " != nil"))
+          [ GoForRange (giVar <> " := 0; " <> giVar <> " < len(" <> srcName <> "); " <> giVar <> "++")
+              [ GoMutate (resGoName <> "[" <> giVar <> "]") (AutoGpu.emitUnpackWordsToRecord recLayout wVar giVar) ]
+          ]
+          [ cpuLoop ]
+      ]
 
 emitUncurriedMap :: ExprContext -> UncurriedSetup -> ExprResult
 emitUncurriedMap context@{ codegenStateRef, modNameStr } setup =
@@ -809,19 +1691,50 @@ emitUncurriedMap context@{ codegenStateRef, modNameStr } setup =
     call = setup.callCallback [ input ] [ inputType ]
     loopBody = GoMutate (resGoName <> "[" <> iName <> "]")
       (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
+    parSuffix = show setup.accArgs.nextId
+    mkMapLoop srcName elemVar bindStmts = case setup.parPlan of
+      Nothing ->
+        GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
+      Just plan ->
+        let
+          loName = "__par_lo_" <> parSuffix
+          hiName = "__par_hi_" <> parSuffix
+          extraUse = if elemVar == vName then [] else [ GoMutate "_" (GoVar vName) ]
+          parInner =
+            [ GoAssign elemVar (GoIndex (GoVar srcName) (GoVar iName))
+            , GoMutate "_" (GoVar elemVar)
+            ] <> bindStmts <> extraUse <> [ loopBody ]
+          seqLoop = GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
+          parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+            [ GoCall (GoVar "len") [ rawGo srcName ]
+            , GoInt plan.minLen
+            , GoString "map"
+            , GoFuncLit [ Tuple loName TypeInt64, Tuple hiName TypeInt64 ]
+                [ GoForRange (iName <> " := " <> loName <> "; " <> iName <> " < " <> hiName <> "; " <> iName <> "++") parInner ]
+                (GoInt 0)
+                TypeInt64
+            ]
+        in
+          GoIfElse (GoBinOp ">=" (GoCall (GoVar "len") [ rawGo srcName ]) (GoInt plan.minLen)) [ parCall ] [ seqLoop ]
+    gpuPlan = do
+      plan <- setup.parPlan
+      fn <- setup.fnArg
+      AutoGpu.tryPlanMap context plan false fn inputType retType
+    wrapGpu srcName isI64 cpuLoop = case gpuPlan of
+      Just gp | isI64 ->
+        wrapGpuMapLoop ("m_" <> parSuffix) srcName resGoName gp cpuLoop
+      _ -> [ cpuLoop ]
     iifeBodyStmts = setup.capturedCallback <>
       if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
         [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr retType)
         , dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
             [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
-            , GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
-            ]
+            ] <> wrapGpu srcName (String.contains (Pattern "_i64") srcName) (mkMapLoop srcName elemVar bindStmts)
         ]
       else
         [ source.assignment
         , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
-        , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
-        ]
+        ] <> wrapGpu source.target (elemType == TypeInt64) (mkMapLoop source.target vName [])
   in
     { stmts: setup.accArgs.stmts
     , expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) []
@@ -849,19 +1762,50 @@ emitUncurriedMapWithIndex context@{ codegenStateRef, modNameStr } setup =
     call = setup.callCallback [ GoCall (GoVar "int64") [ GoVar iName ], input ] [ TypeInt64, inputType ]
     loopBody = GoMutate (resGoName <> "[" <> iName <> "]")
       (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
+    parSuffix = show setup.accArgs.nextId
+    mkMapWithIndexLoop srcName elemVar bindStmts = case setup.parPlan of
+      Nothing ->
+        GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
+      Just plan ->
+        let
+          loName = "__par_lo_" <> parSuffix
+          hiName = "__par_hi_" <> parSuffix
+          extraUse = if elemVar == vName then [] else [ GoMutate "_" (GoVar vName) ]
+          parInner =
+            [ GoAssign elemVar (GoIndex (GoVar srcName) (GoVar iName))
+            , GoMutate "_" (GoVar elemVar)
+            ] <> bindStmts <> extraUse <> [ loopBody ]
+          seqLoop = GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
+          parCall = GoCall (GoSelector (GoVar "gopurs_runtime") "ParForRanges")
+            [ GoCall (GoVar "len") [ rawGo srcName ]
+            , GoInt plan.minLen
+            , GoString "mapWithIndex"
+            , GoFuncLit [ Tuple loName TypeInt64, Tuple hiName TypeInt64 ]
+                [ GoForRange (iName <> " := " <> loName <> "; " <> iName <> " < " <> hiName <> "; " <> iName <> "++") parInner ]
+                (GoInt 0)
+                TypeInt64
+            ]
+        in
+          GoIfElse (GoBinOp ">=" (GoCall (GoVar "len") [ rawGo srcName ]) (GoInt plan.minLen)) [ parCall ] [ seqLoop ]
+    gpuPlan = do
+      plan <- setup.parPlan
+      fn <- setup.fnArg
+      AutoGpu.tryPlanMap context plan true fn inputType retType
+    wrapGpu srcName isI64 cpuLoop = case gpuPlan of
+      Just gp | isI64 ->
+        wrapGpuMapLoop ("mi_" <> parSuffix) srcName resGoName gp cpuLoop
+      _ -> [ cpuLoop ]
     iifeBodyStmts = setup.capturedCallback <>
       if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
         [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr retType)
         , dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
             [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
-            , GoForRange (iName <> ", " <> elemVar <> " := range " <> srcName) (bindStmts <> [ loopBody ])
-            ]
+            ] <> wrapGpu srcName (String.contains (Pattern "_i64") srcName) (mkMapWithIndexLoop srcName elemVar bindStmts)
         ]
       else
         [ source.assignment
         , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
-        , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
-        ]
+        ] <> wrapGpu source.target (elemType == TypeInt64) (mkMapWithIndexLoop source.target vName [])
   in
     { stmts: setup.accArgs.stmts
     , expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) []
@@ -983,17 +1927,59 @@ emitUncurriedFilter context@{ codegenStateRef, modNameStr } argCount setup =
               , GoCall (GoVar "min") [ GoInt 256, GoCall (GoVar "len") [ rawGo srcName ] ] ]) ] []
       , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, value ])
       ] []
-    iifeBodyStmts = setup.capturedCallback <>
-      if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
-        [ GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
-        , dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
-            [ GoForRange ("_, " <> elemVar <> " := range " <> srcName) (bindStmts <> [ mkFilterBody srcName ]) ]
-        ]
-      else
-        [ source.assignment
-        , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
-        , GoForRange ("_, " <> vName <> " := range " <> source.target) [ mkFilterBody source.target ]
-        ]
+    parSuffix = show setup.accArgs.nextId
+    mkParFilterCall plan srcName elemVar bindStmts =
+      let
+        loName = "__par_lo_" <> parSuffix
+        hiName = "__par_hi_" <> parSuffix
+        idxName = "__par_i_" <> parSuffix
+        outName = "__par_out_" <> parSuffix
+        extraUse = if elemVar == vName then [] else [ GoMutate "_" (GoVar vName) ]
+        chunkKeep = GoIfElse isTrueExpr
+          [ GoIfElse (GoBinOp "==" (GoCall (GoVar "len") [ GoVar outName ]) (GoInt 0))
+              [ GoMutate outName (GoCall (GoVar "make")
+                  [ rawGo ("[]" <> goTypeToStr resultElement), GoInt 0
+                  , GoCall (GoVar "min") [ GoInt 256, GoBinOp "-" (GoVar hiName) (GoVar loName) ] ]) ] []
+          , GoMutate outName (GoCall (GoVar "append") [ GoVar outName, value ])
+          ] []
+        parInner =
+          [ GoAssign elemVar (GoIndex (GoVar srcName) (GoVar idxName))
+          , GoMutate "_" (GoVar elemVar)
+          ] <> bindStmts <> extraUse <> [ chunkKeep ]
+      in
+        GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "ParFilterChunks") [ resultElement ])
+          [ GoCall (GoVar "len") [ rawGo srcName ]
+          , GoInt plan.minLen
+          , GoString "filter"
+          , GoFuncLit [ Tuple loName TypeInt64, Tuple hiName TypeInt64 ]
+              [ rawGo ("var " <> outName <> " []" <> goTypeToStr resultElement)
+              , GoForRange (idxName <> " := " <> loName <> "; " <> idxName <> " < " <> hiName <> "; " <> idxName <> "++") parInner
+              ]
+              (GoVar outName)
+              (TypeNativeArray resultElement)
+          ]
+    iifeBodyStmts = setup.capturedCallback <> case setup.parPlan of
+      Nothing ->
+        if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
+          [ GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
+          , dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
+              [ GoForRange ("_, " <> elemVar <> " := range " <> srcName) (bindStmts <> [ mkFilterBody srcName ]) ]
+          ]
+        else
+          [ source.assignment
+          , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
+          , GoForRange ("_, " <> vName <> " := range " <> source.target) [ mkFilterBody source.target ]
+          ]
+      Just plan ->
+        if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
+          [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr resultElement)
+          , dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
+              [ GoMutate resGoName (mkParFilterCall plan srcName elemVar bindStmts) ]
+          ]
+        else
+          [ source.assignment
+          , GoAssign resGoName (mkParFilterCall plan source.target vName [])
+          ]
     filterExpr = GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) (TypeNativeArray resultElement)) []
     freshFilterExpr = if resultElement == TypeValue && argCount == 2 then GoFreshFilterArray filterExpr else filterExpr
   in

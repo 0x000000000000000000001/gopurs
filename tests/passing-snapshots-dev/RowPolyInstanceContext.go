@@ -6,20 +6,16 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_S() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
 func Get_Main_state() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_state(gopurs_runtime.CoerceToStruct[Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
 	})
 }
 
-func Get_Main_test2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_test2)
+func Get_Main_S() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return value0
+	})
 }
 
 var cache_Main_st gopurs_runtime.Value
@@ -40,6 +36,10 @@ func Get_Main_test1() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(s_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.RecordDict2("new", "ret", gopurs_runtime.RecordUpdate1(s_0, "foo", gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.RecordGet(s_0, "foo").StrVal(), "!"))), Get_Data_Unit_unit())
 	})
+}
+
+func Get_Main_test2() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_test2)
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -71,8 +71,8 @@ func Call_Main_state(dict_0 *Constructor_Main_T[gopurs_runtime.Value, gopurs_run
 	return dict_0.V0
 }
 
-func Call_Main_test2(dictT_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Call_Main_state(gopurs_runtime.CoerceToStruct[Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]](dictT_0)), gopurs_runtime.Func(func(o_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_test2(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "state"), gopurs_runtime.Func(func(o_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.RecordUpdate1(o_1, "foo", gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.RecordGet(o_1, "foo").StrVal(), "!")))
 	}))
 }

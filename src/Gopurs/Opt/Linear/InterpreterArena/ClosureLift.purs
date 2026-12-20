@@ -330,7 +330,7 @@ isSafePureScalarExpr = case _ of
     (fnName == "int64" || fnName == "int32" || fnName == "uint64" || fnName == "uint32")
       && Array.all isSafePureScalarExpr args
   GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args ->
-    Array.elem fnName [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntModPos64", "IntModPos32", "IntMod", "IntDiv", "IntNegate", "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr" ]
+    Array.elem fnName [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntModPos64", "IntModPos32", "IntMod", "IntDiv", "IntNegate", "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr" ]
       && Array.all isSafePureScalarExpr args
   _ -> false
 
@@ -383,7 +383,7 @@ verifyProducerBody modNameStr verifiedCallees ufnNames fn =
             [ GoRef (SymbolReference sym) ] -> Set.member sym.name ufnNames
             _ -> false
       | rfn == "Int" || rfn == "Float" || rfn == "Bool" || rfn == "Str"
-        || rfn == "IntAdd" || rfn == "IntSub" || rfn == "IntMul" || rfn == "IntMulSlow"
+        || rfn == "IntAdd" || rfn == "IntSub" || rfn == "IntMul" || rfn == "IntMulSlow" || rfn == "IntMulGuardedLeft" || rfn == "IntMulGuardedRight"
         || rfn == "IntModPos64" || rfn == "IntModPos32" || rfn == "IntMod" || rfn == "IntDiv"
         || rfn == "IntNegate" || rfn == "IntBitAnd" || rfn == "IntBitOr" || rfn == "IntBitXor"
         || rfn == "IntShl" || rfn == "IntShr" || rfn == "IntZshr" ->

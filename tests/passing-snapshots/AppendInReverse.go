@@ -2,48 +2,107 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
+	sync "sync"
 )
 
+func Get_Main_Balanced_dollar_Dict() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_Balanced_dollar_Dict(func() struct {
+		} {
+			orig := x_0_box
+			_ = orig
+			clone := struct {
+			}{}
+
+			return clone
+		}())
+	})
+}
+
+var cache_Main_balanced1 gopurs_runtime.Value
+var once_Main_balanced1 sync.Once
+
+func Get_Main_balanced1() gopurs_runtime.Value {
+	once_Main_balanced1.Do(func() {
+		cache_Main_balanced1 = func() gopurs_runtime.Value {
+			orig := struct{}{}
+			_ = orig
+			return gopurs_runtime.RecordDict0()
+		}()
+	})
+	return cache_Main_balanced1
+}
+
+func Get_Main_balanced2() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(Call_Main_balanced2)
+}
+
+func Get_Main__dollar_cse_1() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main__dollar_cse_1)
+}
+
+var cache_Main__dollar_dict_0 gopurs_runtime.Value
+var once_Main__dollar_dict_0 sync.Once
+
+func Get_Main__dollar_dict_0() gopurs_runtime.Value {
+	once_Main__dollar_dict_0.Do(func() {
+		cache_Main__dollar_dict_0 = func() gopurs_runtime.Value {
+			orig := struct{}{}
+			_ = orig
+			return gopurs_runtime.RecordDict0()
+		}()
+	})
+	return cache_Main__dollar_dict_0
+}
+
+var cache_Main__dollar_dict_1 gopurs_runtime.Value
+var once_Main__dollar_dict_1 sync.Once
+
+func Get_Main__dollar_dict_1() gopurs_runtime.Value {
+	once_Main__dollar_dict_1.Do(func() {
+		cache_Main__dollar_dict_1 = func() gopurs_runtime.Value {
+			orig := struct{}{}
+			_ = orig
+			return gopurs_runtime.RecordDict0()
+		}()
+	})
+	return cache_Main__dollar_dict_1
+}
+
 func Get_Main_balanced() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced(_dollar___unused_0_box, uint32(v_1_box.IntVal)))
+	return gopurs_runtime.Func2(func(dict_0_0_box gopurs_runtime.Value, _unused0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced(dict_0_0_box, uint32(_unused0_1_box.IntVal)))
 	})
 }
 
-func Get_Main_balanced__2682842417() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced__2682842417(uint32(v_unused_0_box.IntVal)))
+func Get_Main_balanced__369194310() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_unused0_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced__369194310(uint32(_unused0_unused_0_box.IntVal)))
 	})
 }
 
-func Get_Main_balanced__1633826001() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced__1633826001(uint32(v_unused_0_box.IntVal)))
+func Get_Main_balanced__2913270742() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_unused0_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced__2913270742(uint32(_unused0_unused_0_box.IntVal)))
 	})
 }
 
-func Get_Main_balanced__260463985() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced__260463985(uint32(v_unused_0_box.IntVal)))
+func Get_Main_balanced__2011166935() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_unused0_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced__2011166935(uint32(_unused0_unused_0_box.IntVal)))
 	})
 }
 
-func Get_Main_balanced__3984774097() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced__3984774097(uint32(v_unused_0_box.IntVal)))
+func Get_Main_balanced__3734118965() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_unused0_unused_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced__3734118965(uint32(_unused0_unused_0_box.IntVal)))
 	})
 }
 
-var cache_Main_b3 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+var cache_Main_b0 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
 
-func Get_Main_b3() gopurs_runtime.Value {
-	return cache_Main_b3
-}
-
-var cache_Main_b2 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
-
-func Get_Main_b2() gopurs_runtime.Value {
-	return cache_Main_b2
+func Get_Main_b0() gopurs_runtime.Value {
+	return cache_Main_b0
 }
 
 var cache_Main_b1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
@@ -52,10 +111,16 @@ func Get_Main_b1() gopurs_runtime.Value {
 	return cache_Main_b1
 }
 
-var cache_Main_b0 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+var cache_Main_b2 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
 
-func Get_Main_b0() gopurs_runtime.Value {
-	return cache_Main_b0
+func Get_Main_b2() gopurs_runtime.Value {
+	return cache_Main_b2
+}
+
+var cache_Main_b3 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+
+func Get_Main_b3() gopurs_runtime.Value {
+	return cache_Main_b3
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -82,22 +147,38 @@ func init() {
 	gopurs_runtime.RegisterValueDict(2947706876, "Constructor_Main_Balanced")
 }
 
-func Call_Main_balanced(_dollar___unused_0 gopurs_runtime.Value, v_1 uint32) string {
+func Call_Main_Balanced_dollar_Dict(x_0 struct{}) gopurs_runtime.Value {
+	return func() gopurs_runtime.Value {
+		orig := x_0
+		_ = orig
+		return gopurs_runtime.RecordDict0()
+	}()
+}
+
+func Call_Main_balanced2(dict_0_0 gopurs_runtime.Value, dict_1_1 gopurs_runtime.Value, dict_2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordDict0()
+}
+
+func Call_Main__dollar_cse_1(dict_2_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordDict0()
+}
+
+func Call_Main_balanced(dict_0_0 gopurs_runtime.Value, _unused0_1 uint32) string {
 	return "ok"
 }
 
-func Call_Main_balanced__2682842417(v_unused_0 uint32) string {
+func Call_Main_balanced__369194310(_unused0_unused_0 uint32) string {
 	return "ok"
 }
 
-func Call_Main_balanced__1633826001(v_unused_0 uint32) string {
+func Call_Main_balanced__2913270742(_unused0_unused_0 uint32) string {
 	return "ok"
 }
 
-func Call_Main_balanced__260463985(v_unused_0 uint32) string {
+func Call_Main_balanced__2011166935(_unused0_unused_0 uint32) string {
 	return "ok"
 }
 
-func Call_Main_balanced__3984774097(v_unused_0 uint32) string {
+func Call_Main_balanced__3734118965(_unused0_unused_0 uint32) string {
 	return "ok"
 }

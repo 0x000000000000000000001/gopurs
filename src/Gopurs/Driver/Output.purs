@@ -1,4 +1,4 @@
-module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeEntryPointsWithPprof, writeRuntime, writePackageOutput, writePackageFilesWithPprof) where
+module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeEntryPointsWithPprof, writeRuntime, writeGpuRuntimeIfNeeded, writePackageOutput, writePackageFilesWithPprof) where
 
 import Prelude
 
@@ -32,6 +32,7 @@ import Gopurs.Ast.GoSource (PackageRequest, PackageResult, PackageFilesResult, p
 import Gopurs.Ast.GoSymbol (GoSymbol, generated)
 import Gopurs.Host.Diagnostics as Diagnostics
 import Gopurs.Runtime.Simd (obsoleteRuntimeSimdFiles, runtimeSimdFiles)
+import Gopurs.Runtime.Gpu as Gpu
 import Gopurs.Runtime.Source (runtimeGoCode)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
@@ -174,6 +175,16 @@ writeRuntime output = do
   for_ obsoleteRuntimeSimdFiles \name ->
     void $ attempt (FS.unlink (output <> "/gopurs_runtime/" <> name))
   FS.mkdir (output <> "/purescript")
+
+writeGpuRuntimeIfNeeded :: String -> Aff Unit
+writeGpuRuntimeIfNeeded output = do
+  used <- liftEffect Gpu.isGpuUsed
+  if used && not (Gpu.isNoGpu unit) then
+    for_ Gpu.runtimeGpuFiles \file ->
+      FS.writeTextFile UTF8 (output <> "/gopurs_runtime/" <> file.name) file.content
+  else
+    for_ Gpu.runtimeGpuFileNames \name ->
+      void $ attempt (FS.unlink (output <> "/gopurs_runtime/" <> name))
 
 writeEntryPoints :: String -> Array String -> Aff Unit
 writeEntryPoints = writeEntryPointsWithPprof false

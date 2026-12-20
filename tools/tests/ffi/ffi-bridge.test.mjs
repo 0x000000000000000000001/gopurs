@@ -164,6 +164,7 @@ test("native-call metadata names the emitted worker and retains its calling conv
       arity: fArgs.length,
       arrayFold: Nothing.value,
       codePointFold: Nothing.value,
+      pureWorker: Nothing.value,
     });
   }
   for (const name of ["record", "unsupported", "effectful", "constant", "zero", "untyped", "missing"]) {

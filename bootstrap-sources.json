@@ -2,7 +2,7 @@
   "schema": 1,
   "frontend": {
     "url": "https://github.com/0x000000000000000000001/mu.git",
-    "rev": "ad60d5d3108a5fe921120203f40ff8a4f9de7462"
+    "rev": "619de3145f23e171a0723da2a13bd67f2120a3e7"
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",

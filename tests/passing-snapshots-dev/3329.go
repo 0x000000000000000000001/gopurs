@@ -6,6 +6,12 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_inj() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_inj(gopurs_runtime.CoerceToStruct[Constructor_Main_Inject[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 var cache_Main_injectLeft gopurs_runtime.Value
 var once_Main_injectLeft sync.Once
 
@@ -13,11 +19,11 @@ func Get_Main_injectLeft() gopurs_runtime.Value {
 	once_Main_injectLeft.Do(func() {
 		cache_Main_injectLeft = gopurs_runtime.Value{Type: 9, IntVal: 930202529, UnsafePtr: unsafe.Pointer((&Constructor_Main_Inject[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: x_0}))}
-		}), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		}), gopurs_runtime.Func(func(_dollar_clause0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
-				if v_0.Type == 9 && v_0.IntVal == 3711209382 {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, (*Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v_0.UnsafePtr).V0}))}
+				if _dollar_clause0_0.Type == 9 && _dollar_clause0_0.IntVal == 3711209382 {
+					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, (*Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_clause0_0.UnsafePtr).V0}))}
 					goto end_branch_0
 				}
 			}
@@ -29,12 +35,6 @@ func Get_Main_injectLeft() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_injectLeft
-}
-
-func Get_Main_inj() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_inj(gopurs_runtime.CoerceToStruct[Constructor_Main_Inject[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
 }
 
 var cache_Main_main gopurs_runtime.Value

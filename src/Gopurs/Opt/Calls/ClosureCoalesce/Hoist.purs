@@ -331,7 +331,7 @@ isGuaranteedInt64Expr fnRetMap int64Vars = go
 
 int64RuntimeFns :: Set String
 int64RuntimeFns = Set.fromFoldable
-  [ "IntNegate", "IntAdd", "IntSub", "IntMul", "IntMulSlow"
+  [ "IntNegate", "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight"
   , "IntBitNot", "IntBitAnd", "IntBitOr", "IntBitXor"
   , "IntShl", "IntShr", "IntZshr"
   , "IntDiv", "IntMod", "IntModPos64", "IntDivPos64"

@@ -19,7 +19,7 @@ cpSync(join(root, 'src'), join(workspace, 'src'), { recursive: true });
 const dependencies = ['aff', 'argonaut-codecs', 'arrays', 'console', 'effect', 'either', 'exceptions',
   'foldable-traversable', 'foreign', 'maybe', 'node-process', 'prelude', 'sqlite3', 'strings', 'transformers'];
 const overrides = [...new Set([...corePackages(compiler), 'argonaut-core', 'argonaut-codecs',
-  'foreign', 'foreign-object', 'record', 'ordered-collections', 'node-process', 'sqlite3'])];
+  'foreign', 'foreign-object', 'record', 'ordered-collections', 'node-buffer', 'node-event-emitter', 'node-process', 'node-streams', 'sqlite3'])];
 // Freeze library inputs so an unrelated edit cannot change the program midway
 // through generation. Keep private copies outside Spago's source discovery.
 const snapshots = join(workspace, '.spago', 'ports');

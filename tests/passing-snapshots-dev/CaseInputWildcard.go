@@ -26,8 +26,8 @@ func Get_Main_Y() gopurs_runtime.Value {
 }
 
 func Get_Main_what() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(x_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value, v1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_what(uint32(x_0_box.IntVal), v_1_box.IntVal, (v1_2_box.IntVal) != (0))), UnsafePtr: nil}
+	return gopurs_runtime.Func3(func(x_0_box gopurs_runtime.Value, _dollar_case_arg_0_1_box gopurs_runtime.Value, _dollar_case_arg_1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_what(uint32(x_0_box.IntVal), _dollar_case_arg_0_1_box.IntVal, (_dollar_case_arg_1_2_box.IntVal) != (0))), UnsafePtr: nil}
 	})
 }
 
@@ -49,9 +49,9 @@ type Constructor_Main_Y struct {
 	Rc uint32
 }
 
-func Call_Main_what(x_0 uint32, v_1 int64, v1_2 bool) uint32 {
+func Call_Main_what(x_0 uint32, _dollar_case_arg_0_1 int64, _dollar_case_arg_1_2 bool) uint32 {
 	{
-		if ((v_1) == (int64(0))) && (v1_2) {
+		if ((_dollar_case_arg_0_1) == (int64(0))) && (_dollar_case_arg_1_2) {
 			{
 				if x_0 == 1409933510 {
 					return uint32(1409933510)

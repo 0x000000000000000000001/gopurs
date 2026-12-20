@@ -4,6 +4,12 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
+func Get_Main_testBothWays() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+	})
+}
+
 func Get_Main_testRunFn() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		str_0_0 := gopurs_runtime.UncurriedApp3(Get_Main_add3(), gopurs_runtime.StrWithCodeUnits("a", 1), gopurs_runtime.StrWithCodeUnits("b", 1), gopurs_runtime.StrWithCodeUnits("c", 1))
@@ -11,18 +17,12 @@ func Get_Main_testRunFn() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_testBothWays() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_0_0 := gopurs_runtime.Apply(Get_Main_testBothWays(), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
-		_dollar___unused_1_1 := gopurs_runtime.Apply(Get_Main_testRunFn(), gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		_unused4_0_0 := gopurs_runtime.Apply(Get_Main_testBothWays(), gopurs_runtime.Value{})
+		_ = _unused4_0_0
+		_unused8_1_1 := gopurs_runtime.Apply(Get_Main_testRunFn(), gopurs_runtime.Value{})
+		_ = _unused8_1_1
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})

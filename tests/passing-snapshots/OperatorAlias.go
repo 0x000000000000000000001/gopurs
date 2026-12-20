@@ -10,8 +10,8 @@ func Get_Main_what() gopurs_runtime.Value {
 }
 
 func Get_Main_what__2050517843() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_what__2050517843(a_0_box.StrVal(), (v_1_box.IntVal) != (0)))
+	return gopurs_runtime.Func2(func(a_0_box gopurs_runtime.Value, _unused0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_what__2050517843(a_0_box.StrVal(), (_unused0_1_box.IntVal) != (0)))
 	})
 }
 
@@ -25,10 +25,10 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_what(a_0 gopurs_runtime.Value, v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_what(a_0 gopurs_runtime.Value, _unused0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return a_0
 }
 
-func Call_Main_what__2050517843(a_0 string, v_1 bool) string {
+func Call_Main_what__2050517843(a_0 string, _unused0_1 bool) string {
 	return a_0
 }

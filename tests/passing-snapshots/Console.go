@@ -6,14 +6,14 @@ import (
 )
 
 func Get_Main_replicateM___gopurs_eta_0() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(dictMonad_0_box gopurs_runtime.Value, __eta_0_6_box gopurs_runtime.Value, __eta_1_7_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_replicateM___gopurs_eta_0(dictMonad_0_box, __eta_0_6_box.FloatVal(), __eta_1_7_box)
+	return gopurs_runtime.Func3(func(dict_0_0_box gopurs_runtime.Value, __eta_0_6_box gopurs_runtime.Value, __eta_1_7_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_replicateM___gopurs_eta_0(dict_0_0_box, __eta_0_6_box.FloatVal(), __eta_1_7_box)
 	})
 }
 
 func Get_Main_replicateM_() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(dictMonad_8_box gopurs_runtime.Value, __eta_0_9_box gopurs_runtime.Value, __eta_1_10_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_replicateM_(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](dictMonad_8_box), __eta_0_9_box.FloatVal(), __eta_1_10_box)
+	return gopurs_runtime.Func3(func(dict_0_8_box gopurs_runtime.Value, __eta_0_9_box gopurs_runtime.Value, __eta_1_10_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_replicateM_(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](dict_0_8_box), __eta_0_9_box.FloatVal(), __eta_1_10_box)
 	})
 }
 
@@ -25,32 +25,32 @@ func Get_Main_replicateM___919591297() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_1_0 := Exec_Main_replicateM___919591297(10.0, gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Hello World!", 12)))
-		_ = _dollar___unused_1_0
+		_unused6_1_0 := Exec_Main_replicateM___919591297(10.0, gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Hello World!", 12)))
+		_ = _unused6_1_0
 		__ffi_effect_arg_2 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
 	})
 }
 
-func Call_Main_replicateM___gopurs_eta_0(dictMonad_0 gopurs_runtime.Value, __eta_0_6 float64, __eta_1_7 gopurs_runtime.Value) gopurs_runtime.Value {
-	var Applicative0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}))
-	_ = Applicative0_1_0
-	var Bind1_2_1 *Constructor_Control_Bind_Bind[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{}))
-	_ = Bind1_2_1
+func Call_Main_replicateM___gopurs_eta_0(dict_0_0 gopurs_runtime.Value, __eta_0_6 float64, __eta_1_7 gopurs_runtime.Value) gopurs_runtime.Value {
+	var _dollar_cse_0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "Applicative0"), gopurs_runtime.Value{}))
+	_ = _dollar_cse_0_1_0
+	var _dollar_cse_1_2_1 *Constructor_Control_Bind_Bind[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "Bind1"), gopurs_runtime.Value{}))
+	_ = _dollar_cse_1_2_1
 	{
 		if (__eta_0_6) == (0.0) {
-			return gopurs_runtime.Apply(Applicative0_1_0.V1, Get_Data_Unit_unit())
+			return gopurs_runtime.Apply(_dollar_cse_0_1_0.V1, Get_Data_Unit_unit())
 		}
 	}
 	{
-		return gopurs_runtime.Apply2(Bind1_2_1.V1, __eta_1_7, gopurs_runtime.Func(func(_dollar___unused_5 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_replicateM___gopurs_eta_0(dictMonad_0, (__eta_0_6)-(1.0), __eta_1_7)
+		return gopurs_runtime.Apply2(_dollar_cse_1_2_1.V1, __eta_1_7, gopurs_runtime.Func(func(_unused6_5 gopurs_runtime.Value) gopurs_runtime.Value {
+			return Call_Main_replicateM___gopurs_eta_0(dict_0_0, (__eta_0_6)-(1.0), __eta_1_7)
 		}))
 	}
 }
 
-func Call_Main_replicateM_(dictMonad_8 *Constructor_Control_Monad_Monad[gopurs_runtime.Value], __eta_0_9 float64, __eta_1_10 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main_replicateM___gopurs_eta_0(gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(dictMonad_8)}, __eta_0_9, __eta_1_10)
+func Call_Main_replicateM_(dict_0_8 *Constructor_Control_Monad_Monad[gopurs_runtime.Value], __eta_0_9 float64, __eta_1_10 gopurs_runtime.Value) gopurs_runtime.Value {
+	return Call_Main_replicateM___gopurs_eta_0(gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(dict_0_8)}, __eta_0_9, __eta_1_10)
 }
 
 func Exec_Main_replicateM___919591297(__eta0_0_loop float64, __eta1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
@@ -62,8 +62,8 @@ replicateM___919591297:
 		if (__eta0_0_loop) == (0.0) {
 			return Get_Data_Unit_unit()
 		}
-		_dollar___unused_2_0 := gopurs_runtime.Apply(__eta1_1_loop, gopurs_runtime.Value{})
-		_ = _dollar___unused_2_0
+		_unused6_2_0 := gopurs_runtime.Apply(__eta1_1_loop, gopurs_runtime.Value{})
+		_ = _unused6_2_0
 		__eta0_0_loop = (__eta0_0_loop) - (1.0)
 		continue replicateM___919591297
 	}
@@ -92,8 +92,8 @@ func Call_Main_replicateM___919591297(__eta0_0_loop float64, __eta1_1_loop gopur
 				}
 			}
 			{
-				_dollar___unused_2_0 := gopurs_runtime.Apply(__eta1_1, gopurs_runtime.Value{})
-				_ = _dollar___unused_2_0
+				_unused6_2_0 := gopurs_runtime.Apply(__eta1_1, gopurs_runtime.Value{})
+				_ = _unused6_2_0
 				__eff_lp_0 = (__eta0_0) - (1.0)
 				continue replicateM___919591297
 			}

@@ -55,10 +55,11 @@ type Constructor_Main_B[T_a any] struct {
 	V1 T_a
 }
 
-func Call_Main_memptyB(dictMonoid_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.RecordGet(dictMonoid_0, "mempty")
-	}), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.RecordGet(dictMonoid_0, "mempty")
+func Call_Main_memptyB(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	_dollar_cse_0_1_0 := gopurs_runtime.RecordGet(dict_0_0, "mempty")
+	return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return _dollar_cse_0_1_0
+	}), gopurs_runtime.Func(func(_unused6_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return _dollar_cse_0_1_0
 	})}))}
 }

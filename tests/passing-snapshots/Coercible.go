@@ -21,14 +21,35 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-type Constructor_Main_RoleNotReserved[T_role any] struct {
+type Constructor_Main_D[T_a any, T_b any] struct {
 	Rc uint32
-	V0 T_role
+	V0 T_a
 }
 
-type Constructor_Main_Rec3[T_a any] struct {
+type Constructor_Main_RankN2[T_a any] struct {
 	Rc uint32
-	V0 struct{}
+	V0 gopurs_runtime.Value
+}
+
+type Constructor_Main_RankN3[T_c any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+}
+
+type Constructor_Main_RankN4[T_z any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+}
+
+type Constructor_Main_Phantom[T_a any] struct {
+	Rc uint32
+}
+
+type Constructor_Main_Rec1[T_a any] struct {
+	Rc uint32
+	V0 struct {
+		P_f T_a
+	}
 }
 
 type Constructor_Main_Rec2[T_a any, T_b any] struct {
@@ -40,30 +61,15 @@ type Constructor_Main_Rec2[T_a any, T_b any] struct {
 	}
 }
 
-type Constructor_Main_Rec1[T_a any] struct {
+type Constructor_Main_Rec3[T_a any] struct {
 	Rc uint32
-	V0 struct {
-		P_f T_a
-	}
+	V0 struct{}
 }
 
-type Constructor_Main_RankN4[T_z any] struct {
+type Constructor_Main_Arr1[T_a any, T_b any] struct {
 	Rc uint32
-	V0 gopurs_runtime.Value
-}
-
-type Constructor_Main_RankN3[T_c any] struct {
-	Rc uint32
-	V0 gopurs_runtime.Value
-}
-
-type Constructor_Main_RankN2[T_a any] struct {
-	Rc uint32
-	V0 gopurs_runtime.Value
-}
-
-type Constructor_Main_Phantom[T_a any] struct {
-	Rc uint32
+	V0 []gopurs_runtime.Value
+	V1 []gopurs_runtime.Value
 }
 
 type Constructor_Main_MyMap[T_k any, T_v any] struct {
@@ -72,15 +78,20 @@ type Constructor_Main_MyMap[T_k any, T_v any] struct {
 	V1 T_v
 }
 
-type Constructor_Main_MutuallyRecursiveRepresentational1[T_a any] struct {
+type Constructor_Main_Constrained1[T_a any, T_b any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+}
+
+type Constructor_Main_Constrained2[T_a any] struct {
 	Rc uint32
 	V0 T_a
 	V1 gopurs_runtime.Value
 }
 
-type Constructor_Main_MutuallyRecursiveRepresentational2[T_a any] struct {
+type Constructor_Main_RoleNotReserved[T_role any] struct {
 	Rc uint32
-	V0 *Constructor_Main_MutuallyRecursiveRepresentational1[T_a]
+	V0 T_role
 }
 
 type Constructor_Main_MutuallyRecursivePhantom1[T_a any] struct {
@@ -93,26 +104,15 @@ type Constructor_Main_MutuallyRecursivePhantom2[T_a any] struct {
 	V0 gopurs_runtime.Value
 }
 
-type Constructor_Main_D[T_a any, T_b any] struct {
-	Rc uint32
-	V0 T_a
-}
-
-type Constructor_Main_Constrained2[T_a any] struct {
+type Constructor_Main_MutuallyRecursiveRepresentational1[T_a any] struct {
 	Rc uint32
 	V0 T_a
 	V1 gopurs_runtime.Value
 }
 
-type Constructor_Main_Constrained1[T_a any, T_b any] struct {
+type Constructor_Main_MutuallyRecursiveRepresentational2[T_a any] struct {
 	Rc uint32
-	V0 gopurs_runtime.Value
-}
-
-type Constructor_Main_Arr1[T_a any, T_b any] struct {
-	Rc uint32
-	V0 []gopurs_runtime.Value
-	V1 []gopurs_runtime.Value
+	V0 *Constructor_Main_MutuallyRecursiveRepresentational1[T_a]
 }
 
 type Constructor_Main_Unary[T_a any] struct {

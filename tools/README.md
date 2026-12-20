@@ -35,6 +35,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `harness/test-compiler.mjs`, `harness/test-go.mjs`, `harness/test-process.mjs` | compilation, Go build and process phases |
 | `harness/test-campaign.mjs` | long multi-fixture campaigns |
 | `harness/test-workspace.mjs` | fixture workspaces and module copies |
+| `harness/test-mu.mjs` | embedded `mu` typed CoreFn emission and stock `purs` JS-oracle helper for tests |
 | `harness/modtest-runner.mjs` | library-module runner behind `bin/modtest` |
 | `tests/**/*.test.mjs` | unit, contract and e2e tests grouped by domain (`cli/`, `cache/`, `ffi/`, `runtime/`, `codegen/`, `opt/`, `harness/`) |
 

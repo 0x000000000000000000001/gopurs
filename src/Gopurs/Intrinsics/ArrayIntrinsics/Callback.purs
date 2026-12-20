@@ -1,4 +1,4 @@
-module Gopurs.Intrinsics.ArrayIntrinsics.Callback (nativeLambda, nativeLambdaWithHints, worker) where
+module Gopurs.Intrinsics.ArrayIntrinsics.Callback (nativeLambda, nativeLambdaWithHints, partialWorker, worker) where
 
 import Prelude
 
@@ -11,7 +11,7 @@ import Data.Newtype (unwrap)
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
-import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, qualifiedTarget)
+import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, flattenStmts)
@@ -67,3 +67,21 @@ worker { metadata, moduleFunctions, modNameStr } arity expression = do
       Map.lookup (owner <> "." <> target.name) metadata.globalFunctions
   guard (info.arity == arity)
   pure info
+
+-- Recognize a partial application `f a1 ... aK` of a known direct native worker
+-- whose remaining arity matches `arity`, so array loops evaluate `a1..aK` once
+-- before the loop and call the native worker directly without `r.Apply` boxing.
+partialWorker :: ExprContext -> Int -> TcoExpr -> Maybe { info :: FunctionInfo, prefixArgs :: Array TcoExpr }
+partialWorker { metadata, moduleFunctions, modNameStr } arity expression = do
+  let Tuple fn spine = collectGoSpine expression
+  let prefixArgs = getGoSpineArgs spine
+  guard (not (Array.null prefixArgs))
+  target <- qualifiedTarget fn
+  let local = target.mbMod == Nothing ||
+        map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) target.mbMod == Just modNameStr
+  info <- if local then Map.lookup target.name moduleFunctions
+    else do
+      ModuleName owner <- target.mbMod
+      Map.lookup (owner <> "." <> target.name) metadata.globalFunctions
+  guard (info.arity == Array.length prefixArgs + arity)
+  pure { info, prefixArgs }

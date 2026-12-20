@@ -281,7 +281,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
                       localModuleFunctions =
                         if Array.null lifted.captures then
                           Map.insert name
-                            { arrayFold: Nothing, codePointFold: Nothing, reference: lifted.ref, fArgs: lifted.fArgs, fRet: lifted.fRet, arity: lifted.arity }
+                            { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: lifted.ref, fArgs: lifted.fArgs, fRet: lifted.fRet, arity: lifted.arity }
                             moduleFunctions
                         else moduleFunctions
                       resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, liftedLocals = newLiftedLocals, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) (nextId + 1) body
@@ -330,6 +330,9 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             _ -> false
           actualGoType = fromMaybe
             ( if expectedGoTypeFromAst == TypeValue
+                || (expectedGoTypeFromAst == TypeNativeArray TypeValue && case resBinding.exprType of
+                      TypeNativeArray inner -> inner /= TypeValue
+                      _ -> false)
                 || (resBinding.exprType == TypeValue && isCompositeGoType expectedGoTypeFromAst && not isUnboxableClassDict)
                 || isSameAdtStructValue expectedGoTypeFromAst resBinding.exprType
               then resBinding.exprType

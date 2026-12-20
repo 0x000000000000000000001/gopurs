@@ -5,21 +5,27 @@ import (
 	sync "sync"
 )
 
-func Get_Main_null() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_null(gopurs_runtime.ArrayValues(v_0_box)))
+func Get_Main_comparing() gopurs_runtime.Value {
+	return gopurs_runtime.Func4(func(dict_0_0_box gopurs_runtime.Value, f_1_box gopurs_runtime.Value, x_2_box gopurs_runtime.Value, y_3_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](dict_0_0_box), f_1_box, x_2_box, y_3_box)), UnsafePtr: nil}
 	})
 }
 
-func Get_Main_comparing() gopurs_runtime.Value {
-	return gopurs_runtime.Func4(func(dictOrd_0_box gopurs_runtime.Value, f_1_box gopurs_runtime.Value, x_2_box gopurs_runtime.Value, y_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](dictOrd_0_box), f_1_box, x_2_box, y_3_box)), UnsafePtr: nil}
+func Get_Main_null() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_null(gopurs_runtime.ArrayValues(_dollar_clause0_0_box)))
 	})
 }
 
 func Get_Main_comparing__3462002636() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta0_0_box gopurs_runtime.Value, __eta1_1_box gopurs_runtime.Value, __eta2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing__3462002636(__eta0_0_box, gopurs_runtime.BorrowFloatArray(__eta1_1_box), gopurs_runtime.BorrowFloatArray(__eta2_2_box))), UnsafePtr: nil}
+	return gopurs_runtime.Func3(func(f_unused_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing__3462002636(f_unused_0_box, gopurs_runtime.BorrowFloatArray(__eta_norm_1_1_box), gopurs_runtime.BorrowFloatArray(__eta_norm_0_2_box))), UnsafePtr: nil}
+	})
+}
+
+func Get_Main_null__1156299227() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_null__1156299227(gopurs_runtime.BorrowFloatArray(_dollar_clause0_0_box)))
 	})
 }
 
@@ -71,15 +77,15 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_null(v_0 []gopurs_runtime.Value) bool {
-	return (int64(len(v_0))) == (int64(0))
+func Call_Main_comparing(dict_0_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], f_1 gopurs_runtime.Value, x_2 gopurs_runtime.Value, y_3 gopurs_runtime.Value) uint32 {
+	return uint32(gopurs_runtime.Apply2(dict_0_0.V1, gopurs_runtime.Apply(f_1, x_2), gopurs_runtime.Apply(f_1, y_3)).IntVal)
 }
 
-func Call_Main_comparing(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], f_1 gopurs_runtime.Value, x_2 gopurs_runtime.Value, y_3 gopurs_runtime.Value) uint32 {
-	return uint32(gopurs_runtime.Apply2(dictOrd_0.V1, gopurs_runtime.Apply(f_1, x_2), gopurs_runtime.Apply(f_1, y_3)).IntVal)
+func Call_Main_null(_dollar_clause0_0 []gopurs_runtime.Value) bool {
+	return (int64(len(_dollar_clause0_0))) == (int64(0))
 }
 
-func Call_Main_comparing__3462002636(__eta0_0 gopurs_runtime.Value, __eta1_1 []float64, __eta2_2 []float64) uint32 {
+func Call_Main_comparing__3462002636(f_unused_0 gopurs_runtime.Value, __eta_norm_1_1 []float64, __eta_norm_0_2 []float64) uint32 {
 	return func(ordCmp_x_0 bool, ordCmp_y_0 bool) uint32 {
 		if (!(ordCmp_x_0)) && (ordCmp_y_0) {
 			return uint32(1527465420)
@@ -88,5 +94,9 @@ func Call_Main_comparing__3462002636(__eta0_0 gopurs_runtime.Value, __eta1_1 []f
 			return uint32(902936544)
 		}
 		return uint32(380165415)
-	}((int64(len(__eta1_1))) == (int64(0)), (int64(len(__eta2_2))) == (int64(0)))
+	}((int64(len(__eta_norm_1_1))) == (int64(0)), (int64(len(__eta_norm_0_2))) == (int64(0)))
+}
+
+func Call_Main_null__1156299227(_dollar_clause0_0 []float64) bool {
+	return (int64(len(_dollar_clause0_0))) == (int64(0))
 }

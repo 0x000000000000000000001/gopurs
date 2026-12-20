@@ -15,15 +15,15 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
+type Constructor_Main_Foo_prime_ struct {
+	Rc uint32
+	V0 int64
+}
+
 type Constructor_Main_Baz_prime__prime_ struct {
 	Rc uint32
 }
 
 type Constructor_Main_Baz_prime_ struct {
 	Rc uint32
-}
-
-type Constructor_Main_Foo_prime_ struct {
-	Rc uint32
-	V0 int64
 }

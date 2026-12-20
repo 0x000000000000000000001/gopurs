@@ -143,6 +143,9 @@ func TestPruneRealRuntimeCompilesAndDropsUnusedSubsystems(t *testing.T) {
 	if strings.Contains(outStr, "OrdMapUnionInt") || strings.Contains(outStr, "AnyVal()") {
 		t.Fatalf("expected unused OrdMap/AnyVal subsystem to be pruned")
 	}
+	if strings.Contains(outStr, "ParForRanges") || strings.Contains(outStr, "ParJoin2") || strings.Contains(outStr, "ParJoinN") || strings.Contains(outStr, "ParAffThunk") {
+		t.Fatalf("expected unused auto-par / fork-join runtime helpers to be pruned")
+	}
 	if len(res.Source) > len(rtSrc)/6 {
 		t.Fatalf("expected dramatic size reduction with method pruning: pruned=%d bytes vs full=%d bytes", len(res.Source), len(rtSrc))
 	}

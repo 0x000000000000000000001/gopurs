@@ -694,6 +694,8 @@ isUncondInt32Runtime m args = case m of
   "IntMul" -> true
   "IntMulExact32" -> true
   "IntMulSlow" -> true
+  "IntMulGuardedLeft" -> true
+  "IntMulGuardedRight" -> true
   "IntNegate" -> true
   "IntBitAnd" -> true
   "IntBitOr" -> true
@@ -713,6 +715,8 @@ isUncondInt32Runtime m args = case m of
 
 isGuardedMulCall :: GoExpr -> Boolean
 isGuardedMulCall = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") mulFn) [ _, _, _ ] ->
+    mulFn == "IntMulGuardedLeft" || mulFn == "IntMulGuardedRight"
   GoCall (GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
     [ GoIfElse _ [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ]) ] []
     , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") mulFn) _)

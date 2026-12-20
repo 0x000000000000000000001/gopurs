@@ -5,48 +5,80 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Intrinsics.ArrayIntrinsics.Source (arraySource)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments as CallArguments
-import Gopurs.Codegen.ExprAnalysis (getExprType)
+import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts, StmtTree(..))
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), ModuleName(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
--- General saturated `Data.Semigroup.concatArray a b` lowering: stays native
--- when both operands are native homogeneous slices of the same scalar type,
--- and otherwise dispatches to `gopurs_runtime.ConcatArrayPair` (which preserves
--- `TypeStringArray`/`TypeInt32Array`/`TypeIntArray`/`TypeFloatArray` without
--- unboxing into `[]Value`).
+isConcatArrayFn :: TcoExpr -> Boolean
+isConcatArrayFn fn = case qualifiedTarget fn of
+  Just target -> target.mbMod == Just (ModuleName "Data.Semigroup") && target.name == "concatArray"
+  Nothing -> false
+
+collectConcatChain :: TcoExpr -> Array TcoExpr
+collectConcatChain expr = case unwrapTcoExpr expr of
+  UncurriedApp fn [ l, r ] | isConcatArrayFn fn ->
+    collectConcatChain l <> collectConcatChain r
+  App _ _ ->
+    let Tuple fn spine = collectGoSpine expr
+    in case getGoSpineArgs spine of
+      [ l, r ] | isConcatArrayFn fn -> collectConcatChain l <> collectConcatChain r
+      _ -> [ expr ]
+  _ -> [ expr ]
+
+-- General saturated `Data.Semigroup.concatArray a b` lowering (including flat
+-- n-ary chains `a <> b <> c ...`): stays native when operands resolve to a
+-- common concrete slice type (`[]int64`, `[]float64`, `[]string`, `[]bool`,
+-- `[]RecordStruct`, etc.), allocating a single output slice for the entire
+-- chain while evaluating all operands in exact left-to-right source order.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId fn args = do
-  target <- qualifiedTarget fn
-  guard (target.mbMod == Just (ModuleName "Data.Semigroup") && target.name == "concatArray")
-  guard (Array.length args == 2)
+  guard (isConcatArrayFn fn)
+  Tuple leftArg rightArg <- case args of
+    [ a, b ] -> Just (Tuple a b)
+    _ -> Nothing
   let
+    leaves = collectConcatChain leftArg <> collectConcatChain rightArg
     captured = CallArguments.capture { prefix: "concatArr_arg_", markUsed: false }
-      (\_ currentId argument -> translate (childContext context Nothing) currentId argument) nextId args
-    a0 = fromMaybe (rawGo "gopurs_runtime.Value{}") (Array.index captured.exprs 0)
-    a1 = fromMaybe (rawGo "gopurs_runtime.Value{}") (Array.index captured.exprs 1)
-    t0 = fromMaybe TypeValue (Array.index captured.exprTypes 0)
-    t1 = fromMaybe TypeValue (Array.index captured.exprTypes 1)
-  pure case t0, t1 of
-    TypeNativeArray elemTy, TypeNativeArray elemTy2 | elemTy == elemTy2 && (elemTy == TypeString || elemTy == TypeInt64 || elemTy == TypeFloat64) ->
+      (\_ currentId argument -> translate (childContext context Nothing) currentId argument) nextId leaves
+    pairs = Array.zip captured.exprs captured.exprTypes
+    borrowScalar elemTy expr = case elemTy of
+      TypeInt64 -> Just (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ expr ])
+      TypeFloat64 -> Just (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr ])
+      TypeString -> Just (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ expr ])
+      _ -> Nothing
+    mbTargetElem = Array.findMap
+      (\(Tuple _ ty) -> case ty of
+        TypeNativeArray el | el /= TypeValue -> Just el
+        _ -> Nothing)
+      pairs
+    mbNativeExprs = do
+      elemTy <- mbTargetElem
+      exprs <- traverse
+        (\(Tuple e ty) -> case ty of
+          TypeNativeArray el | el == elemTy -> Just e
+          TypeValue -> borrowScalar elemTy e
+          _ -> Nothing)
+        pairs
+      pure (Tuple elemTy exprs)
+    emitTwo elemTy lExpr rExpr =
       let
         suffix = show captured.nextId
         lName = "concatNat_l_" <> suffix
         rName = "concatNat_r_" <> suffix
         outName = "concatNat_out_" <> suffix
-        sliceStr = case elemTy of
-          TypeString -> "[]string"
-          TypeInt64 -> "[]int64"
-          _ -> "[]float64"
+        sliceStr = goTypeToStr (TypeNativeArray elemTy)
         body =
-          [ GoAssign lName a0
-          , GoAssign rName a1
+          [ GoAssign lName lExpr
+          , GoAssign rName rExpr
           , GoIfElse (rawGo ("len(" <> lName <> ") == 0")) [ GoReturn (GoVar rName) ] []
           , GoIfElse (rawGo ("len(" <> rName <> ") == 0")) [ GoReturn (GoVar lName) ] []
           , GoAssign outName (rawGo ("make(" <> sliceStr <> ", len(" <> lName <> ")+len(" <> rName <> "))"))
@@ -59,16 +91,51 @@ emit translate context nextId fn args = do
         , exprType: TypeNativeArray elemTy
         , nextId: captured.nextId + 1
         }
-    _, _ ->
+    emitMany elemTy exprs =
       let
-        b0 = coerceGoExpr context.codegenStateRef context.modNameStr a0 t0 TypeValue
-        b1 = coerceGoExpr context.codegenStateRef context.modNameStr a1 t1 TypeValue
+        suffix = show captured.nextId
+        partNames = Array.mapWithIndex (\i _ -> "concatNat_p" <> show i <> "_" <> suffix) exprs
+        bindStmts = Array.zipWith GoAssign partNames exprs
+        nName = "concatNat_n_" <> suffix
+        outName = "concatNat_out_" <> suffix
+        posName = "concatNat_pos_" <> suffix
+        sliceStr = goTypeToStr (TypeNativeArray elemTy)
+        lenSum = Array.foldl (\acc p -> GoBinOp "+" acc (GoCall (GoVar "len") [ GoVar p ]))
+          (GoCall (GoVar "len") [ GoVar (fromMaybe "" (Array.head partNames)) ])
+          (Array.drop 1 partNames)
+        copyStmts = map (\p -> rawGo (posName <> " += copy(" <> outName <> "[" <> posName <> ":], " <> p <> ")")) partNames
+        body =
+          bindStmts
+          <> [ GoAssign nName lenSum
+             , GoIfElse (rawGo (nName <> " == 0")) [ GoReturn (rawGo (sliceStr <> "{}")) ] []
+             , GoAssign outName (rawGo ("make(" <> sliceStr <> ", " <> nName <> ")"))
+             , GoAssign posName (GoInt 0)
+             ]
+          <> copyStmts
+          <> [ GoMutate "_" (GoVar posName) ]
       in
         { stmts: captured.stmts
-        , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatArrayPair") [ b0, b1 ]
+        , expr: GoCall (GoFuncLit [] body (GoVar outName) (TypeNativeArray elemTy)) []
+        , exprType: TypeNativeArray elemTy
+        , nextId: captured.nextId + 1
+        }
+    emitBoxedFallback =
+      let
+        boxed = map (\(Tuple e ty) -> coerceGoExpr context.codegenStateRef context.modNameStr e ty TypeValue) pairs
+        combined = case Array.uncons boxed of
+          Just { head, tail } ->
+            Array.foldl (\acc nxt -> GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatArrayPair") [ acc, nxt ]) head tail
+          Nothing -> rawGo "gopurs_runtime.Value{}"
+      in
+        { stmts: captured.stmts
+        , expr: combined
         , exprType: TypeValue
         , nextId: captured.nextId
         }
+  pure case mbNativeExprs of
+    Just (Tuple elemTy [ e0, e1 ]) -> emitTwo elemTy e0 e1
+    Just (Tuple elemTy exprs) | Array.length exprs >= 3 -> emitMany elemTy exprs
+    _ -> emitBoxedFallback
 
 -- Only a concrete native consumer asks for this representation. Both array
 -- values are evaluated before either buffer is read, exactly as in concat's

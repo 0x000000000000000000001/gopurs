@@ -105,7 +105,7 @@ computePureFns modNameStr decls =
 pureRuntimeMethods :: Set String
 pureRuntimeMethods = Set.fromFoldable
   [ "Int", "Float", "Bool", "Str", "StrWithCodeUnits", "NormalizeStringValue"
-  , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
+  , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
   , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitShl", "IntBitShr", "IntBitZshr"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"
@@ -134,7 +134,7 @@ pureRuntimeMethods = Set.fromFoldable
 
 scalarResultPureRuntimeMethods :: Set String
 scalarResultPureRuntimeMethods = Set.fromFoldable
-  [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
+  [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
   , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitShl", "IntBitShr", "IntBitZshr"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"

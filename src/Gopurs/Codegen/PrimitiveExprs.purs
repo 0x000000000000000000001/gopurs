@@ -168,16 +168,9 @@ guardedIntProduct translate context nextId operator lhs rhs = do
       (unboxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType TypeInt64)
     cast name argument = GoCall (GoVar name) [ argument ]
     limit = GoBinOp "<<" (cast "int64" (GoInt 1)) (GoInt (53 - checked.bits))
-    doubleLimit = GoBinOp "<<" (cast "uint64" (GoInt 2)) (GoInt (53 - checked.bits))
-    value = GoVar checked.name
-    within = GoBinOp "<=" (cast "uint64" (GoBinOp "+" value limit)) doubleLimit
-    a = GoVar "guardedLeft"
-    b = GoVar "guardedRight"
-    function = GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
-      [ GoIfElse within [ GoReturn (cast "int64" (cast "int32" (GoBinOp "*" a b))) ] []
-      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulSlow") [ a, b ])
-      ] TypeInt64
-  pure { stmts: StmtEmpty, expr: GoCall function [ operand left, operand right ]
+    helperName = if checked.name == "guardedRight" then "IntMulGuardedRight" else "IntMulGuardedLeft"
+  pure { stmts: StmtEmpty
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") helperName) [ operand left, operand right, limit ]
     , exprType: TypeInt64, nextId: right.nextId }
 
 -- Euclidean modulo by a positive power of two is the low-bit mask, including

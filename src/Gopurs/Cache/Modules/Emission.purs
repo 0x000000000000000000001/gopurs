@@ -220,7 +220,7 @@ readBodyEntry cache (Module m) = do
   workers <-
     if cache.lazyContributions then
       pure case Map.lookup name cache.candidates >>= \memo -> Array.index memo.parts 3 of
-        Just part | part.codec == "gopurs/workers-v4" -> Just Map.empty
+        Just part | part.codec == "gopurs/workers-v5" -> Just Map.empty
         _ -> Nothing
     else readWorkers cache (unwrap m.name)
   pure do
@@ -242,6 +242,9 @@ validateWorkers name functions = do
   guard (Array.all (\info -> case info.codePointFold of
     Nothing -> true
     Just descriptor -> info.arity == 1 && info.fArgs == [ TypeString ] && info.fRet == TypeInt64 && CodePointFold.validDescriptor descriptor) (Array.fromFoldable (Map.values functions)))
+  guard (Array.all (\info -> case info.pureWorker of
+    Nothing -> true
+    Just pw -> pw.ops >= 0) (Array.fromFoldable (Map.values functions)))
   pure functions
 
 -- Decode only cached owners already visible in the captured emission snapshot.
@@ -258,7 +261,7 @@ warmWorkerSnapshot jobs cache snapshot backends
       unless (Set.isEmpty requested) $ do
         let owners = Set.toUnfoldable requested :: Array String
         for_ owners \name -> case Map.lookup name cache.candidates >>= \memo -> Array.index memo.parts 3 of
-          Just part | part.codec == "gopurs/workers-v4" -> pure unit
+          Just part | part.codec == "gopurs/workers-v5" -> pure unit
           _ -> throwError (error ("incremental cache: unreadable workers for " <> name))
         contributions <- Cache.readParts cache.session owners [ "3" ]
         texts <- foldM (\values entry -> do
@@ -281,7 +284,7 @@ readWorkers cache name = do
     Just value -> pure value
     Nothing -> do
       workers <- case Map.lookup name cache.candidates >>= \memo -> Array.index memo.parts 3 of
-        Just part | part.codec == "gopurs/workers-v4" -> readCachedPart cache name "3"
+        Just part | part.codec == "gopurs/workers-v5" -> readCachedPart cache name "3"
         _ -> pure Nothing
       let value = workers >>= validateWorkers name
       liftEffect (Ref.modify_ (Map.insert name value) cache.priorWorkers)
@@ -346,7 +349,7 @@ tryReuseHeaderSafeFast cache backend =
         Just keys, Just old
           | old.prepared == keys.prepared && old.callerDemands == keys.callerDemands ->
               case Array.index old.parts 3 of
-                Just part | part.codec == "gopurs/workers-v4" -> do
+                Just part | part.codec == "gopurs/workers-v5" -> do
                   cacheMeta <- cache.metadata
                   let
                     ffiDigest = ffiDigestFor cache.ffiDigests name
@@ -407,7 +410,7 @@ emitCleanCachedReuse resolver cache name directory keys ffiDigest backend = do
     Just candidate -> pure candidate
   part <- case Array.index old.parts 3 of
     Nothing -> throwError (error ("Missing cached workers for " <> name))
-    Just value | value.codec == "gopurs/workers-v4" -> pure value
+    Just value | value.codec == "gopurs/workers-v5" -> pure value
     _ -> throwError (error ("incremental cache: invalid worker codec for " <> name))
   functions <- case resolver of
     Just _ -> pure (Just Map.empty)

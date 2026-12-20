@@ -15,6 +15,15 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
+type Constructor_Main_B struct {
+	Rc uint32
+	V0 *Constructor_Main_B
+}
+
+type Constructor_Main_Z struct {
+	Rc uint32
+}
+
 type Constructor_Main_B2 struct {
 	Rc uint32
 	V0 struct {
@@ -23,14 +32,5 @@ type Constructor_Main_B2 struct {
 }
 
 type Constructor_Main_Z2 struct {
-	Rc uint32
-}
-
-type Constructor_Main_B struct {
-	Rc uint32
-	V0 *Constructor_Main_B
-}
-
-type Constructor_Main_Z struct {
 	Rc uint32
 }

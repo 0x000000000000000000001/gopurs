@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showIntImpl()
-}
-
 func Get_Main_Singleton_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer(Call_Main_Singleton_dollar_Dict(func() struct {
@@ -33,6 +29,12 @@ func Get_Main_Singleton_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_singleton() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_singleton(gopurs_runtime.CoerceToStruct[Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 func Get_Main_X() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_X(x_0_box.StrVal()))
@@ -43,6 +45,30 @@ func Get_Main_MyArray() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Array(Call_Main_MyArray(gopurs_runtime.ArrayValues(x_0_box)))
 	})
+}
+
+func Get_Main_showMyArray() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_showMyArray)
+}
+
+var cache_Main_showMyArray__2907398670 gopurs_runtime.Value
+var once_Main_showMyArray__2907398670 sync.Once
+
+func Get_Main_showMyArray__2907398670() gopurs_runtime.Value {
+	once_Main_showMyArray__2907398670.Do(func() {
+		cache_Main_showMyArray__2907398670 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())})))}
+	})
+	return cache_Main_showMyArray__2907398670
+}
+
+var cache_Main__dollar_cse_8 gopurs_runtime.Value
+var once_Main__dollar_cse_8 sync.Once
+
+func Get_Main__dollar_cse_8() gopurs_runtime.Value {
+	once_Main__dollar_cse_8.Do(func() {
+		cache_Main__dollar_cse_8 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())})))}
+	})
+	return cache_Main__dollar_cse_8
 }
 
 var cache_Main_singletonArray gopurs_runtime.Value
@@ -57,14 +83,14 @@ func Get_Main_singletonArray() gopurs_runtime.Value {
 	return cache_Main_singletonArray
 }
 
-func Get_Main_singletonY() gopurs_runtime.Value {
-	return Get_Main_singletonArray()
-}
+var cache_Main_showX gopurs_runtime.Value
+var once_Main_showX sync.Once
 
-func Get_Main_singleton() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_singleton(gopurs_runtime.CoerceToStruct[Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+func Get_Main_showX() gopurs_runtime.Value {
+	once_Main_showX.Do(func() {
+		cache_Main_showX = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}
 	})
+	return cache_Main_showX
 }
 
 var cache_Main_showY gopurs_runtime.Value
@@ -77,28 +103,8 @@ func Get_Main_showY() gopurs_runtime.Value {
 	return cache_Main_showY
 }
 
-var cache_Main_showX gopurs_runtime.Value
-var once_Main_showX sync.Once
-
-func Get_Main_showX() gopurs_runtime.Value {
-	once_Main_showX.Do(func() {
-		cache_Main_showX = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}
-	})
-	return cache_Main_showX
-}
-
-func Get_Main_showMyArray() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_showMyArray)
-}
-
-var cache_Main_showMyArray1 gopurs_runtime.Value
-var once_Main_showMyArray1 sync.Once
-
-func Get_Main_showMyArray1() gopurs_runtime.Value {
-	once_Main_showMyArray1.Do(func() {
-		cache_Main_showMyArray1 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())})))}
-	})
-	return cache_Main_showMyArray1
+func Get_Main_singletonY() gopurs_runtime.Value {
+	return Get_Main_singletonArray()
 }
 
 var cache_Main_functorMyArray gopurs_runtime.Value
@@ -175,6 +181,10 @@ func Call_Main_Singleton_dollar_Dict(x_0 struct {
 	}())
 }
 
+func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
+	return dict_0.V0
+}
+
 func Call_Main_X(x_0 string) string {
 	return x_0
 }
@@ -183,12 +193,8 @@ func Call_Main_MyArray(x_0 []gopurs_runtime.Value) []gopurs_runtime.Value {
 	return x_0
 }
 
-func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
-}
-
-func Call_Main_showMyArray(dictShow_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1356436936_1386611502((&Constructor_Data_Show_Show[[]gopurs_runtime.Value]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(dictShow_0, "show"))})))}
+func Call_Main_showMyArray(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1356436936_1386611502((&Constructor_Data_Show_Show[[]gopurs_runtime.Value]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(dict_0_0, "show"))})))}
 }
 
 func Rebox_Main_1356436936_1386611502(in *Constructor_Data_Show_Show[[]gopurs_runtime.Value]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {

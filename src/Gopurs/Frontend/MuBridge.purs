@@ -92,8 +92,13 @@ muModuleToCoreFn mod =
       , classDecls
       , decls
       , foreign: foreignMap
-      , comments: []
+      , comments: map convComment mod.comments
       }
+
+convComment :: Mu.Comment -> Pbo.Comment
+convComment = case _ of
+  Mu.LineComment s -> Pbo.LineComment s
+  Mu.BlockComment s -> Pbo.BlockComment s
 
 convModName :: Mu.ModuleName -> Pbo.ModuleName
 convModName parts = Pbo.ModuleName (String.joinWith "." parts)

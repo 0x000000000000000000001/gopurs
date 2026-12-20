@@ -13,8 +13,8 @@ func Get_Main_Con_2() gopurs_runtime.Value {
 }
 
 func Get_Main_done() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_done(gopurs_runtime.CoerceToStruct[Constructor_Main_Con_2](v_0_box)))
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_done(gopurs_runtime.CoerceToStruct[Constructor_Main_Con_2](_dollar_clause0_0_box)))
 	})
 }
 
@@ -37,10 +37,10 @@ type Constructor_Main_Con_2 struct {
 	V0 string
 }
 
-func Call_Main_done(v_0 *Constructor_Main_Con_2) string {
+func Call_Main_done(_dollar_clause0_0 *Constructor_Main_Con_2) string {
 	{
-		if v_0 != nil {
-			return (v_0).V0
+		if _dollar_clause0_0 != nil {
+			return (_dollar_clause0_0).V0
 		}
 	}
 	{

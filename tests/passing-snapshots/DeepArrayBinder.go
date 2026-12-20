@@ -26,8 +26,8 @@ func Get_Main_Nil() gopurs_runtime.Value {
 }
 
 func Get_Main_match2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_match2(Rebox_Main_176455803_332595043(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](v_0_box))))
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_match2(Rebox_Main_176455803_332595043(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](_dollar_clause0_0_box))))
 	})
 }
 
@@ -51,16 +51,16 @@ type Constructor_Main_Nil[T_a any] struct {
 	Rc uint32
 }
 
-func Call_Main_match2(v_0 *Constructor_Main_Cons[float64]) float64 {
+func Call_Main_match2(_dollar_clause0_0 *Constructor_Main_Cons[float64]) float64 {
 	{
 		var __t_and_1 bool = false
-		if v_0 != nil {
-			var __t_tag_0 *Constructor_Main_Cons[float64] = (v_0).V1
+		if _dollar_clause0_0 != nil {
+			var __t_tag_0 *Constructor_Main_Cons[float64] = (_dollar_clause0_0).V1
 			_ = __t_tag_0
 			__t_and_1 = (__t_tag_0 != nil)
 		}
 		if __t_and_1 {
-			return (((v_0).V0) * (((v_0).V1).V0)) + (Call_Main_match2(((v_0).V1).V1))
+			return (((_dollar_clause0_0).V0) * (((_dollar_clause0_0).V1).V0)) + (Call_Main_match2(((_dollar_clause0_0).V1).V1))
 		}
 	}
 	{

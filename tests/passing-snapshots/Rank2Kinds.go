@@ -15,11 +15,7 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-type Constructor_Main_Proxy[T_a any] struct {
-	Rc uint32
-}
-
-type Constructor_Main_Pair[T_a any, T_b any] struct {
+type Constructor_Main_A[T_a any] struct {
 	Rc uint32
 }
 
@@ -27,6 +23,10 @@ type Constructor_Main_B[T_a any] struct {
 	Rc uint32
 }
 
-type Constructor_Main_A[T_a any] struct {
+type Constructor_Main_Pair[T_a any, T_b any] struct {
+	Rc uint32
+}
+
+type Constructor_Main_Proxy[T_a any] struct {
 	Rc uint32
 }

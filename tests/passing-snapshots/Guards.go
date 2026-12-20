@@ -6,8 +6,8 @@ import (
 )
 
 func Get_Main_min() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(dictOrd_0_box gopurs_runtime.Value, n_1_box gopurs_runtime.Value, m_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_min(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](dictOrd_0_box), n_1_box, m_2_box)
+	return gopurs_runtime.Func3(func(dict_0_0_box gopurs_runtime.Value, n_1_box gopurs_runtime.Value, m_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_min(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](dict_0_0_box), n_1_box, m_2_box)
 	})
 }
 
@@ -27,9 +27,9 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_min(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], n_1 gopurs_runtime.Value, m_2 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_min(dict_0_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], n_1 gopurs_runtime.Value, m_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	{
-		var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.Apply2(dictOrd_0.V1, n_1, m_2)
+		var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.Apply2(dict_0_0.V1, n_1, m_2)
 		_ = __t_tag_0
 		if uint32(__t_tag_0.IntVal) == 1527465420 {
 			return n_1

@@ -30,20 +30,20 @@ func Get_Main_main() gopurs_runtime.Value {
 		cache_Main_main = func() gopurs_runtime.Value {
 			var __loop_res_4 string
 			{
-				var v_2_loop *Constructor_Main_More = Call_Main___gopurs_localrec_1(10000.0, (*Constructor_Main_More)(nil))
-				_ = v_2_loop
+				var _dollar_clause0_2_loop *Constructor_Main_More = Call_Main___gopurs_localrec_1(10000.0, (*Constructor_Main_More)(nil))
+				_ = _dollar_clause0_2_loop
 			from_1_2_2:
 				for {
 					if false {
 						continue from_1_2_2
 					}
-					var v_2 *Constructor_Main_More = v_2_loop
-					_ = v_2
+					var _dollar_clause0_2 *Constructor_Main_More = _dollar_clause0_2_loop
+					_ = _dollar_clause0_2
 					var __t3 string
-					if v_2 == nil {
+					if _dollar_clause0_2 == nil {
 						__t3 = "Done"
 					} else {
-						v_2_loop = (v_2).V0
+						_dollar_clause0_2_loop = (_dollar_clause0_2).V0
 						continue from_1_2_2
 					}
 					__loop_res_4 = __t3
@@ -67,24 +67,24 @@ type Constructor_Main_More struct {
 	V0 *Constructor_Main_More
 }
 
-func Call_Main___gopurs_localrec_1(v_1_loop float64, v1_2_loop *Constructor_Main_More) *Constructor_Main_More {
+func Call_Main___gopurs_localrec_1(_dollar_clause0_1_loop float64, _dollar_clause1_2_loop *Constructor_Main_More) *Constructor_Main_More {
 to_0_0_0:
 	for {
 		if false {
 			continue to_0_0_0
 		}
-		var v_1 float64 = v_1_loop
-		_ = v_1
-		var v1_2 *Constructor_Main_More = v1_2_loop
-		_ = v1_2
+		var _dollar_clause0_1 float64 = _dollar_clause0_1_loop
+		_ = _dollar_clause0_1
+		var _dollar_clause1_2 *Constructor_Main_More = _dollar_clause1_2_loop
+		_ = _dollar_clause1_2
 		{
-			if (v_1) == (0.0) {
-				return v1_2
+			if (_dollar_clause0_1) == (0.0) {
+				return _dollar_clause1_2
 			}
 		}
 		{
-			v_1_loop = (v_1) - (1.0)
-			v1_2_loop = (&Constructor_Main_More{1, v1_2})
+			_dollar_clause0_1_loop = (_dollar_clause0_1) - (1.0)
+			_dollar_clause1_2_loop = (&Constructor_Main_More{1, _dollar_clause1_2})
 			continue to_0_0_0
 		}
 	}

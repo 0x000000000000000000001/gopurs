@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generate dark and light SVG bar charts for gopurs README.md.
+// Generate dark Neon DSO SVG bar charts for gopurs README.md.
 // All numbers come from the official altbak.pub benchmark baselines.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,46 +12,76 @@ const OUT_DIR = join(ROOT, "docs/assets");
 const checkOnly = process.argv.includes("--check");
 if (!checkOnly) mkdirSync(OUT_DIR, { recursive: true });
 
-// Color stops (from fast green -> lime -> yellow -> orange -> slow red)
-const PALETTE = {
-  green: { dark: ["#34d399", "#16a34a"], light: ["#22c55e", "#15803d"] },
-  lime: { dark: ["#a3e635", "#65a30d"], light: ["#84cc16", "#4d7c0f"] },
-  yellow: { dark: ["#facc15", "#ca8a04"], light: ["#eab308", "#a16207"] },
-  orange: { dark: ["#fb923c", "#ea580c"], light: ["#f97316", "#c2410c"] },
-  red: { dark: ["#f87171", "#dc2626"], light: ["#ef4444", "#b91c1c"] },
+// Neon DSO phosphor palette (fast green -> lime -> yellow -> orange -> slow red)
+const NEON_PALETTE = {
+  green: {
+    stroke0: "#28CA90",
+    stroke1: "#63F5BF",
+    fill0: "#14523E",
+    fill1: "#30D99B",
+    glow: "#3AE8A7",
+    text: "#73F7C4",
+  },
+  lime: {
+    stroke0: "#82CE26",
+    stroke1: "#BFF74A",
+    fill0: "#2E4A11",
+    fill1: "#90DF2E",
+    glow: "#A3E635",
+    text: "#C8F57A",
+  },
+  yellow: {
+    stroke0: "#DFAD12",
+    stroke1: "#FDE047",
+    fill0: "#4F390B",
+    fill1: "#EAB308",
+    glow: "#FACC15",
+    text: "#FDE68A",
+  },
+  orange: {
+    stroke0: "#E87622",
+    stroke1: "#FCAF5B",
+    fill0: "#54260D",
+    fill1: "#F2802E",
+    glow: "#FB923C",
+    text: "#FDBA74",
+  },
+  red: { stroke0: "#E44B4B", stroke1: "#FF8080", fill0: "#56181E", fill1: "#F04B4B", glow: "#F87171", text: "#FCA5A5" },
 };
 
-const THEMES = {
-  dark: {
-    bg: "#0d1117",
-    border: "#30363d",
-    track: "#161b22",
-    grid: "#21262d",
-    axisText: "#8b949e",
-    label: "#c9d1d9",
-    labelBold: "#f0f6fc",
-    value: "#f0f6fc",
-    valueMuted: "#b1bac4",
-    refLine: "#ffffff",
-    refLineOpacity: "0.95",
-    refHalo: "#0d1117",
-    refText: "#ffffff",
-  },
-  light: {
-    bg: "#ffffff",
-    border: "#d0d7de",
-    track: "#f3f4f6",
-    grid: "#e5e9ef",
-    axisText: "#656d76",
-    label: "#424a53",
-    labelBold: "#1f2328",
-    value: "#1f2328",
-    valueMuted: "#424a53",
-    refLine: "#1f2328",
-    refLineOpacity: "0.9",
-    refHalo: "#ffffff",
-    refText: "#1f2328",
-  },
+const DSO_THEME = {
+  bgCenter: "#0E1822",
+  bgEdge: "#080D13",
+  border: "#1E3245",
+  innerBorder: "#2D4A64",
+  bracket: "#3F6485",
+  subGrid: "#0F1C28",
+  gridMajor: "#1B2F42",
+  gridHoriz: "#132231",
+  crosshair: "#2D4A64",
+  axisLine: "#2C4862",
+  tickMajor: "#4D7396",
+  tickMinor: "#284158",
+  trackFill: "#0A121B",
+  trackStroke: "#172838",
+  axisText: "#7B9AB6",
+  captionText: "#6E8DA8",
+  label: "#C4D5E5",
+  labelBold: "#F3F9FF",
+  valueMuted: "#BACDE0",
+  refLine: "#E6F6FF",
+  refGlow: "#38BDF8",
+  refBadgeBg: "#0B1D2C",
+  refBadgeStroke: "#52C7FA",
+  refText: "#E8F8FF",
+  fillOp0: "0.28",
+  fillOp1: "0.46",
+  fillOp0Bold: "0.35",
+  fillOp1Bold: "0.56",
+  glowOp: "0.58",
+  glowOpBold: "0.80",
+  sheenOp: "0.20",
+  valBackdrop: "#0A121B",
 };
 
 const CHARTS = [
@@ -225,8 +255,27 @@ function assignColor(v, minVal, maxVal, isLog = false) {
   return "red";
 }
 
-function renderSvg(chart, mode) {
-  const th = THEMES[mode];
+function buildLinearMinorTicks(ticks, maxVal, plotWidth) {
+  const minors = [];
+  for (let i = 0; i < ticks.length - 1; i++) {
+    const t0 = ticks[i];
+    const t1 = ticks[i + 1];
+    const x0 = (t0 / maxVal) * plotWidth;
+    const x1 = (t1 / maxVal) * plotWidth;
+    const spanPx = x1 - x0;
+    if (spanPx < 24) continue;
+    const step = t1 - t0;
+    const firstDigit = Number(step.toExponential()[0]);
+    const divs = spanPx < 52 ? 2 : firstDigit === 2 || firstDigit === 4 || firstDigit === 8 ? 4 : 5;
+    for (let k = 1; k < divs; k++) {
+      minors.push({ x: x0 + (spanPx * k) / divs, mid: divs % 2 === 0 && k === divs / 2 });
+    }
+  }
+  return minors;
+}
+
+function renderSvg(chart) {
+  const th = DSO_THEME;
   const isRatio = chart.unit === "x";
   const minVal = Math.min(...chart.rows.map((r) => r.value));
   const maxVal = Math.max(...chart.rows.map((r) => r.value));
@@ -235,55 +284,143 @@ function renderSvg(chart, mode) {
     color: assignColor(r.value, minVal, maxVal, Boolean(chart.isLog)),
   }));
   const width = 860;
-  const padTop = chart.title ? 36 : 24;
-  const padBottom = 38;
+  const padTop = chart.title ? 40 : 24;
+  const padBottom = 42;
   const rowPitch = 40;
   const barHeight = 24;
   const plotLeft = chart.plotLeft ?? 176;
   const plotWidth = width - plotLeft - 28;
+  const plotRight = plotLeft + plotWidth;
   const rowsHeight = coloredRows.length * rowPitch;
   const height = padTop + rowsHeight + padBottom;
-  const axisY = padTop + rowsHeight + 4;
+  const axisY = padTop + rowsHeight + 6;
+  const gridTop = padTop - 4;
 
   const font = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`;
-  const mono = `ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace`;
+  const mono = `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace`;
 
-  const defs = [];
+  const defs = [
+    `    <radialGradient id="dso-bg" cx="55%" cy="45%" r="72%">`,
+    `      <stop offset="0%" stop-color="${th.bgCenter}"/>`,
+    `      <stop offset="100%" stop-color="${th.bgEdge}"/>`,
+    `    </radialGradient>`,
+    `    <clipPath id="panel-clip">`,
+    `      <rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="11.5"/>`,
+    `    </clipPath>`,
+    `    <pattern id="dso-subgrid" x="${plotLeft}" y="${padTop}" width="${rowPitch}" height="${rowPitch}" patternUnits="userSpaceOnUse">`,
+    `      <path d="M ${rowPitch} 0 L 0 0 0 ${rowPitch}" fill="none" stroke="${th.subGrid}" stroke-width="0.75"/>`,
+    `    </pattern>`,
+    `    <filter id="neon-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">`,
+    `      <feGaussianBlur stdDeviation="3.4"/>`,
+    `    </filter>`,
+    `    <filter id="neon-glow-strong" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">`,
+    `      <feGaussianBlur stdDeviation="4.6"/>`,
+    `    </filter>`,
+    `    <filter id="ref-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">`,
+    `      <feGaussianBlur stdDeviation="2.4"/>`,
+    `    </filter>`,
+  ];
   const usedColors = [...new Set(coloredRows.map((r) => r.color))];
   for (const c of usedColors) {
-    const [c0, c1] = PALETTE[c][mode];
+    const p = NEON_PALETTE[c];
     defs.push(
-      `    <linearGradient id="grad-${c}" x1="0%" y1="0%" x2="100%" y2="0%">`,
-      `      <stop offset="0%" stop-color="${c0}"/>`,
-      `      <stop offset="100%" stop-color="${c1}"/>`,
+      `    <linearGradient id="fill-${c}" x1="0%" y1="0%" x2="100%" y2="0%">`,
+      `      <stop offset="0%" stop-color="${p.fill0}" stop-opacity="${th.fillOp0}"/>`,
+      `      <stop offset="100%" stop-color="${p.fill1}" stop-opacity="${th.fillOp1}"/>`,
+      `    </linearGradient>`,
+      `    <linearGradient id="fill-${c}-bold" x1="0%" y1="0%" x2="100%" y2="0%">`,
+      `      <stop offset="0%" stop-color="${p.fill0}" stop-opacity="${th.fillOp0Bold}"/>`,
+      `      <stop offset="100%" stop-color="${p.fill1}" stop-opacity="${th.fillOp1Bold}"/>`,
+      `    </linearGradient>`,
+      `    <linearGradient id="stroke-${c}" x1="0%" y1="0%" x2="100%" y2="0%">`,
+      `      <stop offset="0%" stop-color="${p.stroke0}"/>`,
+      `      <stop offset="100%" stop-color="${p.stroke1}"/>`,
       `    </linearGradient>`,
     );
   }
 
+  const bOff = 9;
+  const bLen = 10;
+  const brackets = [
+    `M ${bOff} ${bOff + bLen} V ${bOff} H ${bOff + bLen}`,
+    `M ${width - bOff - bLen} ${bOff} H ${width - bOff} V ${bOff + bLen}`,
+    `M ${bOff} ${height - bOff - bLen} V ${height - bOff} H ${bOff + bLen}`,
+    `M ${width - bOff - bLen} ${height - bOff} H ${width - bOff} V ${height - bOff - bLen}`,
+  ].join(" ");
+
+  const graticule = [
+    `  <rect x="1" y="1" width="${width - 2}" height="${height - 2}" fill="url(#dso-subgrid)" clip-path="url(#panel-clip)"/>`,
+  ];
+  for (let i = 1; i < coloredRows.length; i++) {
+    const y = padTop + i * rowPitch;
+    graticule.push(
+      `  <line x1="20" y1="${y.toFixed(1)}" x2="${plotRight}" y2="${y.toFixed(1)}" stroke="${th.gridHoriz}" stroke-width="0.9"/>`,
+    );
+  }
+
   const unitSuffix = isRatio ? "x" : ` ${chart.unit}`;
-  const gridLines = [];
+  const axisElements = [];
+  let firstTickLabel = "";
   for (let idx = 0; idx < chart.ticks.length; idx++) {
     const tick = chart.ticks[idx];
+    const isFirst = idx === 0;
     const isLast = idx === chart.ticks.length - 1;
     const x = plotLeft + (tick / chart.maxVal) * plotWidth;
     const anchor = isLast && tick === chart.maxVal ? "end" : "middle";
     const tickLabel = `${tick}${isLast ? unitSuffix : ""}`;
-    gridLines.push(
-      `  <line x1="${x.toFixed(1)}" y1="${padTop - 4}" x2="${x.toFixed(1)}" y2="${axisY}" stroke="${th.grid}" stroke-width="1"${tick > 0 ? ' stroke-dasharray="3 4"' : ""}/>`,
-      `  <text x="${x.toFixed(1)}" y="${axisY + 18}" text-anchor="${anchor}" font-family="${font}" font-size="11.5" fill="${th.axisText}">${tickLabel}</text>`,
+    if (isFirst) firstTickLabel = tickLabel;
+
+    if (isFirst) {
+      graticule.push(
+        `  <line x1="${x.toFixed(1)}" y1="${gridTop}" x2="${x.toFixed(1)}" y2="${axisY}" stroke="${th.axisLine}" stroke-width="1.2"/>`,
+      );
+    } else {
+      graticule.push(
+        `  <line x1="${x.toFixed(1)}" y1="${gridTop}" x2="${x.toFixed(1)}" y2="${axisY}" stroke="${th.gridMajor}" stroke-width="0.95"/>`,
+      );
+      for (let r = 1; r < coloredRows.length; r++) {
+        const cy = padTop + r * rowPitch;
+        graticule.push(
+          `  <path d="M ${(x - 2.5).toFixed(1)} ${cy.toFixed(1)} H ${(x + 2.5).toFixed(1)} M ${x.toFixed(1)} ${(cy - 2.5).toFixed(1)} V ${(cy + 2.5).toFixed(1)}" stroke="${th.crosshair}" stroke-width="0.9"/>`,
+        );
+      }
+    }
+
+    axisElements.push(
+      `  <line x1="${x.toFixed(1)}" y1="${(axisY - 4.5).toFixed(1)}" x2="${x.toFixed(1)}" y2="${(axisY + 4.5).toFixed(1)}" stroke="${th.tickMajor}" stroke-width="1.15"/>`,
+      `  <text x="${x.toFixed(1)}" y="${axisY + 19}" text-anchor="${anchor}" font-family="${mono}" font-size="11" fill="${th.axisText}">${tickLabel}</text>`,
+    );
+  }
+
+  axisElements.push(
+    `  <line x1="${plotLeft}" y1="${axisY}" x2="${plotRight}" y2="${axisY}" stroke="${th.axisLine}" stroke-width="1"/>`,
+  );
+  for (const mt of buildLinearMinorTicks(chart.ticks, chart.maxVal, plotWidth)) {
+    const mx = plotLeft + mt.x;
+    const tickH = mt.mid ? 4.5 : 2.8;
+    axisElements.push(
+      `  <line x1="${mx.toFixed(1)}" y1="${(axisY - tickH).toFixed(1)}" x2="${mx.toFixed(1)}" y2="${(axisY + (mt.mid ? 2.5 : 1.5)).toFixed(1)}" stroke="${th.tickMinor}" stroke-width="${mt.mid ? "1" : "0.8"}"/>`,
+    );
+  }
+  for (let i = 0; i < coloredRows.length; i++) {
+    const cy = padTop + i * rowPitch + rowPitch / 2;
+    axisElements.push(
+      `  <line x1="${plotLeft - 5}" y1="${cy.toFixed(1)}" x2="${plotLeft}" y2="${cy.toFixed(1)}" stroke="${th.tickMajor}" stroke-width="1"/>`,
     );
   }
 
   if (chart.caption) {
-    gridLines.push(
-      `  <text x="${plotLeft - 14}" y="${axisY + 18}" text-anchor="end" font-family="${font}" font-size="11" fill="${th.axisText}">${esc(chart.caption)}</text>`,
+    const firstTickHalfW = firstTickLabel.length * 3.4;
+    const captionX = plotLeft - Math.max(16, Math.ceil(firstTickHalfW + 11));
+    axisElements.push(
+      `  <text x="${captionX}" y="${axisY + 19}" text-anchor="end" font-family="${mono}" font-size="10" fill="${th.captionText}">${esc(chart.caption)}</text>`,
     );
   }
 
-  const headerAndRef = [];
+  const headerElements = [];
   if (chart.title) {
-    headerAndRef.push(
-      `  <text x="${plotLeft - 14}" y="22" text-anchor="end" font-family="${font}" font-size="12" font-weight="600" fill="${th.labelBold}">${esc(chart.title)}</text>`,
+    headerElements.push(
+      `  <text x="${plotLeft - 14}" y="24" text-anchor="end" font-family="${font}" font-size="12" font-weight="600" letter-spacing="0.02em" fill="${th.labelBold}">${esc(chart.title)}</text>`,
     );
   }
 
@@ -293,11 +430,17 @@ function renderSvg(chart, mode) {
     const refRelX = (chart.refValue / chart.maxVal) * plotWidth;
     if (refRelX >= 12 && refRelX <= plotWidth + 0.5) {
       refX = plotLeft + refRelX;
-      const refAnchor = refRelX < 24 ? "start" : refRelX > plotWidth - 36 ? "end" : "middle";
+      const badgeW = Math.ceil(chart.refLabel.length * 6.8 + 16);
+      const badgeX = Math.max(plotLeft, Math.min(plotRight - badgeW, refX - badgeW / 2));
+      const badgeCenterX = badgeX + badgeW / 2;
+      const badgeTop = 9;
+      const badgeH = 19;
+      const refLineTop = badgeTop + badgeH + 2;
       refOverlay.push(
-        `  <line x1="${refX.toFixed(1)}" y1="${padTop - 6}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refHalo}" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="4 3"/>`,
-        `  <line x1="${refX.toFixed(1)}" y1="${padTop - 6}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refLine}" stroke-opacity="${th.refLineOpacity}" stroke-width="1.5" stroke-dasharray="4 3"/>`,
-        `  <text x="${refX.toFixed(1)}" y="22" text-anchor="${refAnchor}" font-family="${font}" font-size="11.5" font-weight="600" fill="${th.refText}">${esc(chart.refLabel)}</text>`,
+        `  <line x1="${refX.toFixed(1)}" y1="${refLineTop}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refGlow}" stroke-opacity="0.65" stroke-width="3" stroke-dasharray="5 3" filter="url(#ref-glow)"/>`,
+        `  <line x1="${refX.toFixed(1)}" y1="${refLineTop}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refLine}" stroke-opacity="0.92" stroke-width="1.3" stroke-dasharray="5 3"/>`,
+        `  <rect x="${badgeX.toFixed(1)}" y="${badgeTop}" width="${badgeW.toFixed(1)}" height="${badgeH}" rx="4" fill="${th.refBadgeBg}" stroke="${th.refBadgeStroke}" stroke-width="1"/>`,
+        `  <text x="${badgeCenterX.toFixed(1)}" y="22" text-anchor="middle" font-family="${mono}" font-size="10.5" font-weight="600" fill="${th.refText}">${esc(chart.refLabel)}</text>`,
       );
     }
   }
@@ -306,35 +449,45 @@ function renderSvg(chart, mode) {
   const bars = [];
   const rowTexts = [];
   coloredRows.forEach((row, i) => {
+    const p = NEON_PALETTE[row.color];
     const isBold = i === firstBoldIdx;
     const rowTop = padTop + i * rowPitch;
     const barY = rowTop + (rowPitch - barHeight) / 2;
-    const textY = barY + barHeight / 2 + 4.5;
+    const textY = barY + barHeight / 2 + 4.3;
     const rawW = (row.value / chart.maxVal) * plotWidth;
-    const barW = Math.max(rawW, 8);
-    const valX = plotLeft + barW + 10;
+    const barW = Math.max(rawW, 10);
+    const valX = plotLeft + barW + 11;
     const valStr = row.display || `${row.value.toFixed(2)} ${chart.unit}`;
 
-    const labelEl = `  <text x="${plotLeft - 14}" y="${textY.toFixed(1)}" text-anchor="end" font-family="${font}" font-size="13" font-weight="${isBold ? "600" : "400"}" fill="${isBold ? th.labelBold : th.label}">${esc(row.label)}</text>`;
-    const trackEl = `  <rect x="${plotLeft}" y="${barY.toFixed(1)}" width="${plotWidth}" height="${barHeight}" rx="6" fill="${th.track}"/>`;
-    const fillEl = `  <rect x="${plotLeft}" y="${barY.toFixed(1)}" width="${barW.toFixed(1)}" height="${barHeight}" rx="6" fill="url(#grad-${row.color})"/>`;
-    const valEl = `  <text x="${valX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="start" font-family="${mono}" font-size="12.5" font-weight="${isBold ? "600" : "500"}" fill="${isBold ? th.value : th.valueMuted}">${esc(valStr)}</text>`;
-
-    if (refOverlay.length > 0) {
-      bars.push(trackEl, fillEl);
-      rowTexts.push(labelEl);
-      const valW = valStr.length * 7.6;
-      if (refX !== null && refX >= valX - 4 && refX <= valX + valW + 4) {
-        const bgX = valX - 3;
-        const bgW = Math.min(plotLeft + plotWidth - bgX, valW + 6);
-        rowTexts.push(
-          `  <rect x="${bgX.toFixed(1)}" y="${(barY + 2).toFixed(1)}" width="${bgW.toFixed(1)}" height="${barHeight - 4}" rx="3" fill="${th.track}"/>`,
-        );
-      }
-      rowTexts.push(valEl);
-    } else {
-      bars.push(labelEl, trackEl, fillEl, valEl);
+    bars.push(
+      `  <rect x="${plotLeft}" y="${barY.toFixed(1)}" width="${plotWidth}" height="${barHeight}" rx="5" fill="${th.trackFill}" fill-opacity="0.65" stroke="${th.trackStroke}" stroke-width="0.75"/>`,
+      `  <rect x="${(plotLeft + 0.8).toFixed(1)}" y="${(barY + 0.8).toFixed(1)}" width="${(barW - 1.6).toFixed(1)}" height="${(barHeight - 1.6).toFixed(1)}" rx="4.5" fill="none" stroke="${p.glow}" stroke-width="${isBold ? "3.4" : "2.5"}" stroke-opacity="${isBold ? th.glowOpBold : th.glowOp}" filter="url(#${isBold ? "neon-glow-strong" : "neon-glow"})"/>`,
+      `  <rect x="${(plotLeft + 0.8).toFixed(1)}" y="${(barY + 0.8).toFixed(1)}" width="${(barW - 1.6).toFixed(1)}" height="${(barHeight - 1.6).toFixed(1)}" rx="4.5" fill="url(#fill-${row.color}${isBold ? "-bold" : ""})"/>`,
+    );
+    if (barW > 18) {
+      bars.push(
+        `  <line x1="${(plotLeft + 5).toFixed(1)}" y1="${(barY + 2.3).toFixed(1)}" x2="${(plotLeft + barW - 5).toFixed(1)}" y2="${(barY + 2.3).toFixed(1)}" stroke="${p.stroke1}" stroke-opacity="${th.sheenOp}" stroke-width="0.9" stroke-linecap="round"/>`,
+      );
     }
+    bars.push(
+      `  <rect x="${(plotLeft + 0.8).toFixed(1)}" y="${(barY + 0.8).toFixed(1)}" width="${(barW - 1.6).toFixed(1)}" height="${(barHeight - 1.6).toFixed(1)}" rx="4.5" fill="none" stroke="url(#stroke-${row.color})" stroke-width="${isBold ? "1.75" : "1.5"}"/>`,
+    );
+
+    rowTexts.push(
+      `  <text x="${plotLeft - 14}" y="${textY.toFixed(1)}" text-anchor="end" font-family="${font}" font-size="13" font-weight="${isBold ? "650" : "400"}" fill="${isBold ? th.labelBold : th.label}">${esc(row.label)}</text>`,
+    );
+
+    const valW = valStr.length * 7.6;
+    if (refX !== null && refX >= valX - 5 && refX <= valX + valW + 5) {
+      const bgX = valX - 4;
+      const bgW = Math.min(plotRight - bgX, valW + 8);
+      rowTexts.push(
+        `  <rect x="${bgX.toFixed(1)}" y="${(barY + 2).toFixed(1)}" width="${bgW.toFixed(1)}" height="${barHeight - 4}" rx="3" fill="${th.valBackdrop}"/>`,
+      );
+    }
+    rowTexts.push(
+      `  <text x="${valX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="start" font-family="${mono}" font-size="12.5" font-weight="${isBold ? "650" : "500"}" fill="${isBold ? p.text : th.valueMuted}">${esc(valStr)}</text>`,
+    );
   });
 
   return [
@@ -342,9 +495,12 @@ function renderSvg(chart, mode) {
     `  <defs>`,
     ...defs,
     `  </defs>`,
-    `  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="12" fill="${th.bg}" stroke="${th.border}"/>`,
-    ...gridLines,
-    ...headerAndRef,
+    `  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="12" fill="url(#dso-bg)" stroke="${th.border}" stroke-width="1"/>`,
+    ...graticule,
+    `  <rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" rx="11" fill="none" stroke="${th.innerBorder}" stroke-opacity="0.35" stroke-width="0.75"/>`,
+    `  <path d="${brackets}" fill="none" stroke="${th.bracket}" stroke-width="1.1" stroke-linecap="square"/>`,
+    ...axisElements,
+    ...headerElements,
     ...bars,
     ...refOverlay,
     ...rowTexts,
@@ -434,18 +590,16 @@ function stampSvgReferences(markdown, readmePath, renderedSvgs) {
 const renderedSvgs = new Map();
 const staleSvgs = [];
 for (const chart of CHARTS) {
-  for (const mode of ["dark", "light"]) {
-    const fileName = `${chart.id}-${mode}.svg`;
-    const outPath = join(OUT_DIR, fileName);
-    const rendered = renderSvg(chart, mode);
-    renderedSvgs.set(resolve(outPath), rendered);
-    if (checkOnly) {
-      const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
-      if (current !== rendered) staleSvgs.push(fileName);
-    } else {
-      const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
-      if (current !== rendered) writeFileSync(outPath, rendered);
-    }
+  const fileName = `${chart.id}.svg`;
+  const outPath = join(OUT_DIR, fileName);
+  const rendered = renderSvg(chart);
+  renderedSvgs.set(resolve(outPath), rendered);
+  if (checkOnly) {
+    const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
+    if (current !== rendered) staleSvgs.push(fileName);
+  } else {
+    const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
+    if (current !== rendered) writeFileSync(outPath, rendered);
   }
 }
 
@@ -466,8 +620,8 @@ if (checkOnly) {
     }
     process.exit(1);
   }
-  console.log(`README charts: ${CHARTS.length * 2} SVGs and README.md cache-busting refs up to date.`);
+  console.log(`README charts: ${CHARTS.length} SVGs and README.md cache-busting refs up to date.`);
 } else {
   if (stampedReadme !== currentReadme) writeFileSync(README_PATH, stampedReadme);
-  console.log(`Generated ${CHARTS.length * 2} SVGs in ${OUT_DIR} and synced README.md cache-busting refs`);
+  console.log(`Generated ${CHARTS.length} SVGs in ${OUT_DIR} and synced README.md cache-busting refs`);
 }

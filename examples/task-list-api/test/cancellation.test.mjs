@@ -25,7 +25,7 @@ test('compiled killFiber drains the HTTP handler before releasing its outer reso
     cpSync(join(root, 'test/cancellation.' + extension), join(workspace, 'src/Test/Cancellation.' + extension));
     cpSync(join(root, 'src/Example/HTTP.' + extension), join(workspace, 'src/Example/HTTP.' + extension));
   }
-  const overrides = [...new Set([...corePackages(compiler), 'node-process'])];
+  const overrides = [...new Set([...corePackages(compiler), 'node-buffer', 'node-event-emitter', 'node-process', 'node-streams'])];
   const snapshots = join(workspace, '.spago/ports');
   const excluded = new Set(['.git', '.spago', '.cache', '.build', 'node_modules', 'output', 'output.bak']);
   for (const name of overrides) cpSync(join(libraries, 'gopurs-' + name), join(snapshots, 'gopurs-' + name), {

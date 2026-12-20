@@ -290,7 +290,9 @@ isPureConstantExpr = case _ of
   GoInt _ -> true
   GoString _ -> true
   GoPrefixOp "-" inner -> isPureConstantExpr inner
-  GoRaw { text, imports } -> Array.null imports && (text == "true" || text == "false" || isNumericLiteral text)
+  GoRaw { text, imports } ->
+    (Array.null imports || imports == [ "gopurs/output/gopurs_runtime" ])
+      && (text == "true" || text == "false" || isNumericLiteral text || isPureConstSliceLiteral text)
   GoCall (GoVar name) [ arg ] | name == "int64" || name == "float64" -> isPureConstantExpr arg
   GoCall (GoSelector (GoVar "gopurs_runtime") fn) args -> case fn, args of
     "Int", [ a ] -> isPureConstantExpr a
@@ -299,6 +301,9 @@ isPureConstantExpr = case _ of
     "Str", [ a ] -> isPureConstantExpr a
     "StrWithCodeUnits", [ a, b ] -> isPureConstantExpr a && isPureConstantExpr b
     "NegativeZero", [] -> true
+    "FloatArray", [ a ] -> isPureConstantExpr a
+    "StringArray", [ a ] -> isPureConstantExpr a
+    "BoxTypedSlice", [ a, GoRef (SymbolReference _) ] -> isPureConstantExpr a
     "InternRecordShape", xs -> Array.all isPureConstantExpr xs
     "InternRecordKeys1", xs -> Array.all isPureConstantExpr xs
     "InternRecordKeys2", xs -> Array.all isPureConstantExpr xs
@@ -311,6 +316,8 @@ isPureConstantExpr = case _ of
     "NaN", [] -> true
     "Inf", [ a ] -> isPureConstantExpr a
     _, _ -> false
+  GoBoxIntArray inner -> isPureConstantExpr inner
+  GoRecordDict (TypeRecord _) props -> Array.all (\(Tuple _ e) -> isPureConstantExpr e) props
   GoBoxStructPointer _ inner -> isPureConstantExpr inner
   GoConstructor "" _ _ args -> Array.all isPureConstantExpr args
   _ -> false
@@ -333,6 +340,206 @@ isNumericLiteral text =
     (map fromEnum (CodePoints.toCodePointArray text)) && case Array.head (map fromEnum (CodePoints.toCodePointArray text)) of
       Just first -> (first >= 48 && first <= 57) || first == 45
       Nothing -> false
+
+-- Strict lexical validator for pure constant native Go slice literals emitted
+-- by LiteralExprs.array (scalar slices and flat scalar-field struct slices).
+-- Fails closed on any variable reference, function call, or package selector.
+isPureConstSliceLiteral :: String -> Boolean
+isPureConstSliceLiteral raw =
+  let s = String.trim raw
+  in case String.stripSuffix (Pattern "}") s of
+    Nothing -> false
+    Just withoutClose ->
+      case String.stripPrefix (Pattern "[]int64{") withoutClose of
+        Just body -> checkScalarList isConstInt64Expr body
+        Nothing -> case String.stripPrefix (Pattern "[]float64{") withoutClose of
+          Just body -> checkScalarList isConstFloat64Expr body
+          Nothing -> case String.stripPrefix (Pattern "[]bool{") withoutClose of
+            Just body -> checkScalarList isConstBoolExpr body
+            Nothing -> case String.stripPrefix (Pattern "[]string{") withoutClose of
+              Just body -> checkConstStringList body
+              Nothing -> case String.stripPrefix (Pattern "[]struct{") withoutClose of
+                Just rest -> checkConstStructSlice rest
+                Nothing -> false
+  where
+  isIntLiteral txt =
+    let cps = map fromEnum (CodePoints.toCodePointArray txt)
+    in case Array.uncons cps of
+      Nothing -> false
+      Just { head, tail } ->
+        if head == 45 then not (Array.null tail) && Array.all (\c -> c >= 48 && c <= 57) tail
+        else (head >= 48 && head <= 57) && Array.all (\c -> c >= 48 && c <= 57) tail
+
+  isConstInt64Expr part =
+    let p = String.trim part
+    in case String.stripPrefix (Pattern "int64(") p >>= String.stripSuffix (Pattern ")") of
+      Just inner -> isIntLiteral (String.trim inner)
+      Nothing -> isIntLiteral p
+
+  isConstFloat64Expr part =
+    let p = String.trim part
+    in p == "gopurs_runtime.NegativeZero()"
+      || case String.stripPrefix (Pattern "float64(") p >>= String.stripSuffix (Pattern ")") of
+           Just inner -> isNumericLiteral (String.trim inner)
+           Nothing -> isNumericLiteral p
+
+  isConstBoolExpr part =
+    let p = String.trim part
+    in p == "true" || p == "false"
+
+  isConstScalarFieldExpr part =
+    isConstInt64Expr part || isConstFloat64Expr part || isConstBoolExpr part || isSingleQuotedGoString (String.trim part)
+
+  checkScalarList :: (String -> Boolean) -> String -> Boolean
+  checkScalarList pred body =
+    let trimmed = String.trim body
+    in if trimmed == "" then true
+       else Array.all pred (String.split (Pattern ",") trimmed)
+
+  isSingleQuotedGoString :: String -> Boolean
+  isSingleQuotedGoString txt =
+    let
+      cps = map fromEnum (CodePoints.toCodePointArray txt)
+      n = Array.length cps
+      go idx esc
+        | idx >= n - 1 = not esc
+        | otherwise = case Array.index cps idx of
+            Nothing -> false
+            Just c ->
+              if esc then go (idx + 1) false
+              else if c == 92 then go (idx + 1) true
+              else if c == 34 || c == 10 || c == 13 then false
+              else go (idx + 1) false
+    in n >= 2
+      && Array.index cps 0 == Just 34
+      && Array.index cps (n - 1) == Just 34
+      && go 1 false
+
+  checkConstStringList :: String -> Boolean
+  checkConstStringList body =
+    let cps = map fromEnum (CodePoints.toCodePointArray (String.trim body))
+        n = Array.length cps
+    in if n == 0 then true
+       else scanStrings cps n 0
+
+  scanStrings :: Array Int -> Int -> Int -> Boolean
+  scanStrings cps n startIdx =
+    let i = skipWs cps n startIdx
+    in if i >= n then false
+       else if Array.index cps i /= Just 34 then false
+       else case scanQuoted cps n (i + 1) false of
+         Nothing -> false
+         Just afterQuote ->
+           let j = skipWs cps n afterQuote
+           in if j >= n then true
+              else if Array.index cps j == Just 44 then scanStrings cps n (j + 1)
+              else false
+
+  skipWs :: Array Int -> Int -> Int -> Int
+  skipWs cps n idx = case Array.index cps idx of
+    Just c | c == 32 || c == 9 || c == 10 || c == 13 -> skipWs cps n (idx + 1)
+    _ -> idx
+
+  scanQuoted :: Array Int -> Int -> Int -> Boolean -> Maybe Int
+  scanQuoted cps n idx esc
+    | idx >= n = Nothing
+    | otherwise = case Array.index cps idx of
+        Nothing -> Nothing
+        Just c ->
+          if esc then scanQuoted cps n (idx + 1) false
+          else if c == 92 then scanQuoted cps n (idx + 1) true
+          else if c == 34 then Just (idx + 1)
+          else if c == 10 || c == 13 then Nothing
+          else scanQuoted cps n (idx + 1) false
+
+  checkConstStructSlice :: String -> Boolean
+  checkConstStructSlice rest = case String.indexOf (Pattern "}{") rest of
+    Nothing -> false
+    Just idx ->
+      let
+        fieldsText = String.take idx rest
+        elemBody = String.trim (String.drop (idx + 2) rest)
+        elemPrefix = "struct{" <> fieldsText <> "}{"
+      in
+        isSimpleScalarStructFields fieldsText &&
+          (if elemBody == "" then true else scanStructElems elemPrefix elemBody)
+
+  isSimpleScalarStructFields :: String -> Boolean
+  isSimpleScalarStructFields fieldsText =
+    let
+      lines = Array.filter (\l -> l /= "") (map String.trim (String.split (Pattern "\n") fieldsText))
+      validField line = case String.split (Pattern " ") line of
+        [ fname, ftype ] ->
+          String.take 2 fname == "P_"
+            && (ftype == "int64" || ftype == "float64" || ftype == "bool" || ftype == "string" || ftype == "uint32")
+        _ -> false
+    in not (Array.null lines) && Array.all validField lines
+
+  scanStructElems :: String -> String -> Boolean
+  scanStructElems elemPrefix remaining =
+    case String.stripPrefix (Pattern elemPrefix) (String.trim remaining) of
+      Nothing -> false
+      Just afterPrefix ->
+        case findClosingBraceOutsideStrings afterPrefix of
+          Nothing -> false
+          Just closeIdx ->
+            let
+              fieldVals = String.take closeIdx afterPrefix
+              rest = String.trim (String.drop (closeIdx + 1) afterPrefix)
+              valsOk = checkFieldValues fieldVals
+            in
+              if not valsOk then false
+              else if rest == "" then true
+              else case String.stripPrefix (Pattern ",") rest of
+                Just nextElems -> scanStructElems elemPrefix nextElems
+                Nothing -> false
+
+  findClosingBraceOutsideStrings :: String -> Maybe Int
+  findClosingBraceOutsideStrings txt = go 0 false false
+    where
+    cps = map fromEnum (CodePoints.toCodePointArray txt)
+    n = Array.length cps
+    go idx inStr esc
+      | idx >= n = Nothing
+      | otherwise = case Array.index cps idx of
+          Nothing -> Nothing
+          Just c ->
+            if inStr then
+              if esc then go (idx + 1) true false
+              else if c == 92 then go (idx + 1) true true
+              else if c == 34 then go (idx + 1) false false
+              else go (idx + 1) true false
+            else if c == 34 then go (idx + 1) true false
+            else if c == 125 then Just idx
+            else if c == 123 then Nothing
+            else go (idx + 1) false false
+
+  checkFieldValues :: String -> Boolean
+  checkFieldValues body =
+    let
+      rawCps = CodePoints.toCodePointArray body
+      cps = map fromEnum rawCps
+      n = Array.length cps
+      go startIdx idx inStr esc acc
+        | idx >= n =
+            if inStr then Nothing
+            else Just (Array.snoc acc (CodePoints.fromCodePointArray (Array.slice startIdx n rawCps)))
+        | otherwise = case Array.index cps idx of
+            Nothing -> Nothing
+            Just c ->
+              if inStr then
+                if esc then go startIdx (idx + 1) true false acc
+                else if c == 92 then go startIdx (idx + 1) true true acc
+                else if c == 34 then go startIdx (idx + 1) false false acc
+                else go startIdx (idx + 1) true false acc
+              else if c == 34 then go startIdx (idx + 1) true false acc
+              else if c == 44 then
+                let part = CodePoints.fromCodePointArray (Array.slice startIdx idx rawCps)
+                in go (idx + 1) (idx + 1) false false (Array.snoc acc part)
+              else go startIdx (idx + 1) false false acc
+    in case go 0 0 false false [] of
+      Nothing -> false
+      Just xs -> not (Array.null xs) && Array.all isConstScalarFieldExpr xs
 
 isRuntimeFuncName :: String -> Boolean
 isRuntimeFuncName = case _ of

@@ -11,6 +11,9 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Intrinsics.ArrayIntrinsics.Source (borrowedArraySource, borrowedArraySourceWith)
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoGpu as AutoGpu
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoPar as AutoPar
+import Gopurs.Intrinsics.ArrayIntrinsics.ExplainRouting as ExplainRouting
 import Gopurs.Intrinsics.ArrayIntrinsics.Callback as Callback
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
@@ -19,7 +22,7 @@ import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, 
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level)
 import Gopurs.Intrinsics.ArrayIntrinsics.Common (isNullaryPointerAdtSeed, isWholePointerAdt, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
@@ -114,7 +117,9 @@ emitInlineFoldLambda translate context nextId args = do
                 emitFoldMapToUnfoldable translate context setup mArg tupleInfo
           _ -> case matchArrayZip context.modNameStr arrArg of
             Just zipInfo -> emitFoldArrayZip translate context setup zipInfo
-            Nothing -> emitFoldGenericArray translate context setup arrArg
+            Nothing -> case matchArrayRange arrArg of
+              Just rg -> emitFoldArrayRange translate context setup rg
+              Nothing -> emitFoldGenericArray translate context setup arrArg
 
 prepareFoldSetup
   :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr
@@ -901,6 +906,40 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
           TypeString -> true
           TypeUint32 -> true
           _ -> false
+        mbAssocPar =
+          ExplainRouting.reportFoldOp context accTy setup.cbBody $
+            if accTy == TypeInt64 then AutoPar.analyzeAssocIntFold context setup.accParam setup.cbBody
+            else Nothing
+        mkParFoldStmt assoc target elemReadStmts bodyStmts nextAcc =
+          let
+            loName = "__par_lo_" <> suffix
+            hiName = "__par_hi_" <> suffix
+            seedName = "__par_seed_" <> suffix
+            accLocal = "__par_acc_" <> suffix
+            idxName = "__par_i_" <> suffix
+            parInner =
+              [ GoAssign accSnapName (GoVar accLocal)
+              , GoMutate "_" (GoVar accSnapName)
+              ]
+              <> elemReadStmts idxName
+              <> bodyStmts
+              <> [ GoMutate accLocal nextAcc ]
+          in
+            GoMutate resGoName $ GoCall (GoSelector (GoVar "gopurs_runtime") "ParFoldInt64")
+              [ GoCall (GoVar "len") [ rawGo target ]
+              , GoInt assoc.par.minLen
+              , GoString assoc.op.opName
+              , GoVar resGoName
+              , GoCall (GoVar "int64") [ GoInt assoc.op.identity ]
+              , rawGo assoc.op.combineFn
+              , GoFuncLit
+                  [ Tuple loName TypeInt64, Tuple hiName TypeInt64, Tuple seedName TypeInt64 ]
+                  [ GoAssign accLocal (GoVar seedName)
+                  , GoForRange (idxName <> " := " <> loName <> "; " <> idxName <> " < " <> hiName <> "; " <> idxName <> "++") parInner
+                  ]
+                  (GoVar accLocal)
+                  TypeInt64
+              ]
         iifeBodyStmts =
           if rArr.exprType == TypeValue && effectiveRequestedElement == Just TypeInt64 && not needsElemCoerce && isScalarAcc then
             let
@@ -913,29 +952,58 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
                 <> [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32Name ]), GoMutate "_" (GoVar vName) ]
                 <> flattenStmts rBody32.stmts
                 <> [ GoMutate resGoName nextAcc32 ]
+              arm32 = case mbAssocPar of
+                Nothing ->
+                  [ GoForRange ("_, " <> v32Name <> " := range " <> i32SliceName) loopStmts32 ]
+                Just assoc ->
+                  [ mkParFoldStmt assoc i32SliceName
+                      (\idx -> [ GoAssign vName (GoCall (GoVar "int64") [ GoIndex (GoVar i32SliceName) (GoVar idx) ]), GoMutate "_" (GoVar vName) ])
+                      (flattenStmts rBody32.stmts)
+                      nextAcc32
+                  ]
+              armFallback = case mbAssocPar of
+                Nothing ->
+                  [ source.assignment
+                  , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+                  ]
+                Just assoc ->
+                  [ source.assignment
+                  , mkParFoldStmt assoc source.target
+                      (\idx -> [ GoAssign vName (GoIndex (GoVar source.target) (GoVar idx)) ] <> elemBindStmts)
+                      (flattenStmts rBody.stmts)
+                      nextAccExpr
+                  ]
             in
               { stmts:
                   [ GoAssign arrValName rArr.expr
                   , GoMutate "_" (GoVar arrValName)
                   , GoAssign resGoName setup.initExpr
                   , GoIfElse (rawGo (i32SliceName <> ", " <> i32OkName <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> i32OkName))
-                      [ GoForRange ("_, " <> v32Name <> " := range " <> i32SliceName) loopStmts32 ]
-                      [ source.assignment
-                      , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
-                      ]
+                      arm32
+                      armFallback
                   ]
               , nextId: rBody32.nextId
               }
           else
-            { stmts:
-                [ GoAssign arrValName rArr.expr
-                , GoMutate "_" (GoVar arrValName)
-                , GoAssign resGoName setup.initExpr
-                , source.assignment
-                , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
-                ]
-            , nextId: rBody.nextId
-            }
+            let
+              foldLoopStmt = case mbAssocPar of
+                Nothing ->
+                  GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+                Just assoc ->
+                  mkParFoldStmt assoc source.target
+                    (\idx -> [ GoAssign vName (GoIndex (GoVar source.target) (GoVar idx)) ] <> elemBindStmts)
+                    (flattenStmts rBody.stmts)
+                    nextAccExpr
+            in
+              { stmts:
+                  [ GoAssign arrValName rArr.expr
+                  , GoMutate "_" (GoVar arrValName)
+                  , GoAssign resGoName setup.initExpr
+                  , source.assignment
+                  , foldLoopStmt
+                  ]
+              , nextId: rBody.nextId
+              }
         foldExpr = GoCall (GoFuncLit [] iifeBodyStmts.stmts (GoVar resGoName) accTy) []
       in
         Just
@@ -944,3 +1012,209 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
           , exprType: accTy
           , nextId: iifeBodyStmts.nextId
           }
+
+matchArrayRange :: TcoExpr -> Maybe { lo :: TcoExpr, hi :: TcoExpr }
+matchArrayRange expr =
+  let
+    isRangeVar fn = case unwrapTcoExpr fn of
+      Var (Qualified (Just (ModuleName "Data.Array")) (Ident n)) -> n == "range" || n == "rangeImpl"
+      _ -> false
+  in case unwrapTcoExpr expr of
+    UncurriedApp fn [ lo, hi ] | isRangeVar fn -> Just { lo, hi }
+    App _ _ ->
+      let Tuple sFn sArgs = collectGoSpine expr
+      in case getGoSpineArgs sArgs of
+        [ lo, hi ] | isRangeVar sFn -> Just { lo, hi }
+        _ -> Nothing
+    _ -> Nothing
+
+emitFoldArrayRange :: TranslateExpr -> ExprContext -> FoldSetup -> { lo :: TcoExpr, hi :: TcoExpr } -> Maybe ExprResult
+emitFoldArrayRange translate context@{ codegenStateRef, modNameStr } setup { lo, hi } =
+  let
+    rLo = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) setup.rInit.nextId lo
+    rHi = translate ((childContext context Nothing) { mbExpectedGoType = Just TypeInt64 }) rLo.nextId hi
+    loExpr = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
+    hiExpr = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
+    sfx = show rHi.nextId
+    loName = "rf_lo_" <> sfx
+    hiName = "rf_hi_" <> sfx
+    stepName = "rf_step_" <> sfx
+    lenName = "rf_len_" <> sfx
+    resName = "rf_res_" <> sfx
+    accSnap = "rf_acc_" <> sfx
+    iName = "rf_i_" <> sfx
+    vName = "rf_v_" <> sfx
+    Tuple accId accLvl = setup.accParam
+    Tuple elemId elemLvl = setup.elemParam
+    accTy = setup.initTy
+    bodyBound =
+      Map.insert (localId elemId elemLvl) { name: vName, goType: TypeInt64 }
+        (Map.insert (localId accId accLvl) { name: accSnap, goType: accTy } context.bound)
+    bodyCtx = (childContext (context { bound = bodyBound }) setup.seedExprTy)
+      { mbExpectedGoType = if accTy == TypeValue then Nothing else Just accTy }
+    rBody = translate bodyCtx (rHi.nextId + 1) setup.cbBody
+    compatible = case accTy of
+      TypeValue -> true
+      TypeInt64 -> rBody.exprType == TypeInt64 || rBody.exprType == TypeValue
+      TypeFloat64 -> rBody.exprType == TypeFloat64 || rBody.exprType == TypeValue
+      TypeBool -> rBody.exprType == TypeBool || rBody.exprType == TypeValue
+      TypeString -> rBody.exprType == TypeString || rBody.exprType == TypeValue
+      TypeRecord _ -> rBody.exprType == accTy || rBody.exprType == TypeValue
+      _ -> rBody.exprType == accTy
+  in if not compatible then Nothing
+     else
+       let
+         nextAccExpr =
+           if accTy == TypeValue then boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+           else coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+         seqLoopStmts =
+           [ GoAssign accSnap (GoVar resName)
+           , GoMutate "_" (GoVar accSnap)
+           , GoAssign vName (rawGo (loName <> " + " <> iName <> "*" <> stepName))
+           , GoMutate "_" (GoVar vName)
+           ] <> flattenStmts rBody.stmts <> [ GoMutate resName nextAccExpr ]
+         seqLoop = GoForRange (iName <> " := int64(0); " <> iName <> " < " <> lenName <> "; " <> iName <> "++") seqLoopStmts
+
+         mbScalarPar =
+           if accTy == TypeInt64 then
+             ExplainRouting.reportFoldOp context accTy setup.cbBody (AutoPar.analyzeAssocIntFold context setup.accParam setup.cbBody)
+           else Nothing
+
+         mbRecPar = case mbScalarPar of
+           Just _ -> Nothing
+           Nothing -> AutoGpu.matchRecordAssocInfo context setup.accParam setup.cbBody accTy
+
+         -- Tier-2 CPU execution (ParFoldInt64 / ParFilterChunks for flat records / 1c seq)
+         cpuExecStmts = case mbScalarPar of
+           Just assoc ->
+             let
+               pLo = "__par_lo_" <> sfx
+               pHi = "__par_hi_" <> sfx
+               pSeed = "__par_seed_" <> sfx
+               pInner =
+                 [ GoAssign accSnap (GoVar resName)
+                 , GoMutate "_" (GoVar accSnap)
+                 , GoAssign vName (rawGo (loName <> " + " <> iName <> "*" <> stepName))
+                 , GoMutate "_" (GoVar vName)
+                 ] <> flattenStmts rBody.stmts <> [ GoMutate resName nextAccExpr ]
+             in
+               [ GoMutate resName
+                   (GoCall (GoSelector (GoVar "gopurs_runtime") "ParFoldInt64")
+                     [ GoCall (GoVar "int") [ GoVar lenName ]
+                     , GoInt assoc.par.minLen
+                     , GoString (assoc.op.opName <> "-range")
+                     , GoVar resName
+                     , GoInt assoc.op.identity
+                     , rawGo assoc.op.combineFn
+                     , GoFuncLit [ Tuple pLo TypeInt64, Tuple pHi TypeInt64, Tuple pSeed TypeInt64 ]
+                         [ GoAssign resName (GoVar pSeed)
+                         , GoForRange (iName <> " := " <> pLo <> "; " <> iName <> " < " <> pHi <> "; " <> iName <> "++") pInner
+                         ]
+                         (GoVar resName)
+                         TypeInt64
+                     ])
+               ]
+           Nothing -> case mbRecPar of
+             Just recPar ->
+               let
+                 pLo = "__par_lo_" <> sfx
+                 pHi = "__par_hi_" <> sfx
+                 pPartials = "__par_recs_" <> sfx
+                 pChunk = "__par_rec_" <> sfx
+                 idRec = GoRecordDict accTy (map (\f -> Tuple f.fieldName (rawGo ("int64(" <> show (AutoGpu.foldOpIdentity f.assocOp) <> ")"))) recPar.fieldOps)
+                 pInner =
+                   [ GoAssign accSnap (GoVar resName)
+                   , GoMutate "_" (GoVar accSnap)
+                   , GoAssign vName (rawGo (loName <> " + " <> iName <> "*" <> stepName))
+                   , GoMutate "_" (GoVar vName)
+                   ] <> flattenStmts rBody.stmts <> [ GoMutate resName nextAccExpr ]
+                 combProps = map (\f ->
+                   Tuple f.fieldName
+                     (GoCall (rawGo (AutoGpu.foldOpGoCombine f.assocOp))
+                       [ GoRecordFieldAccess (GoVar resName) f.fieldName
+                       , GoRecordFieldAccess (GoVar pChunk) f.fieldName
+                       ])) recPar.fieldOps
+               in
+                 [ GoAssign pPartials
+                     (GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "ParFilterChunks") [ accTy ])
+                       [ GoCall (GoVar "int") [ GoVar lenName ]
+                       , GoInt recPar.par.minLen
+                       , GoString "foldl-rec-range"
+                       , GoFuncLit [ Tuple pLo TypeInt64, Tuple pHi TypeInt64 ]
+                           [ GoAssign resName idRec
+                           , GoForRange (iName <> " := " <> pLo <> "; " <> iName <> " < " <> pHi <> "; " <> iName <> "++") pInner
+                           ]
+                           (rawGo ("[]" <> goTypeToStr accTy <> "{" <> resName <> "}"))
+                           (TypeNativeArray accTy)
+                       ])
+                 , GoForRange ("_, " <> pChunk <> " := range " <> pPartials)
+                     [ GoMutate resName (GoRecordDict accTy combProps) ]
+                 ]
+             Nothing -> [ seqLoop ]
+
+         -- Tier-3 Metal GPU wrapper (falls back cleanly to cpuExecStmts)
+         gpuPlan = AutoGpu.tryPlanRangeFold context setup.accParam setup.elemParam setup.cbBody accTy
+         execStmts = case gpuPlan of
+           Nothing -> cpuExecStmts
+           Just gp ->
+             let
+               outVar = "__gpu_fr_" <> sfx
+               paramsExpr = AutoGpu.emitGpuParamsBytes gp.scalars
+               Tuple initSliceExpr (Tuple opsSliceExpr unpackStmt) = case gp.foldKind, gp.outRec of
+                 AutoGpu.ScalarFold op, _ ->
+                   Tuple (rawGo ("[]int64{" <> resName <> "}"))
+                     (Tuple (rawGo ("[]byte{" <> show (AutoGpu.foldOpTagByte op) <> "}"))
+                       (GoMutate resName (GoIndex (GoVar outVar) (GoInt 0))))
+                 AutoGpu.RecordFieldsFold fOps, Just { recType } ->
+                   let
+                     inits = map (\f -> GoRecordFieldAccess (GoVar resName) f.fieldName) fOps
+                     tags = String.joinWith ", " (map (\f -> show (AutoGpu.foldOpTagByte f.assocOp)) fOps)
+                     props = Array.mapWithIndex (\idx f -> Tuple f.fieldName (GoIndex (GoVar outVar) (GoInt idx))) fOps
+                     initSlice = GoCall (rawGo "func(vs ...int64) []int64 { return vs }") inits
+                   in
+                     Tuple initSlice
+                       (Tuple (rawGo ("[]byte{" <> tags <> "}"))
+                         (GoMutate resName (GoRecordDict recType props)))
+                 _, _ ->
+                   Tuple (rawGo "nil") (Tuple (rawGo "nil") (rawGo ""))
+             in
+               [ rawGo ("var " <> outVar <> " []int64")
+               , GoIfElse (GoBinOp ">=" (GoCall (GoVar "int") [ GoVar lenName ]) (GoInt gp.minLen))
+                   [ GoMutate outVar
+                       (GoCall (GoSelector (GoVar "gopurs_runtime") "GpuTryFoldRange")
+                         [ GoString gp.kernelId
+                         , GoString gp.wgsl
+                         , rawGo ("uint32(" <> show gp.wgSize <> ")")
+                         , GoVar loName
+                         , GoVar stepName
+                         , GoCall (GoVar "int") [ GoVar lenName ]
+                         , paramsExpr
+                         , rawGo "nil"
+                         , initSliceExpr
+                         , opsSliceExpr
+                         ])
+                   ] []
+               , GoIfElse (rawGo (outVar <> " != nil"))
+                   [ unpackStmt ]
+                   cpuExecStmts
+               ]
+
+         iifeBody =
+           [ GoAssign loName loExpr
+           , GoAssign hiName hiExpr
+           , GoAssign stepName (rawGo "int64(1)")
+           , GoAssign lenName (rawGo (hiName <> " - " <> loName <> " + 1"))
+           , GoIfElse (rawGo (loName <> " > " <> hiName))
+               [ GoMutate stepName (rawGo "int64(-1)")
+               , GoMutate lenName (rawGo (loName <> " - " <> hiName <> " + 1"))
+               ] []
+           , GoAssign resName setup.initExpr
+           ] <> execStmts
+         foldExpr = GoCall (GoFuncLit [] iifeBody (GoVar resName) accTy) []
+       in
+         Just
+           { stmts: setup.rInit.stmts <> rLo.stmts <> rHi.stmts
+           , expr: foldExpr
+           , exprType: accTy
+           , nextId: rBody.nextId + 1
+           }

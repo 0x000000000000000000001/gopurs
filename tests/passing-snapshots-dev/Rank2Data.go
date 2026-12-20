@@ -15,12 +15,12 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-type Constructor_Main_Nat struct {
+type Constructor_Main_Id struct {
 	Rc uint32
 	V0 gopurs_runtime.Value
 }
 
-type Constructor_Main_Id struct {
+type Constructor_Main_Nat struct {
 	Rc uint32
 	V0 gopurs_runtime.Value
 }

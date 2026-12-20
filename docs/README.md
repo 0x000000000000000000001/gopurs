@@ -14,6 +14,7 @@ release, use the documentation at its tag.
 | Browse minimal examples (with and without FFI) | [Hello World](../examples/hello-world/README.md), [Hello FFI](../examples/hello-ffi/README.md) ([all examples](../examples/README.md)) |
 | Follow a complete HTTP/JSON/SQLite example | [Task list API](../examples/task-list-api/README.md) |
 | Find a command, flag (`--watch`, `-o`, `init`), or setting | [CLI reference](cli.md) |
+| Understand automatic 3-tier CPU and zero-CGo GPU routing | [Adaptive CPU and GPU routing](adaptive-routing.md) |
 | Fix an error or check support | [Troubleshooting](troubleshooting.md), [limitations](limitations.md) |
 | Use Nix (optional reproducible dev shell) | [Nix guide](nix.md) |
 

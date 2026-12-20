@@ -64,7 +64,7 @@ workerName modName name = "Call_local_" <> modName <> "_" <> name
 
 signature :: ExprContext -> String -> Parameters -> GoType -> FunctionInfo
 signature { modNameStr } name params result =
-  { arrayFold: Nothing, codePointFold: Nothing, reference: LocalReference (workerName modNameStr name), fArgs: map snd params, fRet: result, arity: Array.length params }
+  { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: LocalReference (workerName modNameStr name), fArgs: map snd params, fRet: result, arity: Array.length params }
 
 -- Inspect the current TCO expression, not usage annotations from an earlier
 -- IR. Saturated curried calls and exact-arity uncurried calls use the

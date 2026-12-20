@@ -72,6 +72,9 @@ powerOfTwoMask = case _ of
 
 matchGuardedMul :: GoExpr -> Maybe { left :: GoExpr, right :: GoExpr }
 matchGuardedMul = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ left, right, _ ]
+    | fn == "IntMulGuardedLeft" || fn == "IntMulGuardedRight" ->
+      Just { left, right }
   GoCall
     (GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
       [ GoIfElse _ [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" (GoVar "guardedLeft") (GoVar "guardedRight") ] ]) ] []

@@ -5,6 +5,16 @@ import (
 	sync "sync"
 )
 
+var cache_Main_testUnit gopurs_runtime.Value
+var once_Main_testUnit sync.Once
+
+func Get_Main_testUnit() gopurs_runtime.Value {
+	once_Main_testUnit.Do(func() {
+		cache_Main_testUnit = gopurs_runtime.RecordDict0()
+	})
+	return cache_Main_testUnit
+}
+
 func Get_Main_test() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_test)
 }
@@ -28,6 +38,6 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3423238824, "Constructor_Main_Test")
 }
 
-func Call_Main_test(_dollar___unused_0 gopurs_runtime.Value, a_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_test(dict_0_0 gopurs_runtime.Value, a_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return a_1
 }

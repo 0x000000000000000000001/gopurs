@@ -10,7 +10,7 @@ func Get_Main_update1() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__ffi_effect_arg_1 := gopurs_runtime.RecordGet(Call_Main_update1(gopurs_runtime.RecordDict1("foo", gopurs_runtime.StrWithCodeUnits("", 0))), "foo").StrVal()
+		__ffi_effect_arg_1 := "Foo"
 		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)

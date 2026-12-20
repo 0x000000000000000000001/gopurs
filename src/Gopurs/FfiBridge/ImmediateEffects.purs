@@ -118,7 +118,7 @@ signature owner declaration tast = do
   c <- candidate declaration tast
   let callTast = fromMaybe tast (tastForArity (Array.length declaration.args) tast)
   pure
-    { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (foreignSymbol owner (workerName declaration))
+    { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: SymbolReference (foreignSymbol owner (workerName declaration))
     , fArgs: Array.mapWithIndex (argumentType c.isFactory callTast) declaration.args
     , fRet: workerReturnType c
     , arity: Array.length declaration.args
@@ -132,7 +132,7 @@ factorySignature owner declaration tast = do
   fArgs <- traverse (\(Tuple index native) -> directArgumentType callTast index native) (Array.mapWithIndex Tuple declaration.args)
   ret <- directReturnType c.nativeResult c.result
   pure
-    { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (foreignSymbol owner declaration.name)
+    { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: SymbolReference (foreignSymbol owner declaration.name)
     , fArgs
     , fRet: TypeFunc [] ret
     , arity: Array.length declaration.args

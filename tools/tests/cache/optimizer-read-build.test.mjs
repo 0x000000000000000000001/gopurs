@@ -85,7 +85,7 @@ const metadata = withReboxFields({
   globalFunctions: Map.empty,
   classDeclsFields: Map.empty,
 });
-const codecs = ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"];
+const codecs = ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v5"];
 
 test("observed PBO reuse matches fresh generation through body, directive, absence and rank transitions", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-observed-build-")),

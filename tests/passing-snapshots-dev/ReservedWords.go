@@ -26,11 +26,11 @@ func Get_Main_p() gopurs_runtime.Value {
 }
 
 func Get_Main_f() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_f(func() struct {
 			P_type string
 		} {
-			orig := v_0_box
+			orig := _dollar_clause0_0_box
 			_ = orig
 			clone := struct {
 				P_type string
@@ -71,11 +71,11 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_f(v_0 struct {
+func Call_Main_f(_dollar_clause0_0 struct {
 	P_type string
 }) string {
 	{
-		if (v_0.P_type) == ("p") {
+		if (_dollar_clause0_0.P_type) == ("p") {
 			return "Done"
 		}
 	}

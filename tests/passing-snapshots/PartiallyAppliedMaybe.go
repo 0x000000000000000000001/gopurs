@@ -6,47 +6,47 @@ import (
 	unsafe "unsafe"
 )
 
-func Call_Main_eqMaybe___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
-	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+func Call_Main__dollar_dict_0___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
+	if _dollar_x_0.Type == 9 && _dollar_y_1.Type == 9 && _dollar_x_0.IntVal == _dollar_y_1.IntVal && _dollar_x_0.UnsafePtr == _dollar_y_1.UnsafePtr {
 		return true
 	}
 	{
-		if x_0.Type == 9 && x_0.IntVal == 930809136 && x_0.UnsafePtr == nil {
-			return (y_1.Type == 9 && y_1.IntVal == 930809136 && y_1.UnsafePtr == nil)
+		if _dollar_x_0.Type == 9 && _dollar_x_0.IntVal == 930809136 && _dollar_x_0.UnsafePtr == nil {
+			return (_dollar_y_1.Type == 9 && _dollar_y_1.IntVal == 930809136 && _dollar_y_1.UnsafePtr == nil)
 		}
 	}
 	{
-		return (x_0.Type == 9 && x_0.IntVal == 930809136 && x_0.UnsafePtr != nil) && ((y_1.Type == 9 && y_1.IntVal == 930809136 && y_1.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(y_1.UnsafePtr).V0.IntVal)))
+		return (_dollar_x_0.Type == 9 && _dollar_x_0.IntVal == 930809136 && _dollar_x_0.UnsafePtr != nil) && ((_dollar_y_1.Type == 9 && _dollar_y_1.IntVal == 930809136 && _dollar_y_1.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_y_1.UnsafePtr).V0.IntVal)))
 	}
 }
 
-var cache_Main_eqMaybe gopurs_runtime.Value
-var once_Main_eqMaybe sync.Once
+var cache_Main__dollar_dict_0 gopurs_runtime.Value
+var once_Main__dollar_dict_0 sync.Once
 
-func Get_Main_eqMaybe() gopurs_runtime.Value {
-	once_Main_eqMaybe.Do(func() {
-		cache_Main_eqMaybe = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_eqMaybe___eq(_eq_x, _eq_y))
+func Get_Main__dollar_dict_0() gopurs_runtime.Value {
+	once_Main__dollar_dict_0.Do(func() {
+		cache_Main__dollar_dict_0 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main__dollar_dict_0___eq(_eq_x, _eq_y))
 		})}))}
 	})
-	return cache_Main_eqMaybe
+	return cache_Main__dollar_dict_0
 }
 
-var cache_Main_showMaybe gopurs_runtime.Value
-var once_Main_showMaybe sync.Once
+var cache_Main__dollar_dict_1 gopurs_runtime.Value
+var once_Main__dollar_dict_1 sync.Once
 
-func Get_Main_showMaybe() gopurs_runtime.Value {
-	once_Main_showMaybe.Do(func() {
-		cache_Main_showMaybe = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_2818770644_1386611502((&Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+func Get_Main__dollar_dict_1() gopurs_runtime.Value {
+	once_Main__dollar_dict_1.Do(func() {
+		cache_Main__dollar_dict_1 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_2818770644_1386611502((&Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]{1, gopurs_runtime.Func(func(_dollar_clause0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
-				if v_0.Type == 9 && v_0.IntVal == 930809136 && v_0.UnsafePtr != nil {
-					__t0 = gopurs_runtime.Str(gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(v_0.UnsafePtr).V0.IntVal), ")"))
+				if _dollar_clause0_0.Type == 9 && _dollar_clause0_0.IntVal == 930809136 && _dollar_clause0_0.UnsafePtr != nil {
+					__t0 = gopurs_runtime.Str(gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_clause0_0.UnsafePtr).V0.IntVal), ")"))
 					goto end_branch_0
 				}
 			}
 			{
-				if v_0.Type == 9 && v_0.IntVal == 930809136 && v_0.UnsafePtr == nil {
+				if _dollar_clause0_0.Type == 9 && _dollar_clause0_0.IntVal == 930809136 && _dollar_clause0_0.UnsafePtr == nil {
 					__t0 = gopurs_runtime.StrWithCodeUnits("Nothing", 7)
 					goto end_branch_0
 				}
@@ -58,7 +58,7 @@ func Get_Main_showMaybe() gopurs_runtime.Value {
 			return __t0
 		})})))}
 	})
-	return cache_Main_showMaybe
+	return cache_Main__dollar_dict_1
 }
 
 func Get_Main_addMaybe() gopurs_runtime.Value {
@@ -95,259 +95,192 @@ func Get_Main_main() gopurs_runtime.Value {
 		partial_4_4 := refRd_val_5
 		__local_var_5_6 := gopurs_runtime.Apply(partial_4_4, gopurs_runtime.Int(int64(22)))
 		_ = __local_var_5_6
-		var __t8 bool
+		var __t8 string
 		{
-			if __local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr == nil {
-				__t8 = false
+			if __local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr != nil {
+				__t8 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_5_6.UnsafePtr).V0.IntVal), ")")
 				goto end_branch_8
 			}
 		}
 		{
-			__t8 = (__local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_5_6.UnsafePtr).V0.IntVal) == (int64(42)))
+			if __local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr == nil {
+				__t8 = "Nothing"
+				goto end_branch_8
+			}
+		}
+		{
+			__t8 = gopurs_runtime.Fail[string]("Failed pattern match")
 		}
 	end_branch_8:
-		result_6_7 := __t8
-		_ = result_6_7
-		var __t10 string
-		{
-			if __local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr != nil {
-				__t10 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_5_6.UnsafePtr).V0.IntVal), ")")
-				goto end_branch_10
-			}
-		}
+		message_6_7 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(42)), ")\x0aActual:   ", __t8)
+		_ = message_6_7
+		var __t10 bool
 		{
 			if __local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr == nil {
-				__t10 = "Nothing"
+				__t10 = false
 				goto end_branch_10
 			}
 		}
 		{
-			__t10 = gopurs_runtime.Fail[string]("Failed pattern match")
+			__t10 = (__local_var_5_6.Type == 9 && __local_var_5_6.IntVal == 930809136 && __local_var_5_6.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_5_6.UnsafePtr).V0.IntVal) == (int64(42)))
 		}
 	end_branch_10:
-		message_7_9 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(42)), ")\x0aActual:   ", __t10)
-		__local_var_8_11 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_7_9))
+		result_7_9 := __t10
+		_ = result_7_9
+		__local_var_8_11 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_6_7))
 		_ = __local_var_8_11
 		var __t14 gopurs_runtime.Value
-		if (result_6_7) != (true) {
+		if (result_7_9) != (true) {
 			__t14 = gopurs_runtime.Apply(__local_var_8_11, gopurs_runtime.Value{})
 		} else {
 			__t14 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_9_13 := __t14
-		_ = _dollar___unused_9_13
-		__ffi_effect_arg_16 := message_7_9
-		__ffi_effect_arg_17 := result_6_7
-		_dollar___unused_9_12 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_16, __ffi_effect_arg_17)
-		_ = _dollar___unused_9_12
+		_unused21_9_13 := __t14
+		_ = _unused21_9_13
+		__ffi_effect_arg_16 := message_6_7
+		__ffi_effect_arg_17 := result_7_9
+		_unused21_9_12 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_16, __ffi_effect_arg_17)
+		_ = _unused21_9_12
 		__local_var_10_18 := gopurs_runtime.Apply(partial_4_4, gopurs_runtime.Int(int64(0)))
 		_ = __local_var_10_18
-		var __t20 bool
+		var __t20 string
 		{
-			if __local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr == nil {
-				__t20 = false
+			if __local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr != nil {
+				__t20 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_10_18.UnsafePtr).V0.IntVal), ")")
 				goto end_branch_20
 			}
 		}
 		{
-			__t20 = (__local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_10_18.UnsafePtr).V0.IntVal) == (int64(20)))
+			if __local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr == nil {
+				__t20 = "Nothing"
+				goto end_branch_20
+			}
+		}
+		{
+			__t20 = gopurs_runtime.Fail[string]("Failed pattern match")
 		}
 	end_branch_20:
-		result_11_19 := __t20
-		_ = result_11_19
-		var __t22 string
-		{
-			if __local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr != nil {
-				__t22 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_10_18.UnsafePtr).V0.IntVal), ")")
-				goto end_branch_22
-			}
-		}
+		message_11_19 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(20)), ")\x0aActual:   ", __t20)
+		_ = message_11_19
+		var __t22 bool
 		{
 			if __local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr == nil {
-				__t22 = "Nothing"
+				__t22 = false
 				goto end_branch_22
 			}
 		}
 		{
-			__t22 = gopurs_runtime.Fail[string]("Failed pattern match")
+			__t22 = (__local_var_10_18.Type == 9 && __local_var_10_18.IntVal == 930809136 && __local_var_10_18.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_10_18.UnsafePtr).V0.IntVal) == (int64(20)))
 		}
 	end_branch_22:
-		message_12_21 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(20)), ")\x0aActual:   ", __t22)
-		__local_var_13_23 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_12_21))
+		result_12_21 := __t22
+		_ = result_12_21
+		__local_var_13_23 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_11_19))
 		_ = __local_var_13_23
 		var __t26 gopurs_runtime.Value
-		if (result_11_19) != (true) {
+		if (result_12_21) != (true) {
 			__t26 = gopurs_runtime.Apply(__local_var_13_23, gopurs_runtime.Value{})
 		} else {
 			__t26 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_14_25 := __t26
-		_ = _dollar___unused_14_25
-		__ffi_effect_arg_28 := message_12_21
-		__ffi_effect_arg_29 := result_11_19
-		_dollar___unused_14_24 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_28, __ffi_effect_arg_29)
-		_ = _dollar___unused_14_24
+		_unused21_14_25 := __t26
+		_ = _unused21_14_25
+		__ffi_effect_arg_28 := message_11_19
+		__ffi_effect_arg_29 := result_12_21
+		_unused27_14_24 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_28, __ffi_effect_arg_29)
+		_ = _unused27_14_24
 		__local_var_15_30 := gopurs_runtime.Apply(partial_4_4, gopurs_runtime.Int(int64(-1)))
 		_ = __local_var_15_30
-		var __t35 bool
-		{
-			if __local_var_15_30.Type == 9 && __local_var_15_30.IntVal == 930809136 && __local_var_15_30.UnsafePtr == nil {
-				var __t_tag_32 struct {
-					V0 int64
-					V1 bool
-				} = struct {
-					V0 int64
-					V1 bool
-				}{int64(0), false}
-				_ = __t_tag_32
-				__t35 = !(__t_tag_32.V1)
-				goto end_branch_35
-			}
-		}
-		{
-			var __t_and_34 bool = false
-			if __local_var_15_30.Type == 9 && __local_var_15_30.IntVal == 930809136 && __local_var_15_30.UnsafePtr != nil {
-				var __t_tag_33 struct {
-					V0 int64
-					V1 bool
-				} = struct {
-					V0 int64
-					V1 bool
-				}{int64(0), false}
-				_ = __t_tag_33
-				__t_and_34 = (__t_tag_33.V1) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_15_30.UnsafePtr).V0.IntVal) == (struct {
-					V0 gopurs_runtime.Value
-					V1 bool
-				}{gopurs_runtime.Value{}, false}.V0.IntVal))
-			}
-			__t35 = __t_and_34
-		}
-	end_branch_35:
-		result_16_31 := __t35
-		_ = result_16_31
-		var __t39 string
-		{
-			var __t_tag_37 struct {
-				V0 int64
-				V1 bool
-			} = struct {
-				V0 int64
-				V1 bool
-			}{int64(0), false}
-			_ = __t_tag_37
-			if __t_tag_37.V1 {
-				__t39 = gopurs_runtime.ConcatString3("Expected: (Just ", Data_Show_ShowIntImpl(struct {
-					V0 gopurs_runtime.Value
-					V1 bool
-				}{gopurs_runtime.Value{}, false}.V0.IntVal), ")\x0aActual:   ")
-				goto end_branch_39
-			}
-		}
-		{
-			var __t_tag_38 struct {
-				V0 int64
-				V1 bool
-			} = struct {
-				V0 int64
-				V1 bool
-			}{int64(0), false}
-			_ = __t_tag_38
-			if !(__t_tag_38.V1) {
-				__t39 = "Expected: Nothing\x0aActual:   "
-				goto end_branch_39
-			}
-		}
-		{
-			__t39 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").StrVal()
-		}
-	end_branch_39:
-		var __t40 string
+		var __t32 string
 		{
 			if __local_var_15_30.Type == 9 && __local_var_15_30.IntVal == 930809136 && __local_var_15_30.UnsafePtr != nil {
-				__t40 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_15_30.UnsafePtr).V0.IntVal), ")")
-				goto end_branch_40
+				__t32 = gopurs_runtime.ConcatString3("Expected: Nothing\x0aActual:   (Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_15_30.UnsafePtr).V0.IntVal), ")")
+				goto end_branch_32
 			}
 		}
 		{
 			if __local_var_15_30.Type == 9 && __local_var_15_30.IntVal == 930809136 && __local_var_15_30.UnsafePtr == nil {
-				__t40 = "Nothing"
-				goto end_branch_40
+				__t32 = "Expected: Nothing\x0aActual:   Nothing"
+				goto end_branch_32
 			}
 		}
 		{
-			__t40 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").StrVal()
+			__t32 = gopurs_runtime.Fail[string]("Failed pattern match")
 		}
-	end_branch_40:
-		message_17_36 := gopurs_runtime.ConcatString(__t39, __t40)
-		__local_var_18_41 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_17_36))
-		_ = __local_var_18_41
-		var __t44 gopurs_runtime.Value
-		if (result_16_31) != (true) {
-			__t44 = gopurs_runtime.Apply(__local_var_18_41, gopurs_runtime.Value{})
+	end_branch_32:
+		message_16_31 := __t32
+		result_17_33 := (__local_var_15_30.Type == 9 && __local_var_15_30.IntVal == 930809136 && __local_var_15_30.UnsafePtr == nil)
+		_ = result_17_33
+		__local_var_18_34 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_16_31))
+		_ = __local_var_18_34
+		var __t37 gopurs_runtime.Value
+		if (result_17_33) != (true) {
+			__t37 = gopurs_runtime.Apply(__local_var_18_34, gopurs_runtime.Value{})
 		} else {
-			__t44 = Get_Data_Unit_unit()
+			__t37 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_19_43 := __t44
-		_ = _dollar___unused_19_43
-		__ffi_effect_arg_46 := message_17_36
-		__ffi_effect_arg_47 := result_16_31
-		_dollar___unused_19_42 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_46, __ffi_effect_arg_47)
-		_ = _dollar___unused_19_42
-		negativeSaved_20_48 := gopurs_runtime.NewEffectRef(Call_Main_partialMaybe(gopurs_runtime.IntNegate(seed_2_1.IntVal)))
-		refRd_st_50 := gopurs_runtime.AsEffectRef(negativeSaved_20_48)
-		refRd_st_50.Mu.Lock()
-		refRd_val_50 := refRd_st_50.Val
-		refRd_st_50.Mu.Unlock()
-		negativePartial_21_49 := refRd_val_50
-		__local_var_22_51 := gopurs_runtime.Apply(negativePartial_21_49, gopurs_runtime.Int(int64(3)))
-		_ = __local_var_22_51
-		var __t53 bool
+		_unused21_19_36 := __t37
+		_ = _unused21_19_36
+		__ffi_effect_arg_39 := message_16_31
+		__ffi_effect_arg_40 := result_17_33
+		_unused33_19_35 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_39, __ffi_effect_arg_40)
+		_ = _unused33_19_35
+		negativeSaved_20_41 := gopurs_runtime.NewEffectRef(Call_Main_partialMaybe(gopurs_runtime.IntNegate(seed_2_1.IntVal)))
+		refRd_st_43 := gopurs_runtime.AsEffectRef(negativeSaved_20_41)
+		refRd_st_43.Mu.Lock()
+		refRd_val_43 := refRd_st_43.Val
+		refRd_st_43.Mu.Unlock()
+		negativePartial_21_42 := refRd_val_43
+		__local_var_22_44 := gopurs_runtime.Apply(negativePartial_21_42, gopurs_runtime.Int(int64(3)))
+		_ = __local_var_22_44
+		var __t46 string
 		{
-			if __local_var_22_51.Type == 9 && __local_var_22_51.IntVal == 930809136 && __local_var_22_51.UnsafePtr == nil {
-				__t53 = false
-				goto end_branch_53
+			if __local_var_22_44.Type == 9 && __local_var_22_44.IntVal == 930809136 && __local_var_22_44.UnsafePtr != nil {
+				__t46 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_22_44.UnsafePtr).V0.IntVal), ")")
+				goto end_branch_46
 			}
 		}
 		{
-			__t53 = (__local_var_22_51.Type == 9 && __local_var_22_51.IntVal == 930809136 && __local_var_22_51.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_22_51.UnsafePtr).V0.IntVal) == (int64(23)))
-		}
-	end_branch_53:
-		result_23_52 := __t53
-		_ = result_23_52
-		var __t55 string
-		{
-			if __local_var_22_51.Type == 9 && __local_var_22_51.IntVal == 930809136 && __local_var_22_51.UnsafePtr != nil {
-				__t55 = gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_22_51.UnsafePtr).V0.IntVal), ")")
-				goto end_branch_55
+			if __local_var_22_44.Type == 9 && __local_var_22_44.IntVal == 930809136 && __local_var_22_44.UnsafePtr == nil {
+				__t46 = "Nothing"
+				goto end_branch_46
 			}
 		}
 		{
-			if __local_var_22_51.Type == 9 && __local_var_22_51.IntVal == 930809136 && __local_var_22_51.UnsafePtr == nil {
-				__t55 = "Nothing"
-				goto end_branch_55
+			__t46 = gopurs_runtime.Fail[string]("Failed pattern match")
+		}
+	end_branch_46:
+		message_23_45 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(23)), ")\x0aActual:   ", __t46)
+		_ = message_23_45
+		var __t48 bool
+		{
+			if __local_var_22_44.Type == 9 && __local_var_22_44.IntVal == 930809136 && __local_var_22_44.UnsafePtr == nil {
+				__t48 = false
+				goto end_branch_48
 			}
 		}
 		{
-			__t55 = gopurs_runtime.Fail[string]("Failed pattern match")
+			__t48 = (__local_var_22_44.Type == 9 && __local_var_22_44.IntVal == 930809136 && __local_var_22_44.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(__local_var_22_44.UnsafePtr).V0.IntVal) == (int64(23)))
 		}
-	end_branch_55:
-		message_24_54 := gopurs_runtime.ConcatString4("Expected: (Just ", Data_Show_ShowIntImpl(int64(23)), ")\x0aActual:   ", __t55)
-		__local_var_25_56 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_24_54))
-		_ = __local_var_25_56
-		var __t59 gopurs_runtime.Value
-		if (result_23_52) != (true) {
-			__t59 = gopurs_runtime.Apply(__local_var_25_56, gopurs_runtime.Value{})
+	end_branch_48:
+		result_24_47 := __t48
+		_ = result_24_47
+		__local_var_25_49 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_23_45))
+		_ = __local_var_25_49
+		var __t52 gopurs_runtime.Value
+		if (result_24_47) != (true) {
+			__t52 = gopurs_runtime.Apply(__local_var_25_49, gopurs_runtime.Value{})
 		} else {
-			__t59 = Get_Data_Unit_unit()
+			__t52 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_26_58 := __t59
-		_ = _dollar___unused_26_58
-		__ffi_effect_arg_61 := message_24_54
-		__ffi_effect_arg_62 := result_23_52
-		_dollar___unused_26_57 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_61, __ffi_effect_arg_62)
-		_ = _dollar___unused_26_57
-		__ffi_effect_arg_64 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_64)
+		_unused21_26_51 := __t52
+		_ = _unused21_26_51
+		__ffi_effect_arg_54 := message_23_45
+		__ffi_effect_arg_55 := result_24_47
+		_unused48_26_50 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_54, __ffi_effect_arg_55)
+		_ = _unused48_26_50
+		__ffi_effect_arg_57 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_57)
 	})
 }
 

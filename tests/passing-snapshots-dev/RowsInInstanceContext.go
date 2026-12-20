@@ -6,14 +6,30 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_RecordNewtype() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_RecordNewtype)
+func Get_Main_coerce() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
+func Get_Main_coerceBack() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_coerceBack(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
 }
 
 func Get_Main_unwrap() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_unwrap(gopurs_runtime.CoerceToStruct[Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
 	})
+}
+
+func Get_Main_RecordNewtype() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_RecordNewtype)
+}
+
+func Get_Main_newtypeRecordNewtype() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_newtypeRecordNewtype)
 }
 
 var cache_Main_refl gopurs_runtime.Value
@@ -28,22 +44,6 @@ func Get_Main_refl() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_refl
-}
-
-func Get_Main_coerceBack() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_coerceBack(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_coerce() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_newtypeRecordNewtype() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_newtypeRecordNewtype)
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -78,11 +78,7 @@ func init() {
 	gopurs_runtime.RegisterValueDict(847837002, "Constructor_Main_OldStyleNewtype", "unwrap", "wrap")
 }
 
-func Call_Main_RecordNewtype(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
-func Call_Main_unwrap(dict_0 *Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
+func Call_Main_coerce(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
 }
 
@@ -90,12 +86,18 @@ func Call_Main_coerceBack(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Val
 	return dict_0.V1
 }
 
-func Call_Main_coerce(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
+func Call_Main_unwrap(dict_0 *Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
 }
 
-func Call_Main_newtypeRecordNewtype(dictTypeEquals_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer((&Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictTypeEquals_0, "coerceBack"), v_1)
-	}), Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dictTypeEquals_0))}))}
+func Call_Main_RecordNewtype(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return x_0
+}
+
+func Call_Main_newtypeRecordNewtype(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer((&Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "coerceBack"), _arg0_1)
+	}), gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "coerce"), x_1)
+	})}))}
 }

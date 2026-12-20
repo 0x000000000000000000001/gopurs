@@ -6,10 +6,18 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_def() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_def)
+}
+
 func Get_Main_I() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return value0
 	})
+}
+
+func Get_Main_defaultI() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_defaultI)
 }
 
 var cache_Main_defaultString gopurs_runtime.Value
@@ -20,14 +28,6 @@ func Get_Main_defaultString() gopurs_runtime.Value {
 		cache_Main_defaultString = gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer((&Constructor_Main_Default[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4)}))}
 	})
 	return cache_Main_defaultString
-}
-
-func Get_Main_def() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_def)
-}
-
-func Get_Main_defaultI() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_defaultI)
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -59,6 +59,6 @@ func Call_Main_def(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.RecordGet(dict_0, "def")
 }
 
-func Call_Main_defaultI(dictDefault_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer((&Constructor_Main_Default[gopurs_runtime.Value]{1, gopurs_runtime.RecordGet(dictDefault_0, "def")}))}
+func Call_Main_defaultI(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer((&Constructor_Main_Default[gopurs_runtime.Value]{1, gopurs_runtime.RecordGet(dict_0_0, "def")}))}
 }

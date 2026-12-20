@@ -13,6 +13,8 @@ import Effect.Exception (throw)
 import Gopurs.Codegen.Emission (EmissionOptions)
 import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Host.Metrics as Metrics
+import Gopurs.Intrinsics.ArrayIntrinsics.ExplainRouting as ExplainRouting
+import Gopurs.Runtime.Gpu as Gpu
 import Node.Process as Process
 import PureScript.Backend.Optimizer.App (parseCLIArgs)
 
@@ -47,6 +49,7 @@ type CompilerConfig =
   , outputDir :: String
   , verbose :: Boolean
   , quiet :: Boolean
+  , explainRouting :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -108,12 +111,17 @@ readConfig = do
   emitPprof <- Process.lookupEnv "GOPURS_EMIT_PPROF"
   verboseEnv <- Process.lookupEnv "GOPURS_VERBOSE"
   quietEnv <- Process.lookupEnv "GOPURS_QUIET"
+  noGpuEnv <- Process.lookupEnv "GOPURS_NO_GPU"
   let
     verbose = verboseEnv == Just "1" || Array.elem "--verbose" argv
     quiet = quietEnv == Just "1" || Array.elem "--quiet" argv || Array.elem "-q" argv
+    explainRouting = Array.elem "--explain-routing" argv
+    noGpu = noGpuEnv == Just "1" || Array.elem "--no-gpu" argv
   when (verbose && quiet) $
     throw "Choose either --verbose or --quiet, not both."
   Metrics.setVerbosity quiet verbose
+  ExplainRouting.setExplainRouting explainRouting
+  Gpu.setNoGpu noGpu
   pure
     { mainModule: args.mbMainModule
     , explicitMain: Array.elem "--main" argv
@@ -125,7 +133,7 @@ readConfig = do
     , optimizerJobs: boundedJobs optimizerJobs
     , emission: { jobs: boundedJobs emitJobs, pipelined: pipeline /= Just "0" }
     , allocationProfile
-    , forceBuild: forceBuild == Just "1" || Array.elem "--force" argv
+    , forceBuild: forceBuild == Just "1" || Array.elem "--force" argv || explainRouting
     , goPackages: goPackages == Just "1"
     , buildManifest: buildManifest == Just "1"
     , noPrune: noPrune == Just "1"
@@ -144,6 +152,7 @@ readConfig = do
     , outputDir
     , verbose
     , quiet
+    , explainRouting
     }
 
 collectOptionValues :: String -> Array String -> Array String

@@ -10,12 +10,12 @@ type GRec_Main_4064043045 = struct {
 	P_foo int64
 }
 
-var cache_Main_ordRecord gopurs_runtime.Value
-var once_Main_ordRecord sync.Once
+var cache_Main__dollar_cse_5 gopurs_runtime.Value
+var once_Main__dollar_cse_5 sync.Once
 
-func Get_Main_ordRecord() gopurs_runtime.Value {
-	once_Main_ordRecord.Do(func() {
-		cache_Main_ordRecord = func() gopurs_runtime.Value {
+func Get_Main__dollar_cse_5() gopurs_runtime.Value {
+	once_Main__dollar_cse_5.Do(func() {
+		cache_Main__dollar_cse_5 = func() gopurs_runtime.Value {
 			__local_var_0_0 := struct {
 				P_eq gopurs_runtime.Value
 			}{gopurs_runtime.Func2(func(ra_0 gopurs_runtime.Value, rb_1 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -54,7 +54,7 @@ func Get_Main_ordRecord() gopurs_runtime.Value {
 			})})))}
 		}()
 	})
-	return cache_Main_ordRecord
+	return cache_Main__dollar_cse_5
 }
 
 func Get_Main_looper() gopurs_runtime.Value {

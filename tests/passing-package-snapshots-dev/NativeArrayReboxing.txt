@@ -51,20 +51,20 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_showArray r.Value
+var cache_Main__dollar_cse_1 r.Value
 
-var once_Main_showArray sync.Once
+var once_Main__dollar_cse_1 sync.Once
 
-func Get_Main_showArray() r.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))})
+func Get_Main__dollar_cse_1() r.Value {
+	once_Main__dollar_cse_1.Do(func() {
+		cache_Main__dollar_cse_1 = g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))})
 	})
-	return cache_Main_showArray
+	return cache_Main__dollar_cse_1
 }
 
 func Get_Main_describe() r.Value {
-	return r.Func(func(v_0_box r.Value) r.Value {
-		return r.Str(Call_Main_describe(r.CoerceToStruct[Constructor_Main_Binding[r.Value]](v_0_box)))
+	return r.Func(func(_arg0_0_box r.Value) r.Value {
+		return r.Str(Call_Main_describe(r.CoerceToStruct[Constructor_Main_Binding[r.Value]](_arg0_0_box)))
 	})
 }
 
@@ -84,15 +84,15 @@ type Constructor_Main_Rec[T_a any] struct {
 	V0 []*Constructor_Main_Binding[r.Value]
 }
 
-func Call_Main_flatten(v_0 r.Value) []*Constructor_Main_Binding[r.Value] {
+func Call_Main_flatten(_dollar_case_arg_0_0 r.Value) []*Constructor_Main_Binding[r.Value] {
 	{
-		if v_0.Type == 9 && v_0.IntVal == 3480592549 {
-			return []*Constructor_Main_Binding[r.Value]{(*Constructor_Main_NonRec[r.Value])(v_0.UnsafePtr).V0}
+		if _dollar_case_arg_0_0.Type == 9 && _dollar_case_arg_0_0.IntVal == 3480592549 {
+			return []*Constructor_Main_Binding[r.Value]{(*Constructor_Main_NonRec[r.Value])(_dollar_case_arg_0_0.UnsafePtr).V0}
 		}
 	}
 	{
-		if v_0.Type == 9 && v_0.IntVal == 4196596074 {
-			return (*Constructor_Main_Rec[r.Value])(v_0.UnsafePtr).V0
+		if _dollar_case_arg_0_0.Type == 9 && _dollar_case_arg_0_0.IntVal == 4196596074 {
+			return (*Constructor_Main_Rec[r.Value])(_dollar_case_arg_0_0.UnsafePtr).V0
 		}
 	}
 	{
@@ -106,8 +106,8 @@ func Get___gopurs_record_keys_Main_0() *r.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Call_Main_describe(v_0 *Constructor_Main_Binding[r.Value]) string {
-	return r.ConcatString(r.ConcatString4((v_0).V1, ":", func(_rec r.Value) r.Value {
+func Call_Main_describe(_arg0_0 *Constructor_Main_Binding[r.Value]) string {
+	return r.ConcatString(r.ConcatString4((_arg0_0).V1, ":", func(_rec r.Value) r.Value {
 		if (_rec.Type == r.TypeRecord2 || _rec.Type == r.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _v, _ := r.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -115,7 +115,7 @@ func Call_Main_describe(v_0 *Constructor_Main_Binding[r.Value]) string {
 			}
 		}
 		return r.RecordGet(_rec, "label")
-	}((v_0).V0).StrVal(), ":"), g7949ad.Data_Show_ShowIntImpl(func(_rec r.Value) r.Value {
+	}((_arg0_0).V0).StrVal(), ":"), g7949ad.Data_Show_ShowIntImpl(func(_rec r.Value) r.Value {
 		if (_rec.Type == r.TypeRecord2 || _rec.Type == r.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _, _v := r.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -123,7 +123,7 @@ func Call_Main_describe(v_0 *Constructor_Main_Binding[r.Value]) string {
 			}
 		}
 		return r.RecordGet(_rec, "line")
-	}((v_0).V0).IntVal))
+	}((_arg0_0).V0).IntVal))
 }
 
 // gopurs-source-end-v1
@@ -163,7 +163,7 @@ func Get_Main_main() r.Value {
 		_ = arrayIntrinsic_arg_4
 		arrayIntrinsic_arg_5 := g286d37.Call_Main_flatten(value_2_1)
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.StringArray(func() []string {
+		_unused18_3_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main__dollar_cse_1())), r.RecordDict2("actual", "expected", r.StringArray(func() []string {
 			arr_val_arrayMap5 := arrayIntrinsic_arg_5
 			_ = arr_val_arrayMap5
 			arr_go_arrayMap5 := arr_val_arrayMap5
@@ -174,9 +174,9 @@ func Get_Main_main() r.Value {
 			}
 			return res_go_arrayMap5
 		}()), r.StringArray([]string{"x:typed:42"})), r.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_6 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, []*g286d37.Constructor_Main_Binding[r.Value]{}}))})))), r.Int(int64(0))), r.Value{})
-		_ = _dollar___unused_4_6
+		_ = _unused18_3_3
+		_unused26_4_6 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, []*g286d37.Constructor_Main_Binding[r.Value]{}}))})))), r.Int(int64(0))), r.Value{})
+		_ = _unused26_4_6
 		__ffi_effect_arg_8 := "Done"
 		return g211179.Effect_Console_Log_runEffectWorker(__ffi_effect_arg_8)
 	})

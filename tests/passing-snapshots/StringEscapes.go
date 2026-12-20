@@ -4,28 +4,22 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-var cache_Main_surrogatePair gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_surrogatePair() gopurs_runtime.Value {
-	return cache_Main_surrogatePair
-}
-
 var cache_Main_singleCharacter gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_singleCharacter() gopurs_runtime.Value {
 	return cache_Main_singleCharacter
 }
 
-var cache_Main_replacement gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("�", 1)
+var cache_Main_hex gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
-func Get_Main_replacement() gopurs_runtime.Value {
-	return cache_Main_replacement
+func Get_Main_hex() gopurs_runtime.Value {
+	return cache_Main_hex
 }
 
-var cache_Main_lowSurrogate gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("\xed\xbc\x86", 1)
+var cache_Main_surrogatePair gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
-func Get_Main_lowSurrogate() gopurs_runtime.Value {
-	return cache_Main_lowSurrogate
+func Get_Main_surrogatePair() gopurs_runtime.Value {
+	return cache_Main_surrogatePair
 }
 
 var cache_Main_highSurrogate gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("\xed\xa0\xb4", 1)
@@ -34,16 +28,16 @@ func Get_Main_highSurrogate() gopurs_runtime.Value {
 	return cache_Main_highSurrogate
 }
 
+var cache_Main_lowSurrogate gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("\xed\xbc\x86", 1)
+
+func Get_Main_lowSurrogate() gopurs_runtime.Value {
+	return cache_Main_lowSurrogate
+}
+
 var cache_Main_loneSurrogates gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_loneSurrogates() gopurs_runtime.Value {
 	return cache_Main_loneSurrogates
-}
-
-var cache_Main_notReplacing gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_notReplacing() gopurs_runtime.Value {
-	return cache_Main_notReplacing
 }
 
 var cache_Main_outOfOrderSurrogates gopurs_runtime.Value = gopurs_runtime.Bool(true)
@@ -52,10 +46,16 @@ func Get_Main_outOfOrderSurrogates() gopurs_runtime.Value {
 	return cache_Main_outOfOrderSurrogates
 }
 
-var cache_Main_hex gopurs_runtime.Value = gopurs_runtime.Bool(true)
+var cache_Main_replacement gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("�", 1)
 
-func Get_Main_hex() gopurs_runtime.Value {
-	return cache_Main_hex
+func Get_Main_replacement() gopurs_runtime.Value {
+	return cache_Main_replacement
+}
+
+var cache_Main_notReplacing gopurs_runtime.Value = gopurs_runtime.Bool(true)
+
+func Get_Main_notReplacing() gopurs_runtime.Value {
+	return cache_Main_notReplacing
 }
 
 func Get_Main_checkConcat() gopurs_runtime.Value {
@@ -84,22 +84,22 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_16 := "lone surrogates are not replaced with the Unicode replacement character U+FFFD"
 		__ffi_effect_arg_17 := true
 		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_16, __ffi_effect_arg_17)
-		_dollar___unused_7_18 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "\xed\xbc\x86", "𝌆"), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_18
-		_dollar___unused_8_19 := gopurs_runtime.Apply(Call_Main_checkConcat("é\xed\xa0\xb4", "\xed\xbc\x86z", "é𝌆z"), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_19
-		_dollar___unused_9_20 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xbc\x86", "\xed\xa0\xb4", "\xed\xbc\x86\xed\xa0\xb4"), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_20
-		_dollar___unused_10_21 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "\xed\xa0\xb4", "\xed\xa0\xb4\xed\xa0\xb4"), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_21
-		_dollar___unused_11_22 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\x80", "\xed\xb0\x80", "𐀀"), gopurs_runtime.Value{})
-		_ = _dollar___unused_11_22
-		_dollar___unused_12_23 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xaf\xbf", "\xed\xbf\xbf", "􏿿"), gopurs_runtime.Value{})
-		_ = _dollar___unused_12_23
-		_dollar___unused_13_24 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "", "\xed\xa0\xb4"), gopurs_runtime.Value{})
-		_ = _dollar___unused_13_24
-		_dollar___unused_14_25 := gopurs_runtime.Apply(Call_Main_checkConcat("", "\xed\xbc\x86", "\xed\xbc\x86"), gopurs_runtime.Value{})
-		_ = _dollar___unused_14_25
+		_unused28_7_18 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "\xed\xbc\x86", "𝌆"), gopurs_runtime.Value{})
+		_ = _unused28_7_18
+		_unused34_8_19 := gopurs_runtime.Apply(Call_Main_checkConcat("é\xed\xa0\xb4", "\xed\xbc\x86z", "é𝌆z"), gopurs_runtime.Value{})
+		_ = _unused34_8_19
+		_unused38_9_20 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xbc\x86", "\xed\xa0\xb4", "\xed\xbc\x86\xed\xa0\xb4"), gopurs_runtime.Value{})
+		_ = _unused38_9_20
+		_unused42_10_21 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "\xed\xa0\xb4", "\xed\xa0\xb4\xed\xa0\xb4"), gopurs_runtime.Value{})
+		_ = _unused42_10_21
+		_unused46_11_22 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\x80", "\xed\xb0\x80", "𐀀"), gopurs_runtime.Value{})
+		_ = _unused46_11_22
+		_unused50_12_23 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xaf\xbf", "\xed\xbf\xbf", "􏿿"), gopurs_runtime.Value{})
+		_ = _unused50_12_23
+		_unused54_13_24 := gopurs_runtime.Apply(Call_Main_checkConcat("\xed\xa0\xb4", "", "\xed\xa0\xb4"), gopurs_runtime.Value{})
+		_ = _unused54_13_24
+		_unused58_14_25 := gopurs_runtime.Apply(Call_Main_checkConcat("", "\xed\xbc\x86", "\xed\xbc\x86"), gopurs_runtime.Value{})
+		_ = _unused58_14_25
 		__ffi_effect_arg_27 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
 	})

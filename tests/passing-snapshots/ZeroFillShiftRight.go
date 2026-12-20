@@ -5,14 +5,14 @@ import (
 	sync "sync"
 )
 
-var cache_Main_bottom gopurs_runtime.Value
-var once_Main_bottom sync.Once
+var cache_Main__dollar_cse_0 gopurs_runtime.Value
+var once_Main__dollar_cse_0 sync.Once
 
-func Get_Main_bottom() gopurs_runtime.Value {
-	once_Main_bottom.Do(func() {
-		cache_Main_bottom = gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal)
+func Get_Main__dollar_cse_0() gopurs_runtime.Value {
+	once_Main__dollar_cse_0.Do(func() {
+		cache_Main__dollar_cse_0 = gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal)
 	})
-	return cache_Main_bottom
+	return cache_Main__dollar_cse_0
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -31,23 +31,23 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_12 := true
 		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
 		__local_var_5_13 := gopurs_runtime.IntZshr(Get_Data_Bounded_bottomInt().IntVal, int64(1))
-		result_6_14 := (__local_var_5_13) == (int64(1073741824))
-		_ = result_6_14
-		message_7_15 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1073741824)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_5_13))
-		__local_var_8_16 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_7_15))
+		message_6_14 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1073741824)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_5_13))
+		result_7_15 := (__local_var_5_13) == (int64(1073741824))
+		_ = result_7_15
+		__local_var_8_16 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_6_14))
 		_ = __local_var_8_16
 		var __t19 gopurs_runtime.Value
-		if (result_6_14) != (true) {
+		if (result_7_15) != (true) {
 			__t19 = gopurs_runtime.Apply(__local_var_8_16, gopurs_runtime.Value{})
 		} else {
 			__t19 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_9_18 := __t19
-		_ = _dollar___unused_9_18
-		__ffi_effect_arg_21 := message_7_15
-		__ffi_effect_arg_22 := result_6_14
-		_dollar___unused_9_17 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_21, __ffi_effect_arg_22)
-		_ = _dollar___unused_9_17
+		_unused21_9_18 := __t19
+		_ = _unused21_9_18
+		__ffi_effect_arg_21 := message_6_14
+		__ffi_effect_arg_22 := result_7_15
+		_unused25_9_17 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_21, __ffi_effect_arg_22)
+		_ = _unused25_9_17
 		__ffi_effect_arg_24 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2147483644)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(2147483644)))
 		__ffi_effect_arg_25 := true
 		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_24, __ffi_effect_arg_25)
@@ -109,12 +109,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		} else {
 			__t53 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_25_52 := __t53
-		_ = _dollar___unused_25_52
+		_unused21_25_52 := __t53
+		_ = _unused21_25_52
 		__ffi_effect_arg_55 := message_23_48
 		__ffi_effect_arg_56 := __local_var_22_47
-		_dollar___unused_25_51 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_55, __ffi_effect_arg_56)
-		_ = _dollar___unused_25_51
+		_unused84_25_51 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_55, __ffi_effect_arg_56)
+		_ = _unused84_25_51
 		__local_var_26_57 := (gopurs_runtime.IntZshr(neg_18_39.IntVal, zero_19_41.IntVal)) == (int64(-8))
 		_ = __local_var_26_57
 		var __t59 string
@@ -137,12 +137,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		} else {
 			__t63 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_29_62 := __t63
-		_ = _dollar___unused_29_62
+		_unused21_29_62 := __t63
+		_ = _unused21_29_62
 		__ffi_effect_arg_65 := message_27_58
 		__ffi_effect_arg_66 := __local_var_26_57
-		_dollar___unused_29_61 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_65, __ffi_effect_arg_66)
-		_ = _dollar___unused_29_61
+		_unused90_29_61 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_65, __ffi_effect_arg_66)
+		_ = _unused90_29_61
 		__local_var_30_67 := (gopurs_runtime.IntZshr(neg_18_39.IntVal, thirtyTwo_20_43.IntVal)) == (int64(-8))
 		_ = __local_var_30_67
 		var __t69 string
@@ -165,12 +165,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		} else {
 			__t73 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_33_72 := __t73
-		_ = _dollar___unused_33_72
+		_unused21_33_72 := __t73
+		_ = _unused21_33_72
 		__ffi_effect_arg_75 := message_31_68
 		__ffi_effect_arg_76 := __local_var_30_67
-		_dollar___unused_33_71 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_75, __ffi_effect_arg_76)
-		_ = _dollar___unused_33_71
+		_unused96_33_71 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_75, __ffi_effect_arg_76)
+		_ = _unused96_33_71
 		__local_var_34_77 := (gopurs_runtime.IntZshr(neg_18_39.IntVal, negThirtyTwo_21_45.IntVal)) == (int64(-8))
 		_ = __local_var_34_77
 		var __t79 string
@@ -193,12 +193,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		} else {
 			__t83 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_37_82 := __t83
-		_ = _dollar___unused_37_82
+		_unused21_37_82 := __t83
+		_ = _unused21_37_82
 		__ffi_effect_arg_85 := message_35_78
 		__ffi_effect_arg_86 := __local_var_34_77
-		_dollar___unused_37_81 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_85, __ffi_effect_arg_86)
-		_ = _dollar___unused_37_81
+		_unused102_37_81 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_85, __ffi_effect_arg_86)
+		_ = _unused102_37_81
 		__ffi_effect_arg_88 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_88)
 	})

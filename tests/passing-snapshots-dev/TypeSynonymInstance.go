@@ -6,15 +6,21 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_convert() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_convert(gopurs_runtime.CoerceToStruct[Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 var cache_Main_convertSB gopurs_runtime.Value
 var once_Main_convertSB sync.Once
 
 func Get_Main_convertSB() gopurs_runtime.Value {
 	once_Main_convertSB.Do(func() {
-		cache_Main_convertSB = gopurs_runtime.Value{Type: 9, IntVal: 3639075177, UnsafePtr: unsafe.Pointer((&Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_convertSB = gopurs_runtime.Value{Type: 9, IntVal: 3639075177, UnsafePtr: unsafe.Pointer((&Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar_clause0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
-				if (v_0.IntVal) == (int64(0)) {
+				if (_dollar_clause0_0.IntVal) == (int64(0)) {
 					__t0 = gopurs_runtime.StrWithCodeUnits("Nope", 4)
 					goto end_branch_0
 				}
@@ -27,12 +33,6 @@ func Get_Main_convertSB() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_convertSB
-}
-
-func Get_Main_convert() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_convert(gopurs_runtime.CoerceToStruct[Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
 }
 
 var cache_Main_main gopurs_runtime.Value

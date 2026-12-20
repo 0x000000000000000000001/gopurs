@@ -144,7 +144,7 @@ evalFastInt32Expr int32HoistedVars m = evalExpr
       Just Set.empty
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
       | Array.elem fn
-          [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntNegate"
+          [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntNegate"
           , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
           , "IntShl", "IntShr", "IntZshr"
           ] -> Just Set.empty

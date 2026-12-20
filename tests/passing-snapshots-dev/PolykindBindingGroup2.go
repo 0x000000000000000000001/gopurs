@@ -24,15 +24,6 @@ type Constructor_Main_X[T_a any] struct {
 	V0 gopurs_runtime.Value
 }
 
-type Constructor_Main_Z[T_a any] struct {
-	Rc uint32
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f005a
-func init() {
-	gopurs_runtime.RegisterValueDict(1714575428, "Constructor_Main_Z")
-}
-
 type Constructor_Main_Y[T_a any] struct {
 	Rc uint32
 	V0 gopurs_runtime.Value
@@ -41,4 +32,13 @@ type Constructor_Main_Y[T_a any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f0059
 func init() {
 	gopurs_runtime.RegisterValueDict(1682951303, "Constructor_Main_Y", "Z0")
+}
+
+type Constructor_Main_Z[T_a any] struct {
+	Rc uint32
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f005a
+func init() {
+	gopurs_runtime.RegisterValueDict(1714575428, "Constructor_Main_Z")
 }

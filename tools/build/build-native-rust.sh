@@ -160,6 +160,11 @@ purust_lib_count=0
   echo "      path: \"$PBO_DIR\""
   echo "    mu:"
   echo "      path: \"$MU_DIR\""
+  PURWGSL_KERNEL_DIR="${GOPURS_PURWGSL_KERNEL_DIR:-$HTDOCS/purwgsl-router/kernel}"
+  if [[ -f "$PURWGSL_KERNEL_DIR/spago.yaml" ]]; then
+    echo "    purwgsl-kernel:"
+    echo "      path: \"$PURWGSL_KERNEL_DIR\""
+  fi
   for d in "$LIB_ROOT"/purust-*; do
     if [[ -d "$d" && -f "$d/spago.yaml" ]]; then
       base="$(basename "$d")"

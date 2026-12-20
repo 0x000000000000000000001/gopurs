@@ -124,6 +124,7 @@ test("concurrent manifest sidecar writers publish complete values from private s
             {
               arrayFold: Nothing.value,
               codePointFold: Nothing.value,
+              pureWorker: Nothing.value,
               reference: new LocalReference(`value${index}`),
               fArgs: [TypeInt64.value],
               fRet: TypeInt64.value,

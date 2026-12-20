@@ -25,7 +25,8 @@ import Gopurs.Driver.Build (buildWithHeadersAndWriter)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
-import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writePackageFilesWithPprof)
+import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writeGpuRuntimeIfNeeded, writePackageFilesWithPprof)
+import Gopurs.Runtime.Gpu as Gpu
 import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithUsageForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
 import Gopurs.Driver.Prepare.Persistent (PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistentWithMemoryForProfile, publishPersistent, publishPersistentWithOptions)
 import Gopurs.Frontend.Compile as FrontendCompile
@@ -321,6 +322,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
                     [ _ ] -> Set.fromFoldable moduleNames
                     _ -> Set.empty
                   _, _ -> Set.empty
+        liftEffect Gpu.resetGpuUsed
         Metrics.measureVerbose "runtime" \_ -> writeRuntime session.output
         let
           writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
@@ -346,6 +348,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
             then Just <$> forkAff (runColdMeta config.prepareJobs false)
             else pure Nothing
           reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeadersAndWriter scheduleWrite headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
+          writeGpuRuntimeIfNeeded session.output
           -- Preparation proof & cold manifest serialization read immutable
           -- prepared data and write their own cache objects. Start them before
           -- FFI validation and Go package planning/publication, then join

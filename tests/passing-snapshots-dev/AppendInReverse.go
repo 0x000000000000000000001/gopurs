@@ -2,24 +2,33 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
+	sync "sync"
 )
 
+var cache_Main_balanced1 gopurs_runtime.Value
+var once_Main_balanced1 sync.Once
+
+func Get_Main_balanced1() gopurs_runtime.Value {
+	once_Main_balanced1.Do(func() {
+		cache_Main_balanced1 = gopurs_runtime.RecordDict0()
+	})
+	return cache_Main_balanced1
+}
+
+func Get_Main_balanced2() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(Call_Main_balanced2)
+}
+
 func Get_Main_balanced() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_balanced(_dollar___unused_0_box, uint32(v_1_box.IntVal)))
+	return gopurs_runtime.Func2(func(dict_0_0_box gopurs_runtime.Value, _unused0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_balanced(dict_0_0_box, uint32(_unused0_1_box.IntVal)))
 	})
 }
 
-var cache_Main_b3 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+var cache_Main_b0 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
 
-func Get_Main_b3() gopurs_runtime.Value {
-	return cache_Main_b3
-}
-
-var cache_Main_b2 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
-
-func Get_Main_b2() gopurs_runtime.Value {
-	return cache_Main_b2
+func Get_Main_b0() gopurs_runtime.Value {
+	return cache_Main_b0
 }
 
 var cache_Main_b1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
@@ -28,10 +37,16 @@ func Get_Main_b1() gopurs_runtime.Value {
 	return cache_Main_b1
 }
 
-var cache_Main_b0 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+var cache_Main_b2 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
 
-func Get_Main_b0() gopurs_runtime.Value {
-	return cache_Main_b0
+func Get_Main_b2() gopurs_runtime.Value {
+	return cache_Main_b2
+}
+
+var cache_Main_b3 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("ok", 2)
+
+func Get_Main_b3() gopurs_runtime.Value {
+	return cache_Main_b3
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -58,6 +73,10 @@ func init() {
 	gopurs_runtime.RegisterValueDict(2947706876, "Constructor_Main_Balanced")
 }
 
-func Call_Main_balanced(_dollar___unused_0 gopurs_runtime.Value, v_1 uint32) string {
+func Call_Main_balanced2(dict_0_0 gopurs_runtime.Value, dict_1_1 gopurs_runtime.Value, dict_2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordDict0()
+}
+
+func Call_Main_balanced(dict_0_0 gopurs_runtime.Value, _unused0_1 uint32) string {
 	return "ok"
 }

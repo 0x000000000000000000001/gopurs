@@ -33,6 +33,7 @@ import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Intrinsics.MapOps as MapOps
+import Gopurs.Intrinsics.ArrayIntrinsics.AutoPar as AutoPar
 import Gopurs.Codegen.ModuleWorkers as ModuleWorkers
 import Gopurs.Opt.Calls.MutualTailRec as MutualTailRec
 import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
@@ -92,7 +93,7 @@ prepare metadata modNameStr mod =
 
 boxedSignature :: String -> String -> FunctionInfo
 boxedSignature modNameStr name =
-  { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> sanitizeName name)), fArgs: [], fRet: TypeValue, arity: 0 }
+  { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> sanitizeName name)), fArgs: [], fRet: TypeValue, arity: 0 }
 
 -- Unwrap leading pure-function LetRec bindings floated above a module lambda
 -- (e.g. `f = let rec go = \a -> ... in \x y -> ...`), or eta-expand a pure
@@ -348,14 +349,15 @@ scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
 
 -- Declarations and loop bodies share the same child translator as local
 -- bindings. Each recursive group publishes its function declarations together.
-declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -> ModuleFunctions -> Array TcoBindingGroup -> Array GoDecl
-declarations translate metadata codegenStateRef modNameStr moduleFunctions groups =
+declarations :: TranslateExpr -> CodegenMetadata -> BackendModule -> Ref CodegenState -> String -> ModuleFunctions -> Map.Map String (Set.Set String) -> Array TcoBindingGroup -> Array GoDecl
+declarations translate metadata backendModule codegenStateRef modNameStr moduleFunctions localAdtCtors groups =
   let
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
     moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localStateIdentityDicts = ArrayTraverseState.analyzeLocalStateIdentityDicts modNameStr groups
     localConstDicts = ArrayTraverseConst.analyzeLocalConstDicts groups
+    localPureWorkers = AutoPar.analyzeLocalPureWorkersWithExternal modNameStr localAdtCtors metadata.globalFunctions groups
     baseEqDicts = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) ->
         let
@@ -425,7 +427,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localConstDicts, localEqDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, backendModule, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localConstDicts, localPureWorkers, localAdtCtors, localEqDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =

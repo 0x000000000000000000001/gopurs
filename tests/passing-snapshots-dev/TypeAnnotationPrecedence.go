@@ -14,7 +14,7 @@ func Get_Main_appendAndLog() gopurs_runtime.Value {
 		cache_Main_appendAndLog = func() gopurs_runtime.Value {
 			__pfn_0_0 := Get_Data_Semigroup_concatString()
 			return gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Apply(Get_Effect_Console_log(), Call_Data_Tuple_uncurry(__pfn_0_0, gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](x_1)))
+				return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Call_Data_Tuple_uncurry(__pfn_0_0, gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](x_1))))
 			})
 		}()
 	})

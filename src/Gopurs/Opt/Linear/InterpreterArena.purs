@@ -302,7 +302,7 @@ verifyLoopNoEscape progLoop progIter mbStk stmts =
       GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ kArg, argExpr ] ->
         isSafeCalleeExpr tracked kArg && isScalarBoxedArg argExpr && check argExpr
       GoCall (GoSelector (GoVar "gopurs_runtime") rfn) args
-        | Array.elem rfn [ "Int", "Float", "Bool", "Str", "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntModPos64", "IntModPos32", "IntMod", "IntDiv", "IntNegate", "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr" ] ->
+        | Array.elem rfn [ "Int", "Float", "Bool", "Str", "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntModPos64", "IntModPos32", "IntMod", "IntDiv", "IntNegate", "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr" ] ->
             Array.all check args
         | otherwise -> false
       GoCall (GoVar gfn) args

@@ -5,12 +5,12 @@ import (
 	sync "sync"
 )
 
-func Get_Main_merge() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_merge)
+func Get_Main_subrow() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_subrow)
 }
 
-func Get_Main_mergeWithExtras() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_mergeWithExtras)
+func Get_Main_merge() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_merge)
 }
 
 var cache_Main_test1 gopurs_runtime.Value
@@ -21,6 +21,10 @@ func Get_Main_test1() gopurs_runtime.Value {
 		cache_Main_test1 = gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict1("y", gopurs_runtime.Bool(true)))
 	})
 	return cache_Main_test1
+}
+
+func Get_Main_mergeWithExtras() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_mergeWithExtras)
 }
 
 func Get_Main_withDefaults() gopurs_runtime.Value {
@@ -34,32 +38,32 @@ func Get_Main_withDefaultsClosed() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.RecordGet(Get_Main_test1(), "y").IntVal) != (0))), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal) == (int64(1)))), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Call_Main_merge(gopurs_runtime.Value{}), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict3("x", "y", "z", gopurs_runtime.Int(int64(0)), gopurs_runtime.Bool(true), gopurs_runtime.Float(42.0))), "x").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_10
-		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_11_11
-		_dollar___unused_12_12 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_12_12
-		_dollar___unused_13_13 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
-		_ = _dollar___unused_13_13
+		_unused6_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused6_1_1
+		_unused13_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.RecordGet(Get_Main_test1(), "y").IntVal) != (0))), gopurs_runtime.Value{})
+		_ = _unused13_2_2
+		_unused21_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal) == (int64(1)))), gopurs_runtime.Value{})
+		_ = _unused21_3_3
+		_unused32_4_4 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Call_Main_merge(gopurs_runtime.Value{}), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict3("x", "y", "z", gopurs_runtime.Int(int64(0)), gopurs_runtime.Bool(true), gopurs_runtime.Float(42.0))), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _unused32_4_4
+		_unused42_5_5 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _unused42_5_5
+		_unused52_6_6 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _unused52_6_6
+		_unused62_7_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _unused62_7_7
+		_unused72_8_8 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _unused72_8_8
+		_unused82_9_9 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _unused82_9_9
+		_unused92_10_10 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _unused92_10_10
+		_unused102_11_11 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _unused102_11_11
+		_unused112_12_12 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _unused112_12_12
+		_unused122_13_13 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _unused122_13_13
 		__ffi_effect_arg_15 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
 	})
@@ -78,19 +82,23 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3309093968, "Constructor_Main_Subrow")
 }
 
-func Call_Main_merge(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_subrow(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordDict0()
+}
+
+func Call_Main_merge(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return Get_Main_mergeImpl()
 }
 
-func Call_Main_mergeWithExtras(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_mergeWithExtras(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return Call_Main_merge(gopurs_runtime.Value{})
 }
 
-func Call_Main_withDefaults(_dollar___unused_0 gopurs_runtime.Value, p_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_withDefaults(dict_0_0 gopurs_runtime.Value, p_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Apply2(Get_Main_mergeImpl(), p_1, gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1))))
 }
 
-func Call_Main_withDefaultsClosed(_dollar___unused_0 gopurs_runtime.Value, _dollar___unused_1 gopurs_runtime.Value, p_2 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_withDefaultsClosed(dict_0_0 gopurs_runtime.Value, dict_1_1 gopurs_runtime.Value, p_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Apply2(Get_Main_mergeImpl(), p_2, gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1))))
 }
 

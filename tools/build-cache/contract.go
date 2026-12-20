@@ -185,7 +185,7 @@ type Response struct {
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var goPackagePattern = regexp.MustCompile(`^p_(root|[0-9a-f]{32})$`)
 
-var moduleCodecs = []string{"pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"}
+var moduleCodecs = []string{"pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v5"}
 
 const moduleReadsCodec = "gopurs/reads-owners-v1"
 
@@ -216,7 +216,7 @@ func outputPath(kind, module, path string) bool {
 			return false
 		}
 		switch path {
-		case "gopurs_runtime/runtime.go", "gopurs_runtime/simd_asm.go", "gopurs_runtime/simd_generic.go", "gopurs_runtime/simd_arm64.s", "gopurs_runtime/simd_amd64.s":
+		case "gopurs_runtime/runtime.go", "gopurs_runtime/simd_asm.go", "gopurs_runtime/simd_generic.go", "gopurs_runtime/simd_arm64.s", "gopurs_runtime/simd_amd64.s", "gopurs_runtime/gpu_darwin.go", "gopurs_runtime/gpu_darwin_arm64.s", "gopurs_runtime/gpu_stub.go":
 			return true
 		}
 		return false
@@ -256,7 +256,7 @@ func legacyOwnedOutputPath(kind, module, path string) bool {
 	}
 	if kind == "runtime" && module == "" {
 		switch path {
-		case "gopurs_runtime/simd_asm.go", "gopurs_runtime/simd_arm64.s", "gopurs_runtime/simd_amd64.s":
+		case "gopurs_runtime/simd_asm.go", "gopurs_runtime/simd_arm64.s", "gopurs_runtime/simd_amd64.s", "gopurs_runtime/gpu_darwin.go", "gopurs_runtime/gpu_darwin_arm64.s", "gopurs_runtime/gpu_stub.go":
 			return true
 		}
 	}
@@ -304,7 +304,7 @@ func validateManifest(m Manifest) error {
 			// Keep legacy manifests readable for ownership and recovery. The typed
 			// producer only reuses a backend whose business codec it understands.
 			legacyBody := i == 0 && part.Codec == "pbo/backend-v1"
-			legacyWorkers := i == 3 && (part.Codec == "gopurs/workers-v1" || part.Codec == "gopurs/workers-v2" || part.Codec == "gopurs/workers-v3")
+			legacyWorkers := i == 3 && (part.Codec == "gopurs/workers-v1" || part.Codec == "gopurs/workers-v2" || part.Codec == "gopurs/workers-v3" || part.Codec == "gopurs/workers-v4")
 			if (part.Codec != moduleCodecs[i] && !legacyBody && !legacyWorkers) || !validObject(part.Object) {
 				return fmt.Errorf("module-codec")
 			}

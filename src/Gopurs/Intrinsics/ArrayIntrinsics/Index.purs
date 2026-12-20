@@ -5,18 +5,20 @@ import Prelude
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String as String
+import Data.Tuple (Tuple(..))
 import Gopurs.Intrinsics.ArrayIntrinsics.Source (arraySource)
 import Gopurs.Codegen.CallAnalysis (CallTarget)
 import Gopurs.Codegen.CallArguments (applyBoxed)
 import Gopurs.Codegen.CallArguments as CallArguments
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
-import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoType(..))
+import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, zeroGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
 type IndexCall =
@@ -48,10 +50,67 @@ isCanonicalNothing expr = case unwrapTcoExpr expr of
 
 emitSafeIndex :: TranslateExpr -> ExprContext -> Int -> IndexCall -> ExprResult
 emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg }
+  | isCanonicalJust justArg && isCanonicalNothing nothingArg
+  , Lit (LitArray elems) <- unwrapTcoExpr (withoutArrayAnnotation arrayArg)
+  , Array.length elems <= 32 =
+      let
+        n = Array.length elems
+        child = childContext context Nothing
+        elemRes = foldl (\acc el ->
+          let r = translate child acc.cid el
+          in { stmts: acc.stmts <> r.stmts, pairs: Array.snoc acc.pairs (Tuple r.expr r.exprType), cid: r.nextId }
+        ) { stmts: StmtEmpty, pairs: [], cid: nextId } elems
+        idxRes = translate child elemRes.cid indexArg
+        idxName = "arrayLitIdx_" <> show idxRes.nextId
+        resName = "arrayLitRes_" <> show idxRes.nextId
+        idxVal = coerceGoExpr codegenStateRef modNameStr idxRes.expr idxRes.exprType TypeInt64
+        uniformElemTy = case Array.head elemRes.pairs of
+          Just (Tuple _ t0) | Array.all (\(Tuple _ t) -> t == t0) elemRes.pairs -> t0
+          _ -> TypeValue
+        elementType = selectedType context arrayArg uniformElemTy
+        slotTy = case elementType of
+          TypeRecord _ -> elementType
+          TypeNativeArray _ -> elementType
+          TypeInt64 -> TypeInt64
+          TypeFloat64 -> TypeFloat64
+          TypeBool -> TypeBool
+          TypeString -> TypeString
+          TypeUint32 -> TypeUint32
+          TypeStructValue _ slots | isFlatSumSlots slots -> elementType
+          TypeChurchSum _ _ -> elementType
+          _ -> TypeValue
+        maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
+        nothingVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ zeroGoExpr slotTy, rawGo "false" ]
+        arrName = "arrayLitStack_" <> show idxRes.nextId
+        elemVars = Array.mapWithIndex (\i (Tuple e t) ->
+          let v = arrName <> "_e" <> show i
+          in Tuple v (GoAssign v (coerceGoExpr codegenStateRef modNameStr e t slotTy))
+        ) elemRes.pairs
+        elemAssignStmts = foldl (\acc (Tuple _ s) -> acc <> StmtLeaf s) StmtEmpty elemVars
+        arrLitExpr = rawGo ("[" <> show n <> "]" <> goTypeToStr slotTy <> "{" <> String.joinWith ", " (map (\(Tuple v _) -> v) elemVars) <> "}")
+        inBounds = GoBinOp "<" (GoCall (GoVar "uint64") [ GoVar idxName ]) (rawGo ("uint64(" <> show n <> ")"))
+        justVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ GoIndex (GoVar arrName) (GoVar idxName), rawGo "true" ]
+        bodyStmts =
+          if n == 0 then
+            idxRes.stmts <> StmtLeaf (GoAssign idxName idxVal) <> StmtLeaf (GoMutate "_" (GoVar idxName)) <> StmtLeaf (GoAssign resName nothingVal)
+          else
+            elemRes.stmts
+              <> elemAssignStmts
+              <> idxRes.stmts
+              <> StmtLeaf (GoAssign arrName arrLitExpr)
+              <> StmtLeaf (GoAssign idxName idxVal)
+              <> StmtLeaf (GoAssign resName nothingVal)
+              <> StmtLeaf (GoIfElse inBounds [ GoMutate resName justVal ] [])
+      in
+        { stmts: bodyStmts, expr: GoVar resName, exprType: maybeStructTy, nextId: idxRes.nextId + 1 }
+emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg }
   | isCanonicalJust justArg && isCanonicalNothing nothingArg =
       let
         captured = CallArguments.capture { prefix: "arrayIndex_arg_", markUsed: false }
-          (\_ -> translate (childContext context Nothing)) nextId
+          (\idx cid a ->
+            let r = translate (childContext context Nothing) cid a
+            in if idx == 0 then unwrapBoxedArray r else r
+          ) nextId
           [ withoutArrayAnnotation arrayArg, indexArg ]
         arg n = fromMaybe (rawGo "nil") (Array.index captured.exprs n)
         argType n = fromMaybe TypeValue (Array.index captured.exprTypes n)
@@ -97,7 +156,10 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
 emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg } =
   let
     captured = CallArguments.capture { prefix: "arrayIndex_arg_", markUsed: false }
-      (\_ -> translate (childContext context Nothing)) nextId
+      (\idx cid a ->
+        let r = translate (childContext context Nothing) cid a
+        in if idx == 2 then unwrapBoxedArray r else r
+      ) nextId
       [ justArg, nothingArg, withoutArrayAnnotation arrayArg, indexArg ]
     arg n = fromMaybe (rawGo "nil") (Array.index captured.exprs n)
     argType n = fromMaybe TypeValue (Array.index captured.exprTypes n)
@@ -137,7 +199,7 @@ unsafeIndex :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Expr
 unsafeIndex translate context@{ codegenStateRef, modNameStr } nextId arrayArg indexArg =
   let
     child = childContext context Nothing
-    array = translate child nextId (withoutArrayAnnotation arrayArg)
+    array = unwrapBoxedArray (translate child nextId (withoutArrayAnnotation arrayArg))
     arrayName = "arrayUnsafe_value_" <> show array.nextId
     sourceName = "arrayUnsafe_source_" <> show array.nextId
     isNative = case array.exprType of
@@ -160,6 +222,11 @@ unsafeIndex translate context@{ codegenStateRef, modNameStr } nextId arrayArg in
     , exprType: elementType
     , nextId: index.nextId + 1
     }
+
+unwrapBoxedArray :: ExprResult -> ExprResult
+unwrapBoxedArray r = case r.expr of
+  GoUnboxIntArray inner -> r { expr = inner, exprType = TypeValue }
+  _ -> r
 
 -- Typed array coercions are element-wise. Moving this coercion onto the
 -- selected element preserves its TAST type without copying the container.

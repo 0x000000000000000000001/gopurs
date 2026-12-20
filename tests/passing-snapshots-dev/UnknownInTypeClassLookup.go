@@ -5,9 +5,19 @@ import (
 	sync "sync"
 )
 
+var cache_Main_eqAA gopurs_runtime.Value
+var once_Main_eqAA sync.Once
+
+func Get_Main_eqAA() gopurs_runtime.Value {
+	once_Main_eqAA.Do(func() {
+		cache_Main_eqAA = gopurs_runtime.RecordDict0()
+	})
+	return cache_Main_eqAA
+}
+
 func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value, v1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_test(_dollar___unused_0_box, v_1_box, v1_2_box))
+	return gopurs_runtime.Func3(func(dict_0_0_box gopurs_runtime.Value, _unused0_1_box gopurs_runtime.Value, _unused1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_test(dict_0_0_box, _unused0_1_box, _unused1_2_box))
 	})
 }
 
@@ -22,7 +32,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Call_Main_runTest(gopurs_runtime.Value{})))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }
@@ -36,7 +46,7 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3323825930, "Constructor_Main_EQ")
 }
 
-func Call_Main_test(_dollar___unused_0 gopurs_runtime.Value, v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) string {
+func Call_Main_test(dict_0_0 gopurs_runtime.Value, _unused0_1 gopurs_runtime.Value, _unused1_2 gopurs_runtime.Value) string {
 	return "Done"
 }
 

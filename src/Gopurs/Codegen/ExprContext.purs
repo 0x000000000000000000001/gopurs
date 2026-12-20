@@ -8,6 +8,7 @@ module Gopurs.Codegen.ExprContext
   , DirectEffectInfo
   , DirectEffectInline
   , ModuleFunctions
+  , module ExportCodegenState
   , LoopTarget
   , LoopContext
   , ExprOptions
@@ -29,13 +30,16 @@ import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set (Set)
 import Data.String.CodeUnits as String
 import Data.Tuple (Tuple(..))
 import Effect.Ref (Ref)
-import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
+import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState, FunctionInfo, PureWorkerInfo)
+import Gopurs.Codegen.CodegenState (PureWorkerInfo) as ExportCodegenState
 import Gopurs.Ast.GoAst (GoExpr(..), GoType)
 import Gopurs.Ast.GoSymbol (GoReference, GoSymbol)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType)
 
 data LocalEqTarget
@@ -148,6 +152,7 @@ wrapInStmts _ stmts retType expr =
 -- identifier with its statements. Family emitters never import CodeGen.
 type ExprContext =
   { metadata :: CodegenMetadata
+  , backendModule :: BackendModule
   , codegenStateRef :: Ref CodegenState
   , depth :: Int
   , modNameStr :: String
@@ -156,6 +161,8 @@ type ExprContext =
   , localOrdKinds :: Map String KeyOrd
   , localStateIdentityDicts :: Map String ExprType
   , localConstDicts :: Map String TcoExpr
+  , localPureWorkers :: Map String PureWorkerInfo
+  , localAdtCtors :: Map String (Set String)
   , localEqDicts :: Map String LocalEqTarget
   , localExprTypes :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)

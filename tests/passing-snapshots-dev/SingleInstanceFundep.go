@@ -6,18 +6,18 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_singleInstanceFundepRow gopurs_runtime.Value
-var once_Main_singleInstanceFundepRow sync.Once
-
-func Get_Main_singleInstanceFundepRow() gopurs_runtime.Value {
-	once_Main_singleInstanceFundepRow.Do(func() {
-		cache_Main_singleInstanceFundepRow = gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer((&Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]{1, uint32(513803634)}))}
-	})
-	return cache_Main_singleInstanceFundepRow
-}
-
 func Get_Main_unified() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_unified)
+}
+
+var cache_Main_inst_SingleInstanceFundep_14 gopurs_runtime.Value
+var once_Main_inst_SingleInstanceFundep_14 sync.Once
+
+func Get_Main_inst_SingleInstanceFundep_14() gopurs_runtime.Value {
+	once_Main_inst_SingleInstanceFundep_14.Do(func() {
+		cache_Main_inst_SingleInstanceFundep_14 = gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer((&Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]{1, uint32(513803634)}))}
+	})
+	return cache_Main_inst_SingleInstanceFundep_14
 }
 
 var cache_Main_test gopurs_runtime.Value

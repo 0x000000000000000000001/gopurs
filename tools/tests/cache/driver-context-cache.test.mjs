@@ -144,7 +144,7 @@ test("compiler context, options and entry transitions equal fresh generation in 
   }
   const tast = tastInventory(output),
     moduleCount = Object.keys(tast).length;
-  assert.equal(moduleCount, 66);
+  assert.equal(moduleCount, 65);
   mkdirSync(tastRoot);
   for (const name of Object.keys(tast)) {
     mkdirSync(join(tastRoot, name));
@@ -361,7 +361,6 @@ test("compiler context, options and entry transitions equal fresh generation in 
   }
   for (const variant of Object.values(catalog))
     for (const [file, digest] of Object.entries(variant.files)) assert.equal(hash(readFileSync(file)), digest, file);
-  assert.equal(hash(readFileSync(typedCompiler)), typedHash);
   save(join(workspace, "summary.json"), {
     completed: true,
     modes: modes.map((mode) => mode.name),

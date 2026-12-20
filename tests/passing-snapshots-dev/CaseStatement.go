@@ -36,8 +36,8 @@ func Get_Main_C() gopurs_runtime.Value {
 }
 
 func Get_Main_f() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value, v2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_f(v_0_box.StrVal(), v1_1_box.StrVal(), uint32(v2_2_box.IntVal)))
+	return gopurs_runtime.Func3(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value, _dollar_clause2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_f(_dollar_clause0_0_box.StrVal(), _dollar_clause1_1_box.StrVal(), uint32(_dollar_clause2_2_box.IntVal)))
 	})
 }
 
@@ -49,15 +49,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
-}
-
-type Constructor_Main_N[T_a any] struct {
-	Rc uint32
-}
-
-type Constructor_Main_J[T_a any] struct {
-	Rc uint32
-	V0 T_a
 }
 
 type Constructor_Main_A struct {
@@ -72,19 +63,28 @@ type Constructor_Main_C struct {
 	Rc uint32
 }
 
-func Call_Main_f(v_0 string, v1_1 string, v2_2 uint32) string {
+type Constructor_Main_N[T_a any] struct {
+	Rc uint32
+}
+
+type Constructor_Main_J[T_a any] struct {
+	Rc uint32
+	V0 T_a
+}
+
+func Call_Main_f(_dollar_clause0_0 string, _dollar_clause1_1 string, _dollar_clause2_2 uint32) string {
 	{
-		if v2_2 == 4219254943 {
-			return v_0
+		if _dollar_clause2_2 == 4219254943 {
+			return _dollar_clause0_0
 		}
 	}
 	{
-		if v2_2 == 4250879068 {
-			return v1_1
+		if _dollar_clause2_2 == 4250879068 {
+			return _dollar_clause1_1
 		}
 	}
 	{
-		if v2_2 == 2167983901 {
+		if _dollar_clause2_2 == 2167983901 {
 			return "Done"
 		}
 	}

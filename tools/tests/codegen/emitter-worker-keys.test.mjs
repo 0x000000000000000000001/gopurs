@@ -90,6 +90,7 @@ const worker = (unit, name) => new SymbolReference(generated(unit)(name));
 const info = {
   arrayFold: Nothing.value,
   codePointFold: Nothing.value,
+  pureWorker: Nothing.value,
   reference: worker("Producer", "Call_Producer_f"),
   fArgs: [G.TypeInt64.value],
   fRet: G.TypeInt64.value,
@@ -102,7 +103,7 @@ test("emission keys cover referenced worker signatures and absences without unre
   const directory = mkdtempSync(join(tmpdir(), "gopurs-emitter-worker-keys-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const keys = { prepared: hash("prepared"), optimizerEnvironment: hash("optimizer"), callerDemands: hash("callers") };
-  const codecs = ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"];
+  const codecs = ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v5"];
   async function emit(
     label,
     globalFunctions,
@@ -344,6 +345,7 @@ test("emission keys cover referenced worker signatures and absences without unre
   const helperInfo = {
     arrayFold: Nothing.value,
     codePointFold: Nothing.value,
+  pureWorker: Nothing.value,
     reference: worker("Data_Argonaut_Decode_Internal_Record", "Call_Data_Argonaut_Decode_Internal_Record_borrowObject"),
     fArgs: [G.TypeValue.value, G.TypeValue.value],
     fRet: G.TypeValue.value,

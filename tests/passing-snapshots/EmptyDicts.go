@@ -16,33 +16,75 @@ func Get_Main_Check() gopurs_runtime.Value {
 	return cache_Main_Check
 }
 
-var cache_Main_withArgHasEmptySuperCheck gopurs_runtime.Value
-var once_Main_withArgHasEmptySuperCheck sync.Once
+var cache_Main_emptyDictInst gopurs_runtime.Value
+var once_Main_emptyDictInst sync.Once
 
-func Get_Main_withArgHasEmptySuperCheck() gopurs_runtime.Value {
-	once_Main_withArgHasEmptySuperCheck.Do(func() {
-		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722((&Constructor_Main_WithArgHasEmptySuper[uint32]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), uint32(60647608)})))}
+func Get_Main_emptyDictInst() gopurs_runtime.Value {
+	once_Main_emptyDictInst.Do(func() {
+		cache_Main_emptyDictInst = func() gopurs_runtime.Value {
+			orig := struct{}{}
+			_ = orig
+			return gopurs_runtime.RecordDict0()
+		}()
 	})
-	return cache_Main_withArgHasEmptySuperCheck
+	return cache_Main_emptyDictInst
 }
 
-var cache_Main_whenAccessingSuperDict gopurs_runtime.Value
-var once_Main_whenAccessingSuperDict sync.Once
+var cache_Main_hasEmptySuperInst gopurs_runtime.Value
+var once_Main_hasEmptySuperInst sync.Once
 
-func Get_Main_whenAccessingSuperDict() gopurs_runtime.Value {
-	once_Main_whenAccessingSuperDict.Do(func() {
-		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}.IntVal)), UnsafePtr: nil}
+func Get_Main_hasEmptySuperInst() gopurs_runtime.Value {
+	once_Main_hasEmptySuperInst.Do(func() {
+		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return Get_Main_emptyDictInst()
+		}), uint32(60647608)}))}
 	})
-	return cache_Main_whenAccessingSuperDict
+	return cache_Main_hasEmptySuperInst
 }
 
 func Get_Main_hasNonEmptySuperInst() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_hasNonEmptySuperInst)
 }
 
-func Call_Main_eqCheck___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+var cache_Main_aliasEmptyClassInst gopurs_runtime.Value
+var once_Main_aliasEmptyClassInst sync.Once
+
+func Get_Main_aliasEmptyClassInst() gopurs_runtime.Value {
+	once_Main_aliasEmptyClassInst.Do(func() {
+		cache_Main_aliasEmptyClassInst = gopurs_runtime.Value{Type: 9, IntVal: 4080323731, UnsafePtr: unsafe.Pointer((&Constructor_Main_AliasEmptyClass{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return Get_Main_emptyDictInst()
+		})}))}
+	})
+	return cache_Main_aliasEmptyClassInst
+}
+
+var cache_Main_withArgEmptyCheck gopurs_runtime.Value
+var once_Main_withArgEmptyCheck sync.Once
+
+func Get_Main_withArgEmptyCheck() gopurs_runtime.Value {
+	once_Main_withArgEmptyCheck.Do(func() {
+		cache_Main_withArgEmptyCheck = func() gopurs_runtime.Value {
+			orig := struct{}{}
+			_ = orig
+			return gopurs_runtime.RecordDict0()
+		}()
+	})
+	return cache_Main_withArgEmptyCheck
+}
+
+var cache_Main_withArgHasEmptySuperCheck gopurs_runtime.Value
+var once_Main_withArgHasEmptySuperCheck sync.Once
+
+func Get_Main_withArgHasEmptySuperCheck() gopurs_runtime.Value {
+	once_Main_withArgHasEmptySuperCheck.Do(func() {
+		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722((&Constructor_Main_WithArgHasEmptySuper[uint32]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return Get_Main_withArgEmptyCheck()
+		}), uint32(60647608)})))}
+	})
+	return cache_Main_withArgHasEmptySuperCheck
+}
+
+func Call_Main_eqCheck___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
 	return true
 }
 
@@ -58,16 +100,14 @@ func Get_Main_eqCheck() gopurs_runtime.Value {
 	return cache_Main_eqCheck
 }
 
-var cache_Main_hasEmptySuperInst gopurs_runtime.Value
-var once_Main_hasEmptySuperInst sync.Once
+var cache_Main_whenEmpty gopurs_runtime.Value
+var once_Main_whenEmpty sync.Once
 
-func Get_Main_hasEmptySuperInst() gopurs_runtime.Value {
-	once_Main_hasEmptySuperInst.Do(func() {
-		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), uint32(60647608)}))}
+func Get_Main_whenEmpty() gopurs_runtime.Value {
+	once_Main_whenEmpty.Do(func() {
+		cache_Main_whenEmpty = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}
 	})
-	return cache_Main_hasEmptySuperInst
+	return cache_Main_whenEmpty
 }
 
 var cache_Main_whenHasEmptySuper gopurs_runtime.Value
@@ -90,16 +130,6 @@ func Get_Main_whenHasNonEmptySuper() gopurs_runtime.Value {
 	return cache_Main_whenHasNonEmptySuper
 }
 
-var cache_Main_whenEmpty gopurs_runtime.Value
-var once_Main_whenEmpty sync.Once
-
-func Get_Main_whenEmpty() gopurs_runtime.Value {
-	once_Main_whenEmpty.Do(func() {
-		cache_Main_whenEmpty = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}
-	})
-	return cache_Main_whenEmpty
-}
-
 var cache_Main_whenAliasEmptyClass gopurs_runtime.Value
 var once_Main_whenAliasEmptyClass sync.Once
 
@@ -108,6 +138,16 @@ func Get_Main_whenAliasEmptyClass() gopurs_runtime.Value {
 		cache_Main_whenAliasEmptyClass = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}
 	})
 	return cache_Main_whenAliasEmptyClass
+}
+
+var cache_Main_whenAccessingSuperDict gopurs_runtime.Value
+var once_Main_whenAccessingSuperDict sync.Once
+
+func Get_Main_whenAccessingSuperDict() gopurs_runtime.Value {
+	once_Main_whenAccessingSuperDict.Do(func() {
+		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}.IntVal)), UnsafePtr: nil}
+	})
+	return cache_Main_whenAccessingSuperDict
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -122,26 +162,6 @@ func Get_Main_main() gopurs_runtime.Value {
 
 type Constructor_Main_Check struct {
 	Rc uint32
-}
-
-type Constructor_Main_WithArgEmpty[T_t any] struct {
-	Rc uint32
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f00570069007400680041007200670045006d007000740079
-func init() {
-	gopurs_runtime.RegisterValueDict(207373949, "Constructor_Main_WithArgEmpty")
-}
-
-type Constructor_Main_WithArgHasEmptySuper[T_t any] struct {
-	Rc uint32
-	V0 gopurs_runtime.Value
-	V1 T_t
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f00570069007400680041007200670048006100730045006d00700074007900530075007000650072
-func init() {
-	gopurs_runtime.RegisterValueDict(785089286, "Constructor_Main_WithArgHasEmptySuper", "WithArgEmpty0", "withArgHasEmptySuper")
 }
 
 type Constructor_Main_EmptyClass struct {
@@ -195,9 +215,29 @@ func init() {
 	gopurs_runtime.RegisterValueDict(4080323731, "Constructor_Main_AliasEmptyClass", "EmptyClass0")
 }
 
-func Call_Main_hasNonEmptySuperInst(dictHasEmptySuper_0 gopurs_runtime.Value) gopurs_runtime.Value {
+type Constructor_Main_WithArgEmpty[T_t any] struct {
+	Rc uint32
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f00570069007400680041007200670045006d007000740079
+func init() {
+	gopurs_runtime.RegisterValueDict(207373949, "Constructor_Main_WithArgEmpty")
+}
+
+type Constructor_Main_WithArgHasEmptySuper[T_t any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+	V1 T_t
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f00570069007400680041007200670048006100730045006d00700074007900530075007000650072
+func init() {
+	gopurs_runtime.RegisterValueDict(785089286, "Constructor_Main_WithArgHasEmptySuper", "WithArgEmpty0", "withArgHasEmptySuper")
+}
+
+func Call_Main_hasNonEmptySuperInst(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 3506164383, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasNonEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return dictHasEmptySuper_0
+		return dict_0_0
 	})}))}
 }
 

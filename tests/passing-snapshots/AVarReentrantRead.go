@@ -31,12 +31,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		} else {
 			__t9 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_5_8 := __t9
-		_ = _dollar___unused_5_8
+		_unused21_5_8 := __t9
+		_ = _unused21_5_8
 		__ffi_effect_arg_11 := message_3_4
 		__ffi_effect_arg_12 := delivered_2_2
-		_dollar___unused_5_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
-		_ = _dollar___unused_5_7
+		_unused11_5_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
+		_ = _unused11_5_7
 		__ffi_effect_arg_14 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
 	})

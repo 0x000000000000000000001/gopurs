@@ -6,6 +6,12 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_showP() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_showP(gopurs_runtime.CoerceToStruct[Constructor_Main_ShowP[gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
 var cache_Main_Proxy gopurs_runtime.Value
 var once_Main_Proxy sync.Once
 
@@ -16,43 +22,37 @@ func Get_Main_Proxy() gopurs_runtime.Value {
 	return cache_Main_Proxy
 }
 
-var cache_Main_test2 gopurs_runtime.Value
-var once_Main_test2 sync.Once
-
-func Get_Main_test2() gopurs_runtime.Value {
-	once_Main_test2.Do(func() {
-		cache_Main_test2 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.StrWithCodeUnits("Symbol", 6)
-		})}))}
-	})
-	return cache_Main_test2
-}
-
 var cache_Main_test1 gopurs_runtime.Value
 var once_Main_test1 sync.Once
 
 func Get_Main_test1() gopurs_runtime.Value {
 	once_Main_test1.Do(func() {
-		cache_Main_test1 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_test1 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.StrWithCodeUnits("Type", 4)
 		})}))}
 	})
 	return cache_Main_test1
 }
 
-func Get_Main_showP() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_showP(gopurs_runtime.CoerceToStruct[Constructor_Main_ShowP[gopurs_runtime.Value]](dict_0_box))
+var cache_Main_test2 gopurs_runtime.Value
+var once_Main_test2 sync.Once
+
+func Get_Main_test2() gopurs_runtime.Value {
+	once_Main_test2.Do(func() {
+		cache_Main_test2 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("Symbol", 6)
+		})}))}
 	})
+	return cache_Main_test2
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
+		_unused8_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused8_1_1
+		_unused16_2_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _unused16_2_2
 		__ffi_effect_arg_4 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})

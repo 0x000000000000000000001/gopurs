@@ -457,7 +457,7 @@ pruneDeadPureLoopAssigns = iterate 4
     GoPrefixOp _ e -> isPureRhs e
     GoCall (GoVar fn) args | Set.member fn resizeFreeBuiltins -> Array.all isPureRhs args
     GoCall (GoSelector (GoVar "gopurs_runtime") m) args
-      | m == "IntAdd" || m == "IntSub" || m == "IntMul" || m == "IntMulSlow"
+      | m == "IntAdd" || m == "IntSub" || m == "IntMul" || m == "IntMulSlow" || m == "IntMulGuardedLeft" || m == "IntMulGuardedRight"
           || m == "IntNegate" || m == "IntBitAnd" || m == "IntBitOr" || m == "IntBitXor"
           || m == "IntShl" || m == "IntShr" || m == "IntZshr" ->
           Array.all isPureRhs args

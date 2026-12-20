@@ -38,13 +38,14 @@ import (
 	_ "unsafe"
 )
 
-// gopurs-package-file: purescript/p_185f118ed9c197f39733854041f48403/0_gopurs_package.go
-package p_185f118ed9c197f39733854041f48403
+// gopurs-package-file: purescript/p_10dd173ab06e5b65618396df1ac661c6/0_gopurs_package.go
+package p_10dd173ab06e5b65618396df1ac661c6
 
 import (
 	r "gopurs/output/gopurs_runtime"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g99a73d "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	gf7c1c4 "gopurs/output/purescript/p_root"
 	sync "sync"
 	unsafe "unsafe"
@@ -52,58 +53,59 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_eqRec1 r.Value
+var cache_Main__dollar_cse_29 r.Value
 
-var once_Main_eqRec1 sync.Once
+var once_Main__dollar_cse_29 sync.Once
 
-func Get_Main_eqRec1() r.Value {
-	once_Main_eqRec1.Do(func() {
-		cache_Main_eqRec1 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, g286d37.Get_Main_nameIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, g286d37.Get_Main_idIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, g286d37.Get_Main_extraIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, g286d37.Get_Main_activeIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
+func Get_Main__dollar_cse_29() r.Value {
+	once_Main__dollar_cse_29.Do(func() {
+		cache_Main__dollar_cse_29 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_4()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
 	})
-	return cache_Main_eqRec1
+	return cache_Main__dollar_cse_29
 }
 
-var cache_Main_eqRec2 r.Value
+var cache_Main__dollar_dict_17 r.Value
 
-var once_Main_eqRec2 sync.Once
+var once_Main__dollar_dict_17 sync.Once
 
-func Get_Main_eqRec2() r.Value {
-	once_Main_eqRec2.Do(func() {
-		cache_Main_eqRec2 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, g286d37.Get_Main_nestedIsSymbol(), gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, g286d37.Get_Main_retainedIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}))), r.Value{}, g286d37.Get_Main_nameIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, g286d37.Get_Main_idIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, g286d37.Get_Main_beforeIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqNumber()))}), r.Value{}, g286d37.Get_Main_activeIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
+func Get_Main__dollar_dict_17() r.Value {
+	once_Main__dollar_dict_17.Do(func() {
+		cache_Main__dollar_dict_17 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_15()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}))
 	})
-	return cache_Main_eqRec2
+	return cache_Main__dollar_dict_17
 }
 
-var cache_Main_eqRec3 r.Value
+var cache_Main__dollar_cse_62 r.Value
 
-var once_Main_eqRec3 sync.Once
+var once_Main__dollar_cse_62 sync.Once
 
-func Get_Main_eqRec3() r.Value {
-	once_Main_eqRec3.Do(func() {
-		cache_Main_eqRec3 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, g286d37.Get_Main_zIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, g286d37.Get_Main_valuesIsSymbol(), gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.Value{}, g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}), r.Value{}, g286d37.Get_Main_nameIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, g286d37.Get_Main_idIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, g286d37.Get_Main_activeIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
+func Get_Main__dollar_cse_62() r.Value {
+	once_Main__dollar_cse_62.Do(func() {
+		cache_Main__dollar_cse_62 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_14()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](Get_Main__dollar_dict_17()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_21()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqNumber()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
 	})
-	return cache_Main_eqRec3
+	return cache_Main__dollar_cse_62
 }
 
-var cache_Main_eqRec4 r.Value
+var cache_Main__dollar_cse_100 r.Value
 
-var once_Main_eqRec4 sync.Once
+var once_Main__dollar_cse_100 sync.Once
 
-func Get_Main_eqRec4() r.Value {
-	once_Main_eqRec4.Do(func() {
-		cache_Main_eqRec4 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, g286d37.Get_Main_retainedIsSymbol(), r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}))
+func Get_Main__dollar_cse_100() r.Value {
+	once_Main__dollar_cse_100.Do(func() {
+		cache_Main__dollar_cse_100 = gf7c1c4.Call_Data_Eq_eqRec(r.Value{}, g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(g99a73d.Call_Data_Eq_eqRowCons(gf7c1c4.Get_Data_Eq_eqRowNil(), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_33()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_35()))}, gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_38()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))}), r.Value{}, r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()))}))
 	})
-	return cache_Main_eqRec4
+	return cache_Main__dollar_cse_100
 }
 
 // gopurs-source-end-v1
 
-// gopurs-package-file: purescript/p_185f118ed9c197f39733854041f48403/zz_gopurs_order.go
-package p_185f118ed9c197f39733854041f48403
+// gopurs-package-file: purescript/p_10dd173ab06e5b65618396df1ac661c6/zz_gopurs_order.go
+package p_10dd173ab06e5b65618396df1ac661c6
 
 import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	_ "gopurs/output/purescript/p_root"
 )
 
@@ -119,157 +121,157 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_nameIsSymbol r.Value
+var cache_Main__dollar_dict_0 r.Value
 
-var once_Main_nameIsSymbol sync.Once
+var once_Main__dollar_dict_0 sync.Once
 
-func Get_Main_nameIsSymbol() r.Value {
-	once_Main_nameIsSymbol.Do(func() {
-		cache_Main_nameIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_0() r.Value {
+	once_Main__dollar_dict_0.Do(func() {
+		cache_Main__dollar_dict_0 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("name", 4)
-		}))
+		})}))}
 	})
-	return cache_Main_nameIsSymbol
+	return cache_Main__dollar_dict_0
 }
 
-var cache_Main_idIsSymbol r.Value
+var cache_Main__dollar_dict_2 r.Value
 
-var once_Main_idIsSymbol sync.Once
+var once_Main__dollar_dict_2 sync.Once
 
-func Get_Main_idIsSymbol() r.Value {
-	once_Main_idIsSymbol.Do(func() {
-		cache_Main_idIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_2() r.Value {
+	once_Main__dollar_dict_2.Do(func() {
+		cache_Main__dollar_dict_2 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("id", 2)
-		}))
+		})}))}
 	})
-	return cache_Main_idIsSymbol
+	return cache_Main__dollar_dict_2
 }
 
-var cache_Main_extraIsSymbol r.Value
+var cache_Main__dollar_dict_4 r.Value
 
-var once_Main_extraIsSymbol sync.Once
+var once_Main__dollar_dict_4 sync.Once
 
-func Get_Main_extraIsSymbol() r.Value {
-	once_Main_extraIsSymbol.Do(func() {
-		cache_Main_extraIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_4() r.Value {
+	once_Main__dollar_dict_4.Do(func() {
+		cache_Main__dollar_dict_4 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("extra", 5)
-		}))
+		})}))}
 	})
-	return cache_Main_extraIsSymbol
+	return cache_Main__dollar_dict_4
 }
 
-var cache_Main_activeIsSymbol r.Value
+var cache_Main__dollar_dict_6 r.Value
 
-var once_Main_activeIsSymbol sync.Once
+var once_Main__dollar_dict_6 sync.Once
 
-func Get_Main_activeIsSymbol() r.Value {
-	once_Main_activeIsSymbol.Do(func() {
-		cache_Main_activeIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_6() r.Value {
+	once_Main__dollar_dict_6.Do(func() {
+		cache_Main__dollar_dict_6 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("active", 6)
-		}))
+		})}))}
 	})
-	return cache_Main_activeIsSymbol
+	return cache_Main__dollar_dict_6
 }
 
-var cache_Main_nestedIsSymbol r.Value
+var cache_Main__dollar_dict_14 r.Value
 
-var once_Main_nestedIsSymbol sync.Once
+var once_Main__dollar_dict_14 sync.Once
 
-func Get_Main_nestedIsSymbol() r.Value {
-	once_Main_nestedIsSymbol.Do(func() {
-		cache_Main_nestedIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_14() r.Value {
+	once_Main__dollar_dict_14.Do(func() {
+		cache_Main__dollar_dict_14 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("nested", 6)
-		}))
+		})}))}
 	})
-	return cache_Main_nestedIsSymbol
+	return cache_Main__dollar_dict_14
 }
 
-var cache_Main_retainedIsSymbol r.Value
+var cache_Main__dollar_dict_15 r.Value
 
-var once_Main_retainedIsSymbol sync.Once
+var once_Main__dollar_dict_15 sync.Once
 
-func Get_Main_retainedIsSymbol() r.Value {
-	once_Main_retainedIsSymbol.Do(func() {
-		cache_Main_retainedIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_15() r.Value {
+	once_Main__dollar_dict_15.Do(func() {
+		cache_Main__dollar_dict_15 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("retained", 8)
-		}))
+		})}))}
 	})
-	return cache_Main_retainedIsSymbol
+	return cache_Main__dollar_dict_15
 }
 
-var cache_Main_beforeIsSymbol r.Value
+var cache_Main__dollar_dict_21 r.Value
 
-var once_Main_beforeIsSymbol sync.Once
+var once_Main__dollar_dict_21 sync.Once
 
-func Get_Main_beforeIsSymbol() r.Value {
-	once_Main_beforeIsSymbol.Do(func() {
-		cache_Main_beforeIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_21() r.Value {
+	once_Main__dollar_dict_21.Do(func() {
+		cache_Main__dollar_dict_21 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("before", 6)
-		}))
+		})}))}
 	})
-	return cache_Main_beforeIsSymbol
+	return cache_Main__dollar_dict_21
 }
 
-var cache_Main_zIsSymbol r.Value
+var cache_Main__dollar_dict_33 r.Value
 
-var once_Main_zIsSymbol sync.Once
+var once_Main__dollar_dict_33 sync.Once
 
-func Get_Main_zIsSymbol() r.Value {
-	once_Main_zIsSymbol.Do(func() {
-		cache_Main_zIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_33() r.Value {
+	once_Main__dollar_dict_33.Do(func() {
+		cache_Main__dollar_dict_33 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("z", 1)
-		}))
+		})}))}
 	})
-	return cache_Main_zIsSymbol
+	return cache_Main__dollar_dict_33
 }
 
-var cache_Main_valuesIsSymbol r.Value
+var cache_Main__dollar_dict_35 r.Value
 
-var once_Main_valuesIsSymbol sync.Once
+var once_Main__dollar_dict_35 sync.Once
 
-func Get_Main_valuesIsSymbol() r.Value {
-	once_Main_valuesIsSymbol.Do(func() {
-		cache_Main_valuesIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_35() r.Value {
+	once_Main__dollar_dict_35.Do(func() {
+		cache_Main__dollar_dict_35 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("values", 6)
-		}))
+		})}))}
 	})
-	return cache_Main_valuesIsSymbol
+	return cache_Main__dollar_dict_35
 }
 
-var cache_Main_tailIsSymbol r.Value
+var cache_Main__dollar_dict_38 r.Value
 
-var once_Main_tailIsSymbol sync.Once
+var once_Main__dollar_dict_38 sync.Once
 
-func Get_Main_tailIsSymbol() r.Value {
-	once_Main_tailIsSymbol.Do(func() {
-		cache_Main_tailIsSymbol = r.RecordDict1("reflectSymbol", r.Func(func(_dollar___unused_0 r.Value) r.Value {
+func Get_Main__dollar_dict_38() r.Value {
+	once_Main__dollar_dict_38.Do(func() {
+		cache_Main__dollar_dict_38 = r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer((&g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]{1, r.Func(func(_dollar_proxy_0 r.Value) r.Value {
 			return r.StrWithCodeUnits("tail", 4)
-		}))
+		})}))}
 	})
-	return cache_Main_tailIsSymbol
+	return cache_Main__dollar_dict_38
 }
 
-var cache_Main_showArray r.Value
+var cache_Main__dollar_dict_45 r.Value
 
-var once_Main_showArray sync.Once
+var once_Main__dollar_dict_45 sync.Once
 
-func Get_Main_showArray() r.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))})
+func Get_Main__dollar_dict_45() r.Value {
+	once_Main__dollar_dict_45.Do(func() {
+		cache_Main__dollar_dict_45 = g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))})
 	})
-	return cache_Main_showArray
+	return cache_Main__dollar_dict_45
 }
 
-func Call_Main_makeC(n_0 int64) r.Value {
-	return r.RecordDictInterned([]string{"active", "id", "name", "tail", "values", "z"}, []r.Value{r.Bool(true), r.Int(n_0), r.StrWithCodeUnits("alpha", 5), r.Bool(false), r.IntArray([]int64{int64(1), int64(2), int64(3)}), r.StrWithCodeUnits("last", 4)})
+func Call_Main_makeA(n_0 int64) r.Value {
+	return r.RecordDict4("active", "extra", "id", "name", r.Bool(true), r.Int(int64(42)), r.Int(n_0), r.StrWithCodeUnits("alpha", 5))
 }
 
 func Call_Main_makeB(n_0 int64) r.Value {
 	return r.RecordDict5("active", "before", "id", "name", "nested", r.Bool(false), r.Float(1.25), r.Int(n_0), r.StrWithCodeUnits("beta", 4), r.RecordDict1("retained", r.StrWithCodeUnits("keep", 4)))
 }
 
-func Call_Main_makeA(n_0 int64) r.Value {
-	return r.RecordDict4("active", "extra", "id", "name", r.Bool(true), r.Int(int64(42)), r.Int(n_0), r.StrWithCodeUnits("alpha", 5))
+func Call_Main_makeC(n_0 int64) r.Value {
+	return r.RecordDictInterned([]string{"active", "id", "name", "tail", "values", "z"}, []r.Value{r.Bool(true), r.Int(n_0), r.StrWithCodeUnits("alpha", 5), r.Bool(false), r.IntArray([]int64{int64(1), int64(2), int64(3)}), r.StrWithCodeUnits("last", 4)})
 }
 
 var cache___gopurs_record_keys_Main_0 *r.RecordKeys4 = r.InternRecordKeys4("active", "extra", "id", "name")
@@ -336,7 +338,7 @@ package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g8091cf "gopurs/output/purescript/p_185f118ed9c197f39733854041f48403"
+	gbc8949 "gopurs/output/purescript/p_10dd173ab06e5b65618396df1ac661c6"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	g99a73d "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
@@ -375,21 +377,21 @@ func Get_Main_main() r.Value {
 		refRd_val_11 := refRd_st_11.Val
 		refRd_st_11.Mu.Unlock()
 		c_8_10 := refRd_val_11
-		_dollar___unused_9_12 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(a_6_6))), r.Int(int64(2851))), r.Value{})
-		_ = _dollar___unused_9_12
-		_dollar___unused_10_13 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(b_7_8))), r.Int(int64(-195))), r.Value{})
-		_ = _dollar___unused_10_13
-		_dollar___unused_11_14 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(c_8_10))), r.Int(int64(2851))), r.Value{})
-		_ = _dollar___unused_11_14
+		_unused37_9_12 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(a_6_6))), r.Int(int64(2851))), r.Value{})
+		_ = _unused37_9_12
+		_unused43_10_13 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(b_7_8))), r.Int(int64(-195))), r.Value{})
+		_ = _unused43_10_13
+		_unused49_11_14 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(c_8_10))), r.Int(int64(2851))), r.Value{})
+		_ = _unused49_11_14
 		a2_12_15 := r.RecordUpdate1(a_6_6, "id", r.Int(int64(9)))
 		b2_13_16 := r.RecordUpdate1(b_7_8, "name", r.StrWithCodeUnits("alpha", 5))
 		c2_14_17 := r.RecordUpdate1(c_8_10, "active", r.Bool(false))
-		_dollar___unused_15_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(a2_12_15))), r.Int(int64(4435))), r.Value{})
-		_ = _dollar___unused_15_18
-		_dollar___unused_16_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(b2_13_16))), r.Int(int64(1057))), r.Value{})
-		_ = _dollar___unused_16_19
-		_dollar___unused_17_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(c2_14_17))), r.Int(int64(1057))), r.Value{})
-		_ = _dollar___unused_17_20
+		_unused64_15_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(a2_12_15))), r.Int(int64(4435))), r.Value{})
+		_ = _unused64_15_18
+		_unused70_16_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(b2_13_16))), r.Int(int64(1057))), r.Value{})
+		_ = _unused70_16_19
+		_unused76_17_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(gf72fed.Call_Worker_score(g286d37.UnboxRec_Main_1632667294(c2_14_17))), r.Int(int64(1057))), r.Value{})
+		_ = _unused76_17_20
 		refRd_st_22 := r.AsEffectRef(aRef_3_3)
 		refRd_st_22.Mu.Lock()
 		refRd_val_22 := refRd_st_22.Val
@@ -405,13 +407,13 @@ func Get_Main_main() r.Value {
 		refRd_val_26 := refRd_st_26.Val
 		refRd_st_26.Mu.Unlock()
 		savedC_20_25 := refRd_val_26
-		_dollar___unused_21_27 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](g8091cf.Get_Main_eqRec1()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_activeIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_extraIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_idIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_nameIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedA_18_21, a_6_6), r.Value{})
-		_ = _dollar___unused_21_27
-		_dollar___unused_22_28 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](g8091cf.Get_Main_eqRec2()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_activeIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_beforeIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_idIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_nameIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_nestedIsSymbol(), g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_retainedIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showNumber()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedB_19_23, b_7_8), r.Value{})
-		_ = _dollar___unused_22_28
-		_dollar___unused_23_29 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](g8091cf.Get_Main_eqRec3()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_activeIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_idIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_nameIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_tailIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_valuesIsSymbol(), g99a73d.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_zIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))})), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedC_20_25, c_8_10), r.Value{})
-		_ = _dollar___unused_23_29
-		_dollar___unused_24_30 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+		_unused93_21_27 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gbc8949.Get_Main__dollar_cse_29()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_4()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedA_18_21, a_6_6), r.Value{})
+		_ = _unused93_21_27
+		_unused98_22_28 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gbc8949.Get_Main__dollar_cse_62()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_21()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_14()))}, g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_15()))}, r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showNumber()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedB_19_23, b_7_8), r.Value{})
+		_ = _unused98_22_28
+		_unused103_23_29 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gbc8949.Get_Main__dollar_cse_100()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_6()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_2()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_0()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_38()))}, g99a73d.Call_Data_Show_showRecordFieldsCons(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_35()))}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_33()))}, r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main__dollar_dict_45()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean()))})))), r.RecordDict2("actual", "expected", savedC_20_25, c_8_10), r.Value{})
+		_ = _unused103_23_29
+		_unused110_24_30 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
 			if _rec.Type == r.TypeRecord4 && _rec.UnsafePtr != nil {
 				_d := (*r.RecordData4)(_rec.UnsafePtr)
 				if (_d.RecordKeys4) == (g286d37.Get___gopurs_record_keys_Main_0()) {
@@ -420,8 +422,8 @@ func Get_Main_main() r.Value {
 			}
 			return r.RecordGet(_rec, "extra")
 		}(a2_12_15), r.Int(int64(42))), r.Value{})
-		_ = _dollar___unused_24_30
-		_dollar___unused_25_31 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](g8091cf.Get_Main_eqRec4()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_retainedIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))})))), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+		_ = _unused110_24_30
+		_unused117_25_31 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gbc8949.Get_Main__dollar_dict_17()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g99a73d.Call_Data_Show_showRecordFieldsConsNil(r.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Symbol_IsSymbol[r.Value]](g286d37.Get_Main__dollar_dict_15()))}, r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString()))})))), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
 			if _rec.Type == r.TypeRecord5 && _rec.UnsafePtr != nil {
 				_d := (*r.RecordData5)(_rec.UnsafePtr)
 				if (_d.RecordKeys5) == (g286d37.Get___gopurs_record_keys_Main_1()) {
@@ -430,8 +432,8 @@ func Get_Main_main() r.Value {
 			}
 			return r.RecordGet(_rec, "nested")
 		}(b2_13_16), r.RecordDict1("retained", r.StrWithCodeUnits("keep", 4))), r.Value{})
-		_ = _dollar___unused_25_31
-		_dollar___unused_26_32 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+		_ = _unused117_25_31
+		_unused125_26_32 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main__dollar_dict_45())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
 			if _rec.Type == r.TypeRecordData && _rec.UnsafePtr != nil {
 				_d := (*r.RecordData)(_rec.UnsafePtr)
 				if ((_d.Shape) == (g286d37.Get___gopurs_record_shape_Main_2())) && (4 < len(_d.Vals)) {
@@ -440,8 +442,8 @@ func Get_Main_main() r.Value {
 			}
 			return r.RecordGet(_rec, "values")
 		}(c2_14_17), r.IntArray([]int64{int64(1), int64(2), int64(3)})), r.Value{})
-		_ = _dollar___unused_26_32
-		_dollar___unused_27_33 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+		_ = _unused125_26_32
+		_unused132_27_33 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
 			if _rec.Type == r.TypeRecordData && _rec.UnsafePtr != nil {
 				_d := (*r.RecordData)(_rec.UnsafePtr)
 				if ((_d.Shape) == (g286d37.Get___gopurs_record_shape_Main_2())) && (3 < len(_d.Vals)) {
@@ -450,8 +452,8 @@ func Get_Main_main() r.Value {
 			}
 			return r.RecordGet(_rec, "tail")
 		}(c2_14_17), r.Bool(false)), r.Value{})
-		_ = _dollar___unused_27_33
-		_dollar___unused_28_34 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+		_ = _unused132_27_33
+		_unused139_28_34 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
 			if _rec.Type == r.TypeRecordData && _rec.UnsafePtr != nil {
 				_d := (*r.RecordData)(_rec.UnsafePtr)
 				if ((_d.Shape) == (g286d37.Get___gopurs_record_shape_Main_2())) && (5 < len(_d.Vals)) {
@@ -460,7 +462,7 @@ func Get_Main_main() r.Value {
 			}
 			return r.RecordGet(_rec, "z")
 		}(c2_14_17), r.StrWithCodeUnits("last", 4)), r.Value{})
-		_ = _dollar___unused_28_34
+		_ = _unused139_28_34
 		__ffi_effect_arg_36 := "Done"
 		return g211179.Effect_Console_Log_runEffectWorker(__ffi_effect_arg_36)
 	})
@@ -472,7 +474,7 @@ func Get_Main_main() r.Value {
 package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
 import (
-	_ "gopurs/output/purescript/p_185f118ed9c197f39733854041f48403"
+	_ "gopurs/output/purescript/p_10dd173ab06e5b65618396df1ac661c6"
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"

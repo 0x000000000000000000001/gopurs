@@ -7,11 +7,17 @@ import (
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Lib_namedExportStillWorksUnit(int64(0))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		_unused4_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _unused4_1_1
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
+}
+
+type Constructor_Main_Foo[T_a any, T_b any] struct {
+	Rc uint32
+	V0 T_a
+	V1 T_b
 }
 
 type Constructor_Main_GenericFoo struct {
@@ -28,37 +34,13 @@ type Constructor_Main_Right[T_l any, T_r any] struct {
 	V0 T_r
 }
 
-type Constructor_Main_Foo[T_a any, T_b any] struct {
-	Rc uint32
-	V0 T_a
-	V1 T_b
-}
-
-type Constructor_Main_ReservedWord[T_a any] struct {
+type Constructor_Main_NoTypeParams struct {
 	Rc uint32
 }
 
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f005200650073006500720076006500640057006f00720064
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004e006f00540079007000650050006100720061006d0073
 func init() {
-	gopurs_runtime.RegisterValueDict(3965187028, "Constructor_Main_ReservedWord")
-}
-
-type Constructor_Main_OverlappingStillCompiles[T_a any] struct {
-	Rc uint32
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004f007600650072006c0061007000700069006e0067005300740069006c006c0043006f006d00700069006c00650073
-func init() {
-	gopurs_runtime.RegisterValueDict(1985592625, "Constructor_Main_OverlappingStillCompiles")
-}
-
-type Constructor_Main_OneTypeParamChain[T_a any] struct {
-	Rc uint32
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004f006e006500540079007000650050006100720061006d0043006800610069006e
-func init() {
-	gopurs_runtime.RegisterValueDict(4048695264, "Constructor_Main_OneTypeParamChain")
+	gopurs_runtime.RegisterValueDict(224514203, "Constructor_Main_NoTypeParams")
 }
 
 type Constructor_Main_OneTypeParam[T_a any] struct {
@@ -70,22 +52,13 @@ func init() {
 	gopurs_runtime.RegisterValueDict(1734428973, "Constructor_Main_OneTypeParam")
 }
 
-type Constructor_Main_NoTypeParams struct {
+type Constructor_Main_OneTypeParamChain[T_a any] struct {
 	Rc uint32
 }
 
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004e006f00540079007000650050006100720061006d0073
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004f006e006500540079007000650050006100720061006d0043006800610069006e
 func init() {
-	gopurs_runtime.RegisterValueDict(224514203, "Constructor_Main_NoTypeParams")
-}
-
-type Constructor_Main_MultipleTypeParamsChain[T_a any, T_b any, T_c any, T_d any, T_e any] struct {
-	Rc uint32
-}
-
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004d0075006c007400690070006c006500540079007000650050006100720061006d00730043006800610069006e
-func init() {
-	gopurs_runtime.RegisterValueDict(3346744871, "Constructor_Main_MultipleTypeParamsChain")
+	gopurs_runtime.RegisterValueDict(4048695264, "Constructor_Main_OneTypeParamChain")
 }
 
 type Constructor_Main_MultipleTypeParams[T_a any, T_b any, T_c any, T_d any, T_e any] struct {
@@ -97,14 +70,13 @@ func init() {
 	gopurs_runtime.RegisterValueDict(1755820650, "Constructor_Main_MultipleTypeParams")
 }
 
-type Constructor_Main_HigherKindedTypeParamsChain[T_f any, T_g any] struct {
+type Constructor_Main_MultipleTypeParamsChain[T_a any, T_b any, T_c any, T_d any, T_e any] struct {
 	Rc uint32
-	V0 gopurs_runtime.Value
 }
 
-//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004800690067006800650072004b0069006e00640065006400540079007000650050006100720061006d00730043006800610069006e
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004d0075006c007400690070006c006500540079007000650050006100720061006d00730043006800610069006e
 func init() {
-	gopurs_runtime.RegisterValueDict(1868017351, "Constructor_Main_HigherKindedTypeParamsChain", "hktpChain")
+	gopurs_runtime.RegisterValueDict(3346744871, "Constructor_Main_MultipleTypeParamsChain")
 }
 
 type Constructor_Main_HigherKindedTypeParams[T_f any, T_g any] struct {
@@ -115,6 +87,16 @@ type Constructor_Main_HigherKindedTypeParams[T_f any, T_g any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004800690067006800650072004b0069006e00640065006400540079007000650050006100720061006d0073
 func init() {
 	gopurs_runtime.RegisterValueDict(3032179466, "Constructor_Main_HigherKindedTypeParams", "hktp")
+}
+
+type Constructor_Main_HigherKindedTypeParamsChain[T_f any, T_g any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004800690067006800650072004b0069006e00640065006400540079007000650050006100720061006d00730043006800610069006e
+func init() {
+	gopurs_runtime.RegisterValueDict(1868017351, "Constructor_Main_HigherKindedTypeParamsChain", "hktpChain")
 }
 
 type Constructor_Main_MultipleKindParams[T_customKind any] struct {
@@ -133,4 +115,22 @@ type Constructor_Main_MultipleKindParamsChain[T_customKind any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004d0075006c007400690070006c0065004b0069006e00640050006100720061006d00730043006800610069006e
 func init() {
 	gopurs_runtime.RegisterValueDict(467154327, "Constructor_Main_MultipleKindParamsChain")
+}
+
+type Constructor_Main_ReservedWord[T_a any] struct {
+	Rc uint32
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f005200650073006500720076006500640057006f00720064
+func init() {
+	gopurs_runtime.RegisterValueDict(3965187028, "Constructor_Main_ReservedWord")
+}
+
+type Constructor_Main_OverlappingStillCompiles[T_a any] struct {
+	Rc uint32
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004f007600650072006c0061007000700069006e0067005300740069006c006c0043006f006d00700069006c00650073
+func init() {
+	gopurs_runtime.RegisterValueDict(1985592625, "Constructor_Main_OverlappingStillCompiles")
 }

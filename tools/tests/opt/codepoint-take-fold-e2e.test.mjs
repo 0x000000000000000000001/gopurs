@@ -253,19 +253,19 @@ test("codepoint take folds preserve source results, phases and imported descript
             cwd,
           ),
         );
-      buildFixtureFrontend(root, directory, env);
+      buildFixtureFrontend(root, directory, environment);
       const oracle = javascript(directory);
       assert.deepEqual(oracle, expected());
       if (process.env.GOPURS_TEST_FRONTEND_ONLY === "1")
         for (const variant of variants(original)) {
           writeFileSync(subject, variant.source);
-          buildFixtureFrontend(root, directory, env);
+          buildFixtureFrontend(root, directory, environment);
           assert.deepEqual(javascript(directory), variant.expected, `${variant.name}: source-only oracle`);
         }
       if (process.env.GOPURS_TEST_FRONTEND_ONLY !== "1")
         for (const [profileIndex, profile] of profiles.entries()) {
           writeFileSync(subject, original);
-          buildFixtureFrontend(root, directory, env);
+          buildFixtureFrontend(root, directory, environment);
           run(profile, compiler, [`--${profile}`, "--main", "Main"]);
           const baselineSource = generatedText(join(directory, "output/purescript"));
           const before = snapshots(baselineSource);
@@ -288,7 +288,7 @@ test("codepoint take folds preserve source results, phases and imported descript
           if (process.env.GOPURS_TEST_SKIP_INCREMENTAL === "1") continue;
           for (const [variantIndex, variant] of variants(original).entries()) {
             writeFileSync(subject, variant.source);
-            buildFixtureFrontend(root, directory, env);
+            buildFixtureFrontend(root, directory, environment);
             const changedOracle = javascript(directory);
             assert.deepEqual(changedOracle, variant.expected, `${variant.name}: independent source oracle`);
             run(`${profile}-${variant.name}-warm`, compiler, [`--${profile}`, "--main", "Main"], directory, {
@@ -313,7 +313,7 @@ test("codepoint take folds preserve source results, phases and imported descript
               corePackages(root),
             ).directory;
             writeFileSync(join(clean, "src/Subject.purs"), variant.source);
-            buildFixtureFrontend(root, clean, env);
+            buildFixtureFrontend(root, clean, environment);
             run(`${profile}-${variant.name}-clean`, compiler, [`--${profile}`, "--main", "Main"], clean);
             const rebuilt = parse(
               run(`${profile}-${variant.name}-clean-go`, "go", ["run", "./main"], join(clean, "output")),

@@ -4,6 +4,18 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
+var cache_Main__dollar_cse_0 gopurs_runtime.Value = gopurs_runtime.Bool(true)
+
+func Get_Main__dollar_cse_0() gopurs_runtime.Value {
+	return cache_Main__dollar_cse_0
+}
+
+var cache_Main__dollar_cse_1 gopurs_runtime.Value = gopurs_runtime.Bool(false)
+
+func Get_Main__dollar_cse_1() gopurs_runtime.Value {
+	return cache_Main__dollar_cse_1
+}
+
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__ffi_effect_arg_1 := Data_Show_ShowNumberImpl(3.0)

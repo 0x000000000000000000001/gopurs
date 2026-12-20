@@ -22,9 +22,12 @@ export function buildJsOracle(root, directory, env = process.env, { offline = tr
   const officialBin = mkdtempSync(join(tmpdir(), "gopurs-official-purs-"));
   try {
     symlinkSync(findOfficialCompiler(root), join(officialBin, "purs"));
+    const spagoTmp = join(officialBin, "tmp");
+    mkdirSync(spagoTmp);
     const cleanEnv = {
       ...env,
       PATH: [officialBin, join(root, "node_modules/.bin"), env.PATH ?? process.env.PATH ?? ""].join(delimiter),
+      TMPDIR: spagoTmp,
       GOWORK: "off",
     };
     const buildArgs = ["build", "-q", ...(offline ? ["--offline"] : [])];
@@ -70,16 +73,21 @@ export function emitTypedCorefn(
     GOWORK: "off",
   };
   if (!sources && fetch && existsSync(join(directory, "spago.yaml"))) {
-    const fetchArgs = ["fetch", ...(offline ? ["--offline"] : [])];
-    const fetched = spawnSync("spago", fetchArgs, {
-      cwd: directory,
-      env: cleanEnv,
-      encoding: "utf8",
-      timeout,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    assert.ifError(fetched.error);
-    assert.equal(fetched.status, 0, `spago fetch failed:\n${fetched.stdout ?? ""}${fetched.stderr ?? ""}`);
+    const spagoTmp = mkdtempSync(join(tmpdir(), "gopurs-spago-fetch-"));
+    try {
+      const fetchArgs = ["fetch", ...(offline ? ["--offline"] : [])];
+      const fetched = spawnSync("spago", fetchArgs, {
+        cwd: directory,
+        env: { ...cleanEnv, TMPDIR: spagoTmp },
+        encoding: "utf8",
+        timeout,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      assert.ifError(fetched.error);
+      assert.equal(fetched.status, 0, `spago fetch failed:\n${fetched.stdout ?? ""}${fetched.stderr ?? ""}`);
+    } finally {
+      rmSync(spagoTmp, { recursive: true, force: true });
+    }
   }
   const staging = mkdtempSync(join(tmpdir(), "gopurs-mu-tcorefn-"));
   try {

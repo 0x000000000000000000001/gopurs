@@ -41,15 +41,15 @@ func Get_Main_Stationary() gopurs_runtime.Value {
 	return cache_Main_Stationary
 }
 
-func Get_Main_sumStack() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(stack_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_sumStack(Rebox_Main_849153993_3475607551(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](stack_0_box))))
-	})
-}
-
 func Get_Main_makeStack() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(size_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer(Rebox_Main_3475607551_849153993(Call_Main_makeStack(size_0_box.IntVal, seed_1_box.IntVal)))}
+	})
+}
+
+func Get_Main_sumStack() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(stack_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_sumStack(Rebox_Main_849153993_3475607551(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](stack_0_box))))
 	})
 }
 
@@ -68,59 +68,59 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_st_2.Mu.Unlock()
 		seed_2_1 := refRd_val_2
 		__local_var_3_3 := Call_Main_sumStack(Call_Main_makeStack(int64(3), seed_2_1.IntVal))
-		result_4_4 := (__local_var_3_3) == (int64(21))
-		_ = result_4_4
-		message_5_5 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(21)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_3_3))
-		__local_var_6_6 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_5_5))
+		message_4_4 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(21)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_3_3))
+		result_5_5 := (__local_var_3_3) == (int64(21))
+		_ = result_5_5
+		__local_var_6_6 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_4_4))
 		_ = __local_var_6_6
 		var __t9 gopurs_runtime.Value
-		if (result_4_4) != (true) {
+		if (result_5_5) != (true) {
 			__t9 = gopurs_runtime.Apply(__local_var_6_6, gopurs_runtime.Value{})
 		} else {
 			__t9 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_7_8 := __t9
-		_ = _dollar___unused_7_8
-		__ffi_effect_arg_11 := message_5_5
-		__ffi_effect_arg_12 := result_4_4
-		_dollar___unused_7_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
-		_ = _dollar___unused_7_7
+		_unused21_7_8 := __t9
+		_ = _unused21_7_8
+		__ffi_effect_arg_11 := message_4_4
+		__ffi_effect_arg_12 := result_5_5
+		_unused12_7_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
+		_ = _unused12_7_7
 		__local_var_8_13 := Call_Main_sumStack(Call_Main_makeStack(int64(0), seed_2_1.IntVal))
-		result_9_14 := (__local_var_8_13) == (int64(0))
-		_ = result_9_14
-		message_10_15 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_8_13))
-		__local_var_11_16 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_10_15))
+		message_9_14 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_8_13))
+		result_10_15 := (__local_var_8_13) == (int64(0))
+		_ = result_10_15
+		__local_var_11_16 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_9_14))
 		_ = __local_var_11_16
 		var __t19 gopurs_runtime.Value
-		if (result_9_14) != (true) {
+		if (result_10_15) != (true) {
 			__t19 = gopurs_runtime.Apply(__local_var_11_16, gopurs_runtime.Value{})
 		} else {
 			__t19 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_12_18 := __t19
-		_ = _dollar___unused_12_18
-		__ffi_effect_arg_21 := message_10_15
-		__ffi_effect_arg_22 := result_9_14
-		_dollar___unused_12_17 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_21, __ffi_effect_arg_22)
-		_ = _dollar___unused_12_17
+		_unused21_12_18 := __t19
+		_ = _unused21_12_18
+		__ffi_effect_arg_21 := message_9_14
+		__ffi_effect_arg_22 := result_10_15
+		_unused17_12_17 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_21, __ffi_effect_arg_22)
+		_ = _unused17_12_17
 		__local_var_13_23 := Call_Main_run(seed_2_1.IntVal, int64(2))
-		result_14_24 := (__local_var_13_23) == (int64(30))
-		_ = result_14_24
-		message_15_25 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(30)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_13_23))
-		__local_var_16_26 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_15_25))
+		message_14_24 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(30)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_13_23))
+		result_15_25 := (__local_var_13_23) == (int64(30))
+		_ = result_15_25
+		__local_var_16_26 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_14_24))
 		_ = __local_var_16_26
 		var __t29 gopurs_runtime.Value
-		if (result_14_24) != (true) {
+		if (result_15_25) != (true) {
 			__t29 = gopurs_runtime.Apply(__local_var_16_26, gopurs_runtime.Value{})
 		} else {
 			__t29 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_17_28 := __t29
-		_ = _dollar___unused_17_28
-		__ffi_effect_arg_31 := message_15_25
-		__ffi_effect_arg_32 := result_14_24
-		_dollar___unused_17_27 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_31, __ffi_effect_arg_32)
-		_ = _dollar___unused_17_27
+		_unused21_17_28 := __t29
+		_ = _unused21_17_28
+		__ffi_effect_arg_31 := message_14_24
+		__ffi_effect_arg_32 := result_15_25
+		_unused22_17_27 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_31, __ffi_effect_arg_32)
+		_ = _unused22_17_27
 		__ffi_effect_arg_34 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_34)
 	})
@@ -136,55 +136,6 @@ type Constructor_Main_Rightward struct {
 
 type Constructor_Main_Stationary struct {
 	Rc uint32
-}
-
-func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]]) int64 {
-	{
-		var total_2_loop int64 = int64(0)
-		_ = total_2_loop
-		var v_3_loop *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
-			P_offset int64
-			P_row    int64
-		}, uint32]] = stack_0
-		_ = v_3_loop
-	go__go_1_0_0:
-		for {
-			if false {
-				continue go__go_1_0_0
-			}
-			var total_2 int64 = total_2_loop
-			_ = total_2
-			var v_3 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
-				P_offset int64
-				P_row    int64
-			}, uint32]] = v_3_loop
-			_ = v_3
-			if v_3 == nil {
-				return total_2
-			} else {
-				var __t4 int64
-				var __t_sw_4_0 uint32 = ((v_3).V0).V1
-				switch uint32(__t_sw_4_0) {
-				case 1170353925:
-					__t4 = int64(-1)
-					goto end_branch_4
-				case 1220419870:
-					__t4 = int64(1)
-					goto end_branch_4
-				case 736340654:
-					__t4 = int64(0)
-					goto end_branch_4
-				}
-				{
-					__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
-				}
-			end_branch_4:
-				total_2_loop = int64((((int32(total_2)) + (int32(((v_3).V0).V0.P_offset))) + (int32(((v_3).V0).V0.P_row))) + (int32(__t4)))
-				v_3_loop = (v_3).V1
-				continue go__go_1_0_0
-			}
-		}
-	}
 }
 
 func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]] {
@@ -227,10 +178,10 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 				__slab_cap_1 = int(__scN)
 			}
 		}
-	go__go_2_0_1:
+	go__go_2_0_0:
 		for {
 			if false {
-				continue go__go_2_0_1
+				continue go__go_2_0_0
 			}
 			var n_3 int64 = n_3_loop
 			_ = n_3
@@ -327,7 +278,56 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 				__slab_ptr_1.V0 = __slab_ptr_0
 				__slab_ptr_1.V1 = rest_4
 				rest_4_loop = __slab_ptr_1
-				continue go__go_2_0_1
+				continue go__go_2_0_0
+			}
+		}
+	}
+}
+
+func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]]) int64 {
+	{
+		var total_2_loop int64 = int64(0)
+		_ = total_2_loop
+		var _dollar_case_arg_0_3_loop *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+			P_offset int64
+			P_row    int64
+		}, uint32]] = stack_0
+		_ = _dollar_case_arg_0_3_loop
+	go__460372143_1_0_1:
+		for {
+			if false {
+				continue go__460372143_1_0_1
+			}
+			var total_2 int64 = total_2_loop
+			_ = total_2
+			var _dollar_case_arg_0_3 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+				P_offset int64
+				P_row    int64
+			}, uint32]] = _dollar_case_arg_0_3_loop
+			_ = _dollar_case_arg_0_3
+			if _dollar_case_arg_0_3 == nil {
+				return total_2
+			} else {
+				var __t4 int64
+				var __t_sw_4_0 uint32 = ((_dollar_case_arg_0_3).V0).V1
+				switch uint32(__t_sw_4_0) {
+				case 1170353925:
+					__t4 = int64(-1)
+					goto end_branch_4
+				case 1220419870:
+					__t4 = int64(1)
+					goto end_branch_4
+				case 736340654:
+					__t4 = int64(0)
+					goto end_branch_4
+				}
+				{
+					__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
+				}
+			end_branch_4:
+				total_2_loop = int64((((int32(total_2)) + (int32(((_dollar_case_arg_0_3).V0).V0.P_offset))) + (int32(((_dollar_case_arg_0_3).V0).V0.P_row))) + (int32(__t4)))
+				_dollar_case_arg_0_3_loop = (_dollar_case_arg_0_3).V1
+				continue go__460372143_1_0_1
 			}
 		}
 	}

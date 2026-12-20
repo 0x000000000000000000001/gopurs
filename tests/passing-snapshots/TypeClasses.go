@@ -5,8 +5,8 @@ import (
 )
 
 func Get_Main_test7() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dictShow_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test7(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_0_box))
+	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test7(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dict_0_0_box))
 	})
 }
 
@@ -25,6 +25,11 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
+type Constructor_Main_Data[T_a any] struct {
+	Rc uint32
+	V0 T_a
+}
+
 type Constructor_Main_Nothing[T_a any] struct {
 	Rc uint32
 }
@@ -34,13 +39,8 @@ type Constructor_Main_Just[T_a any] struct {
 	V0 T_a
 }
 
-type Constructor_Main_Data[T_a any] struct {
-	Rc uint32
-	V0 T_a
-}
-
-func Call_Main_test7(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dictShow_0.V0
+func Call_Main_test7(dict_0_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
+	return dict_0_0.V0
 }
 
 func Call_Main_test7__3412550526(__eta_norm_0_0 string) string {

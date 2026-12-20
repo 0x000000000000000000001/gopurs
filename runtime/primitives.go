@@ -35,6 +35,25 @@ func IntMulExact32(a, b int64) int64 {
 	return IntMulSlow(a, b)
 }
 
+// IntMulGuardedLeft computes PureScript Int.mul when b has a small known
+// magnitude so the fast path only checks a against [-limit, limit].
+// Using a plain helper instead of an inline Go func literal keeps callers inlineable.
+func IntMulGuardedLeft(a, b, limit int64) int64 {
+	if uint64(a+limit) <= uint64(limit)<<1 {
+		return int64(int32(a * b))
+	}
+	return IntMulSlow(a, b)
+}
+
+// IntMulGuardedRight computes PureScript Int.mul when a has a small known
+// magnitude so the fast path only checks b against [-limit, limit].
+func IntMulGuardedRight(a, b, limit int64) int64 {
+	if uint64(b+limit) <= uint64(limit)<<1 {
+		return int64(int32(a * b))
+	}
+	return IntMulSlow(a, b)
+}
+
 func intMulSlow(a, b int64) int64 {
 	return IntMulSlow(a, b)
 }

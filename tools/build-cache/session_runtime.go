@@ -143,6 +143,9 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 		"gopurs_runtime/simd_generic.go",
 		"gopurs_runtime/simd_arm64.s",
 		"gopurs_runtime/simd_amd64.s",
+		"gopurs_runtime/gpu_darwin.go",
+		"gopurs_runtime/gpu_darwin_arm64.s",
+		"gopurs_runtime/gpu_stub.go",
 	} {
 		if err := add("runtime", "", extra, true); err != nil {
 			return err
@@ -527,6 +530,13 @@ func pruneSessionRuntime(stage, cacheDir string, outputs []StagedOutput, expecte
 			if json.Unmarshal(rawMeta, &meta) == nil && meta.Key == pruneKey {
 				if cachedGo, err := os.ReadFile(goPath); err == nil && len(cachedGo) > 0 {
 					if err := os.WriteFile(prunedPath, cachedGo, 0600); err == nil {
+						hasGpuRootHit := false
+						for _, r := range roots {
+							if strings.HasPrefix(r, "GpuTry") || r == "GpuAvailable" {
+								hasGpuRootHit = true
+								break
+							}
+						}
 						next := make([]StagedOutput, 0, len(outputs))
 						for i, out := range outputs {
 							if i == rtIdx {
@@ -535,6 +545,9 @@ func pruneSessionRuntime(stage, cacheDir string, outputs []StagedOutput, expecte
 								continue
 							}
 							if !meta.KeepSimd && strings.HasPrefix(out.Path, "gopurs_runtime/simd_") {
+								continue
+							}
+							if !hasGpuRootHit && strings.HasPrefix(out.Path, "gopurs_runtime/gpu_") {
 								continue
 							}
 							next = append(next, out)
@@ -566,6 +579,13 @@ func pruneSessionRuntime(stage, cacheDir string, outputs []StagedOutput, expecte
 			_ = atomicReplaceFileFast(filepath.Join(cacheDir, "runtime-pruned-v2.json"), rawMeta, 0600)
 		}
 	}
+	hasGpuRoot := false
+	for _, r := range roots {
+		if strings.HasPrefix(r, "GpuTry") || r == "GpuAvailable" {
+			hasGpuRoot = true
+			break
+		}
+	}
 	next := make([]StagedOutput, 0, len(outputs))
 	for i, out := range outputs {
 		if i == rtIdx {
@@ -574,6 +594,9 @@ func pruneSessionRuntime(stage, cacheDir string, outputs []StagedOutput, expecte
 			continue
 		}
 		if !pruned.KeepSimd && strings.HasPrefix(out.Path, "gopurs_runtime/simd_") {
+			continue
+		}
+		if !hasGpuRoot && strings.HasPrefix(out.Path, "gopurs_runtime/gpu_") {
 			continue
 		}
 		next = append(next, out)

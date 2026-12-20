@@ -101,7 +101,7 @@ func main() { b, err := io.ReadAll(os.Stdin); if err != nil { panic(err) }; fmt.
         optimizerEnvironment: key("optimizer"),
         emitterEnvironment: key("emitter"),
         callerDemands: key("callers"),
-        parts: ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"].map((codec) => ({
+        parts: ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v5"].map((codec) => ({
           codec,
           source: "stage/unit.json",
         })),

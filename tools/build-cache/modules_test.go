@@ -346,7 +346,7 @@ func TestBackendCodecUpgradePreservesOwnedOutputs(t *testing.T) {
 }
 
 func TestWorkerCodecUpgradePreservesOwnedOutputs(t *testing.T) {
-	for _, previous := range []string{"gopurs/workers-v1", "gopurs/workers-v2", "gopurs/workers-v3"} {
+	for _, previous := range []string{"gopurs/workers-v1", "gopurs/workers-v2", "gopurs/workers-v3", "gopurs/workers-v4"} {
 		t.Run(previous, func(t *testing.T) {
 			f := newFixture(t)
 			put(t, filepath.Join(f.root, "stage/workers.json"), `["unit"]`)
@@ -368,10 +368,10 @@ func TestWorkerCodecUpgradePreservesOwnedOutputs(t *testing.T) {
 			// This body differs from the old output: migration must use the readable
 			// ownership journal, rather than treating it as an unowned legacy file.
 			put(t, filepath.Join(f.root, "stage/Main.go"), "package purescript\n// owned worker\n")
-			f.req.Modules[0].Parts[3].Codec = "gopurs/workers-v4"
+			f.req.Modules[0].Parts[3].Codec = "gopurs/workers-v5"
 			lookup(t, f, "miss")
 			result := publish(t, f)
-			if result.Manifest.Modules[0].Parts[3].Codec != "gopurs/workers-v4" {
+			if result.Manifest.Modules[0].Parts[3].Codec != "gopurs/workers-v5" {
 				t.Fatal("worker codec upgrade was not committed")
 			}
 			lookup(t, f, "hit")
@@ -379,7 +379,7 @@ func TestWorkerCodecUpgradePreservesOwnedOutputs(t *testing.T) {
 			if err != nil || !os.SameFile(before, after) {
 				t.Fatalf("worker migration replaced the stable lock: %v", err)
 			}
-			f.req.Modules[0].Parts[3].Codec = "gopurs/workers-v5"
+			f.req.Modules[0].Parts[3].Codec = "gopurs/workers-v6"
 			f.req.Operation, f.req.ExpectedKey = "publish", result.Snapshot.Key
 			if _, err := execute(f.req); err == nil {
 				t.Fatal("unknown worker version was accepted")

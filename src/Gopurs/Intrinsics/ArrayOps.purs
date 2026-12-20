@@ -32,6 +32,7 @@ import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (coerceGoExpr)
+import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Any, Array, Boolean, Int), Ident(..), ModuleName(..), Qualified(..))
@@ -40,19 +41,200 @@ import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyn
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId expression fn args =
-  case emitNub translate context nextId fn args of
+  case emitSlice translate context nextId fn args of
     Just r -> Just r
-    Nothing -> case emitSortDirect translate context nextId fn args of
+    Nothing -> case emitUpdateAt translate context nextId fn args of
       Just r -> Just r
-      Nothing -> case emitPartition translate context nextId fn args of
+      Nothing -> case emitReplicate translate context nextId fn args of
         Just r -> Just r
-        Nothing -> case emitMapMaybe translate context nextId expression fn args of
+        Nothing -> case emitNub translate context nextId fn args of
           Just r -> Just r
-          Nothing -> case emitUnzipZip translate context nextId expression fn args of
+          Nothing -> case emitSortDirect translate context nextId fn args of
             Just r -> Just r
-            Nothing -> case emitEnumFromTo translate context nextId expression fn args of
+            Nothing -> case emitPartition translate context nextId fn args of
               Just r -> Just r
-              Nothing -> emitUnfoldr translate context nextId expression fn args
+              Nothing -> case emitMapMaybe translate context nextId expression fn args of
+                Just r -> Just r
+                Nothing -> case emitUnzipZip translate context nextId expression fn args of
+                  Just r -> Just r
+                  Nothing -> case emitEnumFromTo translate context nextId expression fn args of
+                    Just r -> Just r
+                    Nothing -> emitUnfoldr translate context nextId expression fn args
+
+-- Native typed Data.Array.slice / sliceImpl for native Go slices ([]int64,
+-- []float64, []string, []bool, []Record, etc.), avoiding O(N) boxing/compaction
+-- on every slice call while preserving exact JS Array.prototype.slice semantics.
+emitSlice :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSlice translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.Array" "sliceImpl" fn || named "Data.Array" "slice" fn)
+  { sArg, eArg, xsArg } <- case args of
+    [ s, e, xs ] -> Just { sArg: s, eArg: e, xsArg: xs }
+    _ -> Nothing
+  let
+    rS = translate (childContext context (Just Int)) nextId sArg
+    rE = translate (childContext context (Just Int)) rS.nextId eArg
+    rXs = translate (childContext context Nothing) rE.nextId xsArg
+  elemGoTy <- case rXs.exprType of
+    TypeNativeArray inner -> Just inner
+    _ -> Nothing
+  let
+    sfx = show rXs.nextId
+    srcVar = "sliceNat_src_" <> sfx
+    nVar = "sliceNat_n_" <> sfx
+    sVar = "sliceNat_s_" <> sfx
+    eVar = "sliceNat_e_" <> sfx
+    outVar = "sliceNat_out_" <> sfx
+    sExpr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeInt64
+    eExpr = coerceGoExpr codegenStateRef modNameStr rE.expr rE.exprType TypeInt64
+    sliceTy = TypeNativeArray elemGoTy
+    sliceTyStr = goTypeToStr sliceTy
+    bodyStmts =
+      [ GoAssign srcVar rXs.expr
+      , GoAssign nVar (GoCall (GoVar "len") [ GoVar srcVar ])
+      , GoAssign sVar (GoCall (GoVar "int") [ sExpr ])
+      , GoAssign eVar (GoCall (GoVar "int") [ eExpr ])
+      , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (rawGo (nVar <> " + " <> sVar)) ] []
+      , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (rawGo (nVar <> " + " <> eVar)) ] []
+      , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (GoInt 0) ] []
+      , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (GoInt 0) ] []
+      , GoIfElse (rawGo (sVar <> " > " <> nVar)) [ GoMutate sVar (GoVar nVar) ] []
+      , GoIfElse (rawGo (eVar <> " > " <> nVar)) [ GoMutate eVar (GoVar nVar) ] []
+      , GoIfElse (rawGo (sVar <> " >= " <> eVar)) [ GoReturn (rawGo (sliceTyStr <> "{}")) ] []
+      , GoAssign outVar (rawGo ("make(" <> sliceTyStr <> ", " <> eVar <> " - " <> sVar <> ")"))
+      , rawGo ("copy(" <> outVar <> ", " <> srcVar <> "[" <> sVar <> ":" <> eVar <> "])")
+      ]
+  pure
+    { stmts: rS.stmts <> rE.stmts <> rXs.stmts
+    , expr: GoCall (GoFuncLit [] bodyStmts (GoVar outVar) sliceTy) []
+    , exprType: sliceTy
+    , nextId: rXs.nextId + 1
+    }
+
+isCanonicalMaybeJust :: TcoExpr -> Boolean
+isCanonicalMaybeJust expr = case unwrapTcoExpr expr of
+  Var (Qualified (Just (ModuleName "Data.Maybe")) (Ident "Just")) -> true
+  _ -> false
+
+isCanonicalMaybeNothing :: TcoExpr -> Boolean
+isCanonicalMaybeNothing expr = case unwrapTcoExpr expr of
+  CtorSaturated (Qualified (Just (ModuleName "Data.Maybe")) _) _ _ (Ident "Nothing") [] -> true
+  Var (Qualified (Just (ModuleName "Data.Maybe")) (Ident "Nothing")) -> true
+  _ -> false
+
+-- Native typed Data.Array._updateAt / updateAt for native Go slices ([]int64,
+-- []float64, []string, []Record, etc.), avoiding boxing/unboxing the entire
+-- slice into []Value on every functional single-element update.
+emitUpdateAt :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitUpdateAt translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  { iArg, valArg, xsArg } <-
+    if named "Data.Array" "_updateAt" fn then case args of
+      [ justArg, nothingArg, i, v, xs ]
+        | isCanonicalMaybeJust justArg && isCanonicalMaybeNothing nothingArg ->
+            Just { iArg: i, valArg: v, xsArg: xs }
+      _ -> Nothing
+    else if named "Data.Array" "updateAt" fn then case args of
+      [ i, v, xs ] -> Just { iArg: i, valArg: v, xsArg: xs }
+      _ -> Nothing
+    else Nothing
+  let
+    rI = translate (childContext context (Just Int)) nextId iArg
+    rVal = translate (childContext context Nothing) rI.nextId valArg
+    rXs = translate (childContext context Nothing) rVal.nextId xsArg
+  elemGoTy <- case rXs.exprType of
+    TypeNativeArray inner -> Just inner
+    _ -> Nothing
+  let
+    sfx = show rXs.nextId
+    srcVar = "updNat_src_" <> sfx
+    idxVar = "updNat_i_" <> sfx
+    valVar = "updNat_v_" <> sfx
+    outVar = "updNat_out_" <> sfx
+    iExpr = coerceGoExpr codegenStateRef modNameStr rI.expr rI.exprType TypeInt64
+    vExpr = coerceGoExpr codegenStateRef modNameStr rVal.expr rVal.exprType elemGoTy
+    sliceTy = TypeNativeArray elemGoTy
+    sliceTyStr = goTypeToStr sliceTy
+    maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ sliceTy, TypeBool ]
+    nothingVal = GoStructValue "Data.Maybe.Maybe" [ sliceTy, TypeBool ] [ zeroGoExpr sliceTy, rawGo "false" ]
+    justVal = GoStructValue "Data.Maybe.Maybe" [ sliceTy, TypeBool ] [ GoVar outVar, rawGo "true" ]
+    bodyStmts =
+      [ GoAssign idxVar iExpr
+      , GoAssign valVar vExpr
+      , GoAssign srcVar rXs.expr
+      , GoIfElse (rawGo ("uint64(" <> idxVar <> ") >= uint64(len(" <> srcVar <> "))"))
+          [ GoReturn nothingVal ]
+          []
+      , GoAssign outVar (rawGo ("make(" <> sliceTyStr <> ", len(" <> srcVar <> "))"))
+      , rawGo ("copy(" <> outVar <> ", " <> srcVar <> ")")
+      , GoMutate (outVar <> "[" <> idxVar <> "]") (GoVar valVar)
+      ]
+  pure
+    { stmts: rI.stmts <> rVal.stmts <> rXs.stmts
+    , expr: GoCall (GoFuncLit [] bodyStmts justVal maybeStructTy) []
+    , exprType: maybeStructTy
+    , nextId: rXs.nextId + 1
+    }
+
+-- Native typed Data.Array.replicate / replicateImpl for concrete native element
+-- types (`[]int64`, `[]float64`, `[]string`, `[]bool`, `[]RecordStruct`, etc.),
+-- avoiding boxing into `Value` / `TypeInt32Array` followed by unboxing copies.
+emitReplicate :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitReplicate translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.Array" "replicate" fn || named "Data.Array" "replicateImpl" fn)
+  { nArg, valArg } <- case args of
+    [ n, v ] -> Just { nArg: n, valArg: v }
+    _ -> Nothing
+  let
+    rN = translate (childContext context (Just Int)) nextId nArg
+    rVal = translate (childContext context Nothing) rN.nextId valArg
+  guard (isConcreteReplicateElem rVal.exprType)
+  let
+    sfx = show rVal.nextId
+    nVar = "repNat_n_" <> sfx
+    vVar = "repNat_v_" <> sfx
+    outVar = "repNat_out_" <> sfx
+    iVar = "repNat_i_" <> sfx
+    nExpr = coerceGoExpr codegenStateRef modNameStr rN.expr rN.exprType TypeInt64
+    sliceTy = TypeNativeArray rVal.exprType
+    sliceTyStr = goTypeToStr sliceTy
+    skipFill = case rVal.expr of
+      GoInt 0 -> true
+      GoCall (GoVar "int64") [ GoInt 0 ] -> true
+      GoString "" -> true
+      GoRaw { text: "false" } -> true
+      _ -> false
+    fillStmts =
+      if skipFill then
+        [ GoMutate "_" (GoVar vVar) ]
+      else
+        [ GoForRange (iVar <> " := range " <> outVar)
+            [ GoMutate (outVar <> "[" <> iVar <> "]") (GoVar vVar) ]
+        ]
+    bodyStmts =
+      [ GoAssign nVar nExpr
+      , GoAssign vVar rVal.expr
+      , GoIfElse (rawGo (nVar <> " < 1"))
+          [ GoMutate "_" (GoVar vVar)
+          , GoReturn (rawGo (sliceTyStr <> "{}"))
+          ]
+          []
+      , GoAssign outVar (rawGo ("make(" <> sliceTyStr <> ", int(" <> nVar <> "))"))
+      ] <> fillStmts
+  pure
+    { stmts: rN.stmts <> rVal.stmts
+    , expr: GoCall (GoFuncLit [] bodyStmts (GoVar outVar) sliceTy) []
+    , exprType: sliceTy
+    , nextId: rVal.nextId + 1
+    }
+  where
+  isConcreteReplicateElem = case _ of
+    TypeInt64 -> true
+    TypeFloat64 -> true
+    TypeString -> true
+    TypeBool -> true
+    TypeUint32 -> true
+    TypeRecord fs -> not (Array.null fs) && Array.all (\(Tuple _ ft) -> isConcreteReplicateElem ft || ft == TypeValue) fs
+    TypeNativeArray inner -> isConcreteReplicateElem inner
+    _ -> false
 
 -- Native typed Data.Array.partition / partitionImpl for inline 1-arg predicate
 -- lambdas, avoiding boxed closure calls and boxed record construction.

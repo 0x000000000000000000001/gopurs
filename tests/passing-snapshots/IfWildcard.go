@@ -25,21 +25,21 @@ func Get_Main_Y() gopurs_runtime.Value {
 	return cache_Main_Y
 }
 
-func Get_Main_what() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_what((v_0_box.IntVal) != (0))), UnsafePtr: nil}
-	})
-}
-
 func Get_Main_cond() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value, v2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_cond((v_0_box.IntVal) != (0), v1_1_box, v2_2_box)
+	return gopurs_runtime.Func3(func(_dollar_w0_0_box gopurs_runtime.Value, _dollar_w1_1_box gopurs_runtime.Value, _dollar_w2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_cond((_dollar_w0_0_box.IntVal) != (0), _dollar_w1_1_box, _dollar_w2_2_box)
 	})
 }
 
 func Get_Main_cond__2804882735() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value, v2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_cond__2804882735((v_0_box.IntVal) != (0), v1_1_box.IntVal, v2_2_box.IntVal))
+	return gopurs_runtime.Func3(func(_dollar_w0_0_box gopurs_runtime.Value, _dollar_w1_1_box gopurs_runtime.Value, _dollar_w2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_cond__2804882735((_dollar_w0_0_box.IntVal) != (0), _dollar_w1_1_box.IntVal, _dollar_w2_2_box.IntVal))
+	})
+}
+
+func Get_Main_what() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_dollar_w0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_what((_dollar_w0_0_box.IntVal) != (0))), UnsafePtr: nil}
 	})
 }
 
@@ -61,35 +61,35 @@ type Constructor_Main_Y struct {
 	Rc uint32
 }
 
-func Call_Main_what(v_0 bool) uint32 {
+func Call_Main_cond(_dollar_w0_0 bool, _dollar_w1_1 gopurs_runtime.Value, _dollar_w2_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	{
-		if v_0 {
+		if _dollar_w0_0 {
+			return _dollar_w1_1
+		}
+	}
+	{
+		return _dollar_w2_2
+	}
+}
+
+func Call_Main_cond__2804882735(_dollar_w0_0 bool, _dollar_w1_1 int64, _dollar_w2_2 int64) int64 {
+	{
+		if _dollar_w0_0 {
+			return _dollar_w1_1
+		}
+	}
+	{
+		return _dollar_w2_2
+	}
+}
+
+func Call_Main_what(_dollar_w0_0 bool) uint32 {
+	{
+		if _dollar_w0_0 {
 			return uint32(1409933510)
 		}
 	}
 	{
 		return uint32(1682951303)
-	}
-}
-
-func Call_Main_cond(v_0 bool, v1_1 gopurs_runtime.Value, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	{
-		if v_0 {
-			return v1_1
-		}
-	}
-	{
-		return v2_2
-	}
-}
-
-func Call_Main_cond__2804882735(v_0 bool, v1_1 int64, v2_2 int64) int64 {
-	{
-		if v_0 {
-			return v1_1
-		}
-	}
-	{
-		return v2_2
 	}
 }

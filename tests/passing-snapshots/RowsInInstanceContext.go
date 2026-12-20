@@ -20,13 +20,33 @@ type GRec_Main_4109856933 = struct {
 	P_wrap   gopurs_runtime.Value
 }
 
-func Get_Main_identity() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_identity)
-}
-
 func Get_Main_TypeEquals_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 2698051417, UnsafePtr: unsafe.Pointer(Call_Main_TypeEquals_dollar_Dict(UnboxRec_Main_2271310997(x_0_box)))}
+	})
+}
+
+func Get_Main_coerce() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
+func Get_Main_coerceBack() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_coerceBack(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
+	})
+}
+
+func Get_Main_OldStyleNewtype_dollar_Dict() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer(Call_Main_OldStyleNewtype_dollar_Dict(UnboxRec_Main_4109856933(x_0_box)))}
+	})
+}
+
+func Get_Main_unwrap() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_unwrap(gopurs_runtime.CoerceToStruct[Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
 	})
 }
 
@@ -57,16 +77,8 @@ func Get_Main_RecordNewtype() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_OldStyleNewtype_dollar_Dict() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer(Call_Main_OldStyleNewtype_dollar_Dict(UnboxRec_Main_4109856933(x_0_box)))}
-	})
-}
-
-func Get_Main_unwrap() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_unwrap(gopurs_runtime.CoerceToStruct[Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
+func Get_Main_newtypeRecordNewtype() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_newtypeRecordNewtype)
 }
 
 var cache_Main_refl gopurs_runtime.Value
@@ -81,22 +93,6 @@ func Get_Main_refl() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_refl
-}
-
-func Get_Main_coerceBack() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_coerceBack(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_coerce() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_newtypeRecordNewtype() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_newtypeRecordNewtype)
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -131,16 +127,16 @@ func init() {
 	gopurs_runtime.RegisterValueDict(847837002, "Constructor_Main_OldStyleNewtype", "unwrap", "wrap")
 }
 
-func Call_Main_identity(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
 func Call_Main_TypeEquals_dollar_Dict(x_0 GRec_Main_2271310997) *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](BoxRec_Main_2271310997(x_0))
 }
 
-func Call_Main_RecordNewtype(x_0 GRec_Main_3373686271) GRec_Main_3373686271 {
-	return x_0
+func Call_Main_coerce(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
+	return dict_0.V0
+}
+
+func Call_Main_coerceBack(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
+	return dict_0.V1
 }
 
 func Call_Main_OldStyleNewtype_dollar_Dict(x_0 GRec_Main_4109856933) *Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value] {
@@ -151,22 +147,18 @@ func Call_Main_unwrap(dict_0 *Constructor_Main_OldStyleNewtype[gopurs_runtime.Va
 	return dict_0.V0
 }
 
-func Call_Main_coerceBack(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V1
+func Call_Main_RecordNewtype(x_0 GRec_Main_3373686271) GRec_Main_3373686271 {
+	return x_0
 }
 
-func Call_Main_coerce(dict_0 *Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
-}
-
-func Call_Main_newtypeRecordNewtype(dictTypeEquals_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer(Rebox_Main_726192520_2559642264((&Constructor_Main_OldStyleNewtype[GRec_Main_3373686271, gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		__callback_fn_0 := gopurs_runtime.RecordGet(dictTypeEquals_0, "coerceBack")
-		__callback_arg_1 := v_1
+func Call_Main_newtypeRecordNewtype(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 847837002, UnsafePtr: unsafe.Pointer(Rebox_Main_726192520_2559642264((&Constructor_Main_OldStyleNewtype[GRec_Main_3373686271, gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		__callback_fn_0 := gopurs_runtime.RecordGet(dict_0_0, "coerceBack")
+		__callback_arg_1 := _arg0_1
 		return gopurs_runtime.Apply(__callback_fn_0, __callback_arg_1)
-	}), func(v_1 GRec_Main_3373686271) gopurs_runtime.Value {
-		__callback_fn_2 := gopurs_runtime.RecordGet(dictTypeEquals_0, "coerceBack")
-		__callback_arg_3 := v_1
+	}), func(_arg0_1 GRec_Main_3373686271) gopurs_runtime.Value {
+		__callback_fn_2 := gopurs_runtime.RecordGet(dict_0_0, "coerceBack")
+		__callback_arg_3 := _arg0_1
 		return func(__native_callback func(GRec_Main_3373686271) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
 				return __native_callback(__callback_arg_3)
@@ -178,7 +170,7 @@ func Call_Main_newtypeRecordNewtype(dictTypeEquals_0 gopurs_runtime.Value) gopur
 			}())
 		}(gopurs_runtime.FunctionData[func(GRec_Main_3373686271) gopurs_runtime.Value](__callback_fn_2))
 	}), gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictTypeEquals_0, "coerce"), x_1)
+		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "coerce"), x_1)
 	})})))}
 }
 

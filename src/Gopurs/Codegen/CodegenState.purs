@@ -5,6 +5,7 @@ module Gopurs.Codegen.CodegenState
   , SharedMetadataRow
   , CodegenState
   , FunctionInfo
+  , PureWorkerInfo
   , ArrayFoldDescriptor
   , CodePointFoldDescriptor
   ) where
@@ -30,6 +31,11 @@ type ArrayFoldDescriptor = { callback :: NeutralExpr, seed :: Int }
 
 type CodePointFoldDescriptor = { callback :: NeutralExpr, seed :: Int }
 
+type PureWorkerInfo =
+  { ops :: Int
+  , hasLoop :: Boolean
+  }
+
 type FunctionInfo =
   { reference :: GoReference
   , fArgs :: Array GoType
@@ -37,6 +43,7 @@ type FunctionInfo =
   , arity :: Int
   , arrayFold :: Maybe ArrayFoldDescriptor
   , codePointFold :: Maybe CodePointFoldDescriptor
+  , pureWorker :: Maybe PureWorkerInfo
   }
 
 -- Prepared metadata is shared by the generator and value conversions.
