@@ -23,6 +23,8 @@
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
+> Runtime and compile-time performance are under continuous improvement. If your codebase hits a corner case or an unexpected slowdown, please [open an issue](https://github.com/0x000000000000000000001/gopurs/issues) with a minimal repro. Quick-and-dirty issues or repros written by AI are welcome: what matters most is getting feedback to keep improving the compiler.
+
 ![gopurs single-binary pipeline: PureScript source through gopurs and go build into a standalone native binary, with zero Node.js and zero purs](docs/assets/gopurs-funnel.png)
 
 ## Try it and delete it (no global install)
@@ -120,23 +122,11 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 **Far faster** than `purs` JS, and **on par with hand-written C (`-O3`)**.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg?v=c472fee7">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-light.svg?v=3d73e2a5">
-  <img alt="Runtime comparison: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg?v=3d73e2a5">
-</picture>
+![Runtime comparison: gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime.svg?v=bbc9f5d4)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-c-dark.svg?v=fea477a3">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-c-light.svg?v=bdb48740">
-  <img alt="Runtime comparison ratio vs C (-O3): gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-c-light.svg?v=bdb48740">
-</picture>
+![Runtime comparison ratio vs C (-O3): gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime-ratio-c.svg?v=a06477c5)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-js-dark.svg?v=5358602e">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-js-light.svg?v=469a4b0e">
-  <img alt="Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg?v=469a4b0e">
-</picture>
+![Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime-ratio-js.svg?v=c2711b05)
 
 <sub>Source table: [151 benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
 
@@ -144,47 +134,23 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 **Faster** than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`, and **faster end-to-end** than `purs → JS` in both `--dev` and release (even with full AOT native compilation compared to JIT JS backends; cold + incremental rebuilds on [`b8x`](https://github.com/0x000000000000000000001/b8x.pub)).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg?v=b8cdb808">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-light.svg?v=14cd660a">
-  <img alt="End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-light.svg?v=14cd660a">
-</picture>
+![End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)](docs/assets/bench-b8x.svg?v=6882f45b)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-ratio-js-dark.svg?v=394a4da0">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-ratio-js-light.svg?v=545018d5">
-  <img alt="End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg?v=545018d5">
-</picture>
+![End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)](docs/assets/bench-b8x-ratio-js.svg?v=e15cb268)
 
 **Incremental rebuilds (combined total of 3 single-file edit scenarios: entry literal, entry structural export, and shared utility):** **far faster** than both [Iris](https://github.com/purefunctor/purescript-iris) and `purs → JS` in `--dev` and release.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-inc-dark.svg?v=ce723100">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-inc-light.svg?v=e926c053">
-  <img alt="Incremental b8x compilation (combined total of 3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)" src="docs/assets/bench-b8x-inc-light.svg?v=e926c053">
-</picture>
+![Incremental b8x compilation (combined total of 3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)](docs/assets/bench-b8x-inc.svg?v=89486a17)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-inc-ratio-js-dark.svg?v=27e554f2">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-inc-ratio-js-light.svg?v=65adbd24">
-  <img alt="Incremental b8x compilation ratio vs purs JS (combined total of 3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)" src="docs/assets/bench-b8x-inc-ratio-js-light.svg?v=65adbd24">
-</picture>
+![Incremental b8x compilation ratio vs purs JS (combined total of 3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)](docs/assets/bench-b8x-inc-ratio-js.svg?v=d0aac806)
 
 <sub>Source table: [`b8x` JS vs Go vs PHP vs Rust](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-vs-php-vs-rust-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
 Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)): **faster** in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=e8ce72a4">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg?v=9008640a">
-  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg?v=9008640a">
-</picture>
+![Go backend compilation: googoo vs gopurs (lower is better)](docs/assets/bench-googoo.svg?v=41aa7c06)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg?v=385e4ba2">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg?v=0a29ad1b">
-  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg?v=0a29ad1b">
-</picture>
+![Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)](docs/assets/bench-googoo-ratio-googoo.svg?v=d8168e78)
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
 
