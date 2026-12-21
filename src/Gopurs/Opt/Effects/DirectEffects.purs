@@ -96,6 +96,7 @@ directEffectReturnType metadata modNameStr retExprType = do
     safeRet = case goRet of
       TypeInt64 -> TypeInt64
       TypeFloat64 -> TypeFloat64
+      TypeFloat32 -> TypeFloat32
       TypeBool -> TypeBool
       TypeString -> TypeString
       TypeUint32 -> TypeUint32
@@ -109,6 +110,7 @@ isConcreteDirectType :: GoType -> Boolean
 isConcreteDirectType = case _ of
   TypeInt64 -> true
   TypeFloat64 -> true
+  TypeFloat32 -> true
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true
@@ -124,6 +126,7 @@ isNoFuncDirectType :: GoType -> Boolean
 isNoFuncDirectType = case _ of
   TypeInt64 -> true
   TypeFloat64 -> true
+  TypeFloat32 -> true
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true

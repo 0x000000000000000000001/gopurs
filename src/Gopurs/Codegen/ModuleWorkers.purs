@@ -39,6 +39,7 @@ import Gopurs.Opt.Fusion.ListFilter as ListFilter
 import Gopurs.Opt.Loops.Int32Recursion as Int32Recursion
 import Gopurs.Opt.Loops.TailAddLoops as TailAddLoops
 import Gopurs.Opt.Calls.CpsDefunc as CpsDefunc
+import Gopurs.Opt.Calls.ForkJoinRec as ForkJoinRec
 import Gopurs.Intrinsics.StringOps as StringOps
 import Gopurs.Intrinsics.MapOps as MapOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
@@ -270,7 +271,19 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
                 Nothing -> [ declare workerName original ]
             Nothing -> case hot of
               Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
-              Nothing -> [ declare workerName original ]
+              Nothing ->
+                let
+                  fjDecls =
+                    if isSelfRecursive
+                      && not (isJust tailAdd)
+                      && not hasBodyLoop
+                      && not (isReserved (fn.ident <> "___fj_seq") (workerName <> "___fj_seq"))
+                      && not (isReserved (fn.ident <> "___fj_par") (workerName <> "___fj_par")) then
+                      ForkJoinRec.tryPlan translate workerContext fn.ident params paramExprTypes expectedBodyType resultType fn.body original
+                    else Nothing
+                in case fjDecls of
+                  Just decls -> decls
+                  Nothing -> [ declare workerName original ]
         in
           unsafePerformEffect do
             Ref.modify_ (\state -> state { declarations = state.declarations <> workers }) codegenStateRef

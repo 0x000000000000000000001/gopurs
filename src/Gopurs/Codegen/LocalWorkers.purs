@@ -107,6 +107,7 @@ inferCallSiteParams { metadata, modNameStr, bound } target params body =
       isSafeInferredGoType = case _ of
         TypeInt64 -> true
         TypeFloat64 -> true
+        TypeFloat32 -> true
         TypeBool -> true
         TypeString -> true
         TypeUint32 -> true

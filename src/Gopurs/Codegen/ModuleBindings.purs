@@ -295,6 +295,7 @@ isScalarGoType :: GoType -> Boolean
 isScalarGoType = case _ of
   TypeInt64 -> true
   TypeFloat64 -> true
+  TypeFloat32 -> true
   TypeBool -> true
   TypeString -> true
   _ -> false

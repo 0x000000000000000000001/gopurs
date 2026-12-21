@@ -5,7 +5,7 @@ module Gopurs.Intrinsics.ArrayIntrinsics.Source
   ) where
 
 import Data.Maybe (Maybe(..))
-import Data.Tuple (Tuple)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 
 -- Bind an already evaluated array without copying its elements. Native slices
@@ -48,6 +48,16 @@ borrowedArraySourceWith recordUnboxer requestedElement valueName arrayName = cas
     Just TypeFloat64 ->
       { assignment: GoAssign arrayName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ GoVar valueName ])
       , target: arrayName, elementType: TypeFloat64
+      }
+    Just TypeFloat32 ->
+      { assignment: GoAssign arrayName
+          (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowTypedSlice")
+            [ GoVar valueName
+            , GoFuncLit [ Tuple "_f32v" TypeValue ] []
+                (GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ TypeFloat32 ]) [ GoVar "_f32v" ])
+                TypeFloat32
+            ])
+      , target: arrayName, elementType: TypeFloat32
       }
     Just (TypeRecord fields)
       | Just unboxFn <- recordUnboxer fields ->

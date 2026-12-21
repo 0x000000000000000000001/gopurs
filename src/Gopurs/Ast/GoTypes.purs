@@ -151,6 +151,8 @@ exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameS
       churchTy
 exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
+    if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
+    else
     let
       -- Value annotations test elision using the ADT path, before looking up
       -- its payload constructor. Generic fields below use that constructor.
@@ -197,7 +199,8 @@ exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided t
 exprTypeToGenericGoTypeWith _ _ _ _ _ typeVars _ (TypeVar v) | Array.elem v typeVars = TypeGenericParam v
 exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided typeVars modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
-    if Set.member fullName enumAdts then TypeUint32
+    if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
+    else if Set.member fullName enumAdts then TypeUint32
     else case Map.lookup fullName flatSumAdts of
       Just info -> TypeStructValue fullName info.slots
       Nothing -> case lookupPointerAdt fullName ptrPaths of
@@ -255,6 +258,7 @@ isSmallInlineMaybeSlot :: GoType -> Boolean
 isSmallInlineMaybeSlot = case _ of
   TypeInt64 -> true
   TypeFloat64 -> true
+  TypeFloat32 -> true
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true

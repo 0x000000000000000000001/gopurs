@@ -245,6 +245,7 @@ boxNativeExpr :: Ref CodegenState -> String -> GoExpr -> GoType -> GoExpr
 boxNativeExpr _ _ expr TypeValue = expr
 boxNativeExpr _ _ expr TypeInt64 = GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ expr ]
 boxNativeExpr _ _ expr TypeFloat64 = GoCall (GoSelector (GoVar "gopurs_runtime") "Float") [ expr ]
+boxNativeExpr _ _ expr TypeFloat32 = GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ expr ]
 boxNativeExpr _ _ expr TypeString = boxStringExpr expr
 boxNativeExpr _ _ expr TypeBool = GoCall (GoSelector (GoVar "gopurs_runtime") "Bool") [ expr ]
 boxNativeExpr _ _ expr (TypeStructPointer { baseStructName }) = GoBoxStructPointer (hashString baseStructName) expr
@@ -308,6 +309,7 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeRecord fields -> unboxRecord stateRef moduleName (coerceGoExpr stateRef moduleName) expr fields
   TypeInt64 -> GoSelector expr "IntVal"
   TypeFloat64 -> GoCall (GoSelector expr "FloatVal") []
+  TypeFloat32 -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ TypeFloat32 ]) [ expr ]
   TypeString -> GoCall (GoSelector expr "StrVal") []
   TypeBool -> GoBinOp "!=" (GoSelector expr "IntVal") (GoInt 0)
   TypeUint32 -> rawGo ("uint32(" <> printGoExpr (GoSelector expr "IntVal") <> ")")

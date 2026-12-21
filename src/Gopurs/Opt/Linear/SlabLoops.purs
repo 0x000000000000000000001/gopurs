@@ -123,7 +123,8 @@ optimizeDecls modNameStr decls =
         GoFunctionDecl fn
           | fn.name.owner == ("generated/" <> modNameStr)
           , not (Array.any (\(Tuple p _) -> p == "__rslab") fn.params)
-          , String.stripSuffix (Pattern "___gopurs_rslab") fn.name.name == Nothing ->
+          , String.stripSuffix (Pattern "___gopurs_rslab") fn.name.name == Nothing
+          , String.stripSuffix (Pattern "___fj_par") fn.name.name == Nothing ->
               Just { name: fn.name.name, params: fn.params, result: fn.result, body: fn.body }
         _ -> Nothing)
       decls

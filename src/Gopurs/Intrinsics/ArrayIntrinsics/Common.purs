@@ -145,6 +145,7 @@ scalarGoTypeOf { metadata, modNameStr } element =
   in case scalar of
     TypeInt64 -> Just scalar
     TypeFloat64 -> Just scalar
+    TypeFloat32 -> Just scalar
     TypeString -> Just scalar
     TypeBool -> Just scalar
     _ -> Nothing

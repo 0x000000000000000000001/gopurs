@@ -91,6 +91,7 @@ workerReturnsNative declaration = Array.any isPointerNode declaration.args && ca
     Just TypeString -> true
     Just TypeInt64 -> true
     Just TypeFloat64 -> true
+    Just TypeFloat32 -> true
     Just TypeBool -> true
     Just TypeUint32 -> true
     Just TypeValue -> true
@@ -110,6 +111,7 @@ typeNodeToGoType = case _ of
   TNamed "string" -> Just TypeString
   TNamed "int64" -> Just TypeInt64
   TNamed "float64" -> Just TypeFloat64
+  TNamed "float32" -> Just TypeFloat32
   TNamed "bool" -> Just TypeBool
   TNamed "uint32" -> Just TypeUint32
   TNamed "any" -> Just (TypeInterface "any")

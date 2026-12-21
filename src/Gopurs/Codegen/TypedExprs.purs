@@ -64,6 +64,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
             TypeChurchSum _ _ -> true
             TypeInt64 -> true
             TypeFloat64 -> true
+            TypeFloat32 -> true
             TypeBool -> true
             TypeString -> true
             TypeNativeArray _ -> true

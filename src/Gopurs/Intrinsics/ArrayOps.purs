@@ -229,6 +229,7 @@ emitReplicate translate context@{ codegenStateRef, modNameStr } nextId fn args =
   isConcreteReplicateElem = case _ of
     TypeInt64 -> true
     TypeFloat64 -> true
+    TypeFloat32 -> true
     TypeString -> true
     TypeBool -> true
     TypeUint32 -> true

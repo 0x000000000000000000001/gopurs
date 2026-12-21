@@ -2,13 +2,17 @@ module Gopurs.Opt.Effects.ImmediateEffectCombinators
   ( emitWith
   , translateLet
   , isCombinator
+  , isSTLoop
   ) where
 
 import Prelude
 
 import Control.Alternative (guard)
+import Data.Array.NonEmpty as NEA
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments (applyBoxed)
@@ -17,7 +21,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), Transl
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Int), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level)
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -30,11 +34,21 @@ data Combinator
   | ApplyFirstEffect TcoExpr TcoExpr
   | ApplySecondEffect TcoExpr TcoExpr
   | WhenEffect Boolean TcoExpr TcoExpr
+  | STForEffect TcoExpr TcoExpr TcoExpr
+  | STWhileEffect TcoExpr TcoExpr
+  | STUntilEffect TcoExpr
+  | STForeachEffect TcoExpr TcoExpr
+  | STRefNewEffect TcoExpr
 
 type ExecuteNested = ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 
 isCombinator :: String -> TcoExpr -> Boolean
 isCombinator modNameStr expr = case recognizeCombinator modNameStr expr of
+  Just _ -> true
+  Nothing -> false
+
+isSTLoop :: String -> TcoExpr -> Boolean
+isSTLoop modNameStr expr = case recognizeSTLoop modNameStr expr of
   Just _ -> true
   Nothing -> false
 
@@ -209,6 +223,185 @@ emitWith executeNested translate context nextId expression = do
         , nextId: actRes.nextId
         }
 
+    STForEffect loArg hiArg cbArg ->
+      let
+        rLo = translate (childContext context (Just Int)) nextId loArg
+        rHi = translate (childContext context (Just Int)) rLo.nextId hiArg
+        loInt = coerceGoExpr context.codegenStateRef context.modNameStr rLo.expr rLo.exprType TypeInt64
+        hiInt = coerceGoExpr context.codegenStateRef context.modNameStr rHi.expr rHi.exprType TypeInt64
+        sfx = show rHi.nextId
+        loVar = "stFor_lo_" <> sfx
+        hiVar = "stFor_hi_" <> sfx
+        idxVar = "stFor_i_" <> sfx
+        hdr = idxVar <> " := " <> loVar <> "; " <> idxVar <> " < " <> hiVar <> "; " <> idxVar <> "++"
+      in case unwrapTcoExpr cbArg of
+        Abs params stepExpr | NEA.length params == 1 ->
+          let
+            Tuple mbI iLvl = NEA.head params
+            stepCtx = context
+              { depth = context.depth + 1
+              , bound = Map.insert (localId mbI iLvl) { name: idxVar, goType: TypeInt64 } context.bound
+              , localExprTypes = Map.insert (localId mbI iLvl) Int context.localExprTypes
+              , tcoIdent = Nothing
+              , loopCtx = []
+              , options = { isTail: false, inEffectBlock: true }
+              , mbExpectedExprType = Nothing
+              , mbExpectedGoType = Nothing
+              }
+            rStep = executeAction executeNested translate stepCtx (rHi.nextId + 1) stepExpr
+            loopStmt = GoForRange hdr (flattenStmts (rStep.stmts <> discardExpr rStep.expr))
+          in Just
+            { stmts: rLo.stmts <> rHi.stmts <> StmtLeaf (GoAssign loVar loInt) <> StmtLeaf (GoAssign hiVar hiInt) <> StmtLeaf loopStmt
+            , expr: unitValue
+            , exprType: TypeValue
+            , nextId: rStep.nextId
+            }
+        _ ->
+          let
+            rCb = translate (pureContext context) (rHi.nextId + 1) cbArg
+            cbVar = "stFor_cb_" <> sfx
+            cbBox = boxGoExpr context.codegenStateRef context.modNameStr rCb.expr rCb.exprType
+            callStmt = GoMutate "_" (applyBoxed (applyBoxed (GoVar cbVar) [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar idxVar ] ]) [ unitValue ])
+            loopStmt = GoForRange hdr [ callStmt ]
+          in Just
+            { stmts: rLo.stmts <> rHi.stmts <> rCb.stmts <> StmtLeaf (GoAssign loVar loInt) <> StmtLeaf (GoAssign hiVar hiInt) <> StmtLeaf (GoAssign cbVar cbBox) <> StmtLeaf loopStmt
+            , expr: unitValue
+            , exprType: TypeValue
+            , nextId: rCb.nextId + 1
+            }
+
+    STWhileEffect condArg bodyArg ->
+      let
+        sfx = show nextId
+        repCond = isRepeatableSTAction context.modNameStr condArg
+        repBody = isRepeatableSTAction context.modNameStr bodyArg
+        condPrep =
+          if repCond then
+            { pre: StmtEmpty, condRes: executeAction executeNested translate context (nextId + 1) condArg }
+          else
+            let
+              rC = translate (pureContext context) (nextId + 1) condArg
+              cVar = "stWhile_c_" <> sfx
+              cBox = boxGoExpr context.codegenStateRef context.modNameStr rC.expr rC.exprType
+            in
+              { pre: rC.stmts <> StmtLeaf (GoAssign cVar cBox)
+              , condRes: { stmts: StmtEmpty, expr: executeIfOpaque condArg (GoVar cVar), exprType: TypeValue, nextId: rC.nextId + 1 }
+              }
+        condBool = coerceGoExpr context.codegenStateRef context.modNameStr condPrep.condRes.expr condPrep.condRes.exprType TypeBool
+        bodyPrep =
+          if repBody then
+            { pre: StmtEmpty, bodyRes: executeAction executeNested translate context condPrep.condRes.nextId bodyArg }
+          else
+            let
+              rB = translate (pureContext context) condPrep.condRes.nextId bodyArg
+              bVar = "stWhile_b_" <> sfx
+              bBox = boxGoExpr context.codegenStateRef context.modNameStr rB.expr rB.exprType
+            in
+              { pre: rB.stmts <> StmtLeaf (GoAssign bVar bBox)
+              , bodyRes: { stmts: StmtEmpty, expr: executeIfOpaque bodyArg (GoVar bVar), exprType: TypeValue, nextId: rB.nextId + 1 }
+              }
+        loopBody =
+          flattenStmts condPrep.condRes.stmts
+            <> [ GoIfElse (GoPrefixOp "!" condBool) [ rawGo "break" ] [] ]
+            <> flattenStmts (bodyPrep.bodyRes.stmts <> discardExpr bodyPrep.bodyRes.expr)
+      in Just
+        { stmts: condPrep.pre <> bodyPrep.pre <> StmtLeaf (GoFor "" loopBody)
+        , expr: unitValue
+        , exprType: TypeValue
+        , nextId: bodyPrep.bodyRes.nextId
+        }
+
+    STUntilEffect bodyArg ->
+      let
+        sfx = show nextId
+        repBody = isRepeatableSTAction context.modNameStr bodyArg
+        bodyPrep =
+          if repBody then
+            { pre: StmtEmpty, bodyRes: executeAction executeNested translate context (nextId + 1) bodyArg }
+          else
+            let
+              rB = translate (pureContext context) (nextId + 1) bodyArg
+              bVar = "stUntil_b_" <> sfx
+              bBox = boxGoExpr context.codegenStateRef context.modNameStr rB.expr rB.exprType
+            in
+              { pre: rB.stmts <> StmtLeaf (GoAssign bVar bBox)
+              , bodyRes: { stmts: StmtEmpty, expr: executeIfOpaque bodyArg (GoVar bVar), exprType: TypeValue, nextId: rB.nextId + 1 }
+              }
+        doneBool = coerceGoExpr context.codegenStateRef context.modNameStr bodyPrep.bodyRes.expr bodyPrep.bodyRes.exprType TypeBool
+        loopBody =
+          flattenStmts bodyPrep.bodyRes.stmts
+            <> [ GoIfElse doneBool [ rawGo "break" ] [] ]
+      in Just
+        { stmts: bodyPrep.pre <> StmtLeaf (GoFor "" loopBody)
+        , expr: unitValue
+        , exprType: TypeValue
+        , nextId: bodyPrep.bodyRes.nextId
+        }
+
+    STForeachEffect arrArg cbArg ->
+      let
+        rArr = translate (pureContext context) nextId arrArg
+        sfx = show rArr.nextId
+        arrVar = "stFe_arr_" <> sfx
+        idxVar = "stFe_i_" <> sfx
+        elVar = "stFe_el_" <> sfx
+        Tuple arrInit (Tuple elemGoTy (Tuple lenExpr elemExpr)) = case rArr.exprType of
+          TypeNativeArray inner ->
+            Tuple (StmtLeaf (GoAssign arrVar rArr.expr))
+              (Tuple inner (Tuple (GoCall (GoVar "len") [ GoVar arrVar ]) (rawGo (arrVar <> "[" <> idxVar <> "]"))))
+          _ ->
+            let arrBox = boxGoExpr context.codegenStateRef context.modNameStr rArr.expr rArr.exprType
+            in Tuple (StmtLeaf (GoAssign arrVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ arrBox ])))
+              (Tuple TypeValue (Tuple (GoCall (GoVar "len") [ GoVar arrVar ]) (rawGo (arrVar <> "[" <> idxVar <> "]"))))
+        lenVar = "stFe_n_" <> sfx
+        hdr = idxVar <> " := 0; " <> idxVar <> " < " <> lenVar <> "; " <> idxVar <> "++"
+      in case unwrapTcoExpr cbArg of
+        Abs params stepExpr | NEA.length params == 1 ->
+          let
+            Tuple mbE eLvl = NEA.head params
+            stepCtx = context
+              { depth = context.depth + 1
+              , bound = Map.insert (localId mbE eLvl) { name: elVar, goType: elemGoTy } context.bound
+              , tcoIdent = Nothing
+              , loopCtx = []
+              , options = { isTail: false, inEffectBlock: true }
+              , mbExpectedExprType = Nothing
+              , mbExpectedGoType = Nothing
+              }
+            rStep = executeAction executeNested translate stepCtx (rArr.nextId + 1) stepExpr
+            loopStmt = GoForRange hdr ([ GoAssign elVar elemExpr ] <> flattenStmts (rStep.stmts <> discardExpr rStep.expr))
+          in Just
+            { stmts: rArr.stmts <> arrInit <> StmtLeaf (GoAssign lenVar lenExpr) <> StmtLeaf loopStmt
+            , expr: unitValue
+            , exprType: TypeValue
+            , nextId: rStep.nextId
+            }
+        _ ->
+          let
+            rCb = translate (pureContext context) (rArr.nextId + 1) cbArg
+            cbVar = "stFe_cb_" <> sfx
+            cbBox = boxGoExpr context.codegenStateRef context.modNameStr rCb.expr rCb.exprType
+            elBox = boxGoExpr context.codegenStateRef context.modNameStr (GoVar elVar) elemGoTy
+            callStmt = GoMutate "_" (applyBoxed (applyBoxed (GoVar cbVar) [ elBox ]) [ unitValue ])
+            loopStmt = GoForRange hdr [ GoAssign elVar elemExpr, callStmt ]
+          in Just
+            { stmts: rArr.stmts <> arrInit <> rCb.stmts <> StmtLeaf (GoAssign lenVar lenExpr) <> StmtLeaf (GoAssign cbVar cbBox) <> StmtLeaf loopStmt
+            , expr: unitValue
+            , exprType: TypeValue
+            , nextId: rCb.nextId + 1
+            }
+
+    STRefNewEffect initArg ->
+      let
+        rInit = translate (pureContext context) nextId initArg
+        initBox = boxGoExpr context.codegenStateRef context.modNameStr rInit.expr rInit.exprType
+      in Just
+        { stmts: rInit.stmts
+        , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "NewSTRef") [ initBox ]
+        , exprType: TypeValue
+        , nextId: rInit.nextId + 1
+        }
+
 emitApplyPair
   :: ExecuteNested
   -> TranslateExpr
@@ -307,38 +500,73 @@ isInertAction modNameStr expr = case unwrapTcoExpr expr of
     Just (ApplySecondEffect a b) -> isInertAction modNameStr a && isInertAction modNameStr b
     _ -> false
 
-recognizeCombinator :: String -> TcoExpr -> Maybe Combinator
-recognizeCombinator modNameStr expr = do
-  guard (onlyCurriedSpine expr)
+isRepeatableSTAction :: String -> TcoExpr -> Boolean
+isRepeatableSTAction modNameStr expr = case unwrapTcoExpr expr of
+  EffectDefer _ -> true
+  EffectBind _ _ _ _ -> true
+  EffectPure _ -> true
+  PrimEffect _ -> true
+  UncurriedEffectApp _ _ -> true
+  Local _ _ -> true
+  Var _ -> true
+  _ -> isCombinator modNameStr expr
+
+recognizeSTLoop :: String -> TcoExpr -> Maybe Combinator
+recognizeSTLoop modNameStr expr =
   let
-    Tuple head spine = collectGoSpine expr
-    args = getGoSpineArgs spine
-  case unwrapTcoExpr head of
-    Accessor dict (GetProp "map") -> case args of
-      [ fnArg, actionArg ] | isEffectOrSTFunctor modNameStr dict -> Just (MapEffect fnArg actionArg)
-      _ -> Nothing
-    _ -> case qualifiedTarget head of
-      Just { mbMod, name } ->
-        let modStr = resolveMod modNameStr mbMod
-        in case modStr, name, args of
-          "Data.Functor", "void", [ dict, action ] | isEffectOrSTFunctor modNameStr dict ->
-            Just (VoidEffect action)
-          "Data.Functor", "voidRight", [ dict, val, action ] | isEffectOrSTFunctor modNameStr dict ->
-            Just (VoidRightEffect val action)
-          "Data.Functor", "voidLeft", [ dict, action, val ] | isEffectOrSTFunctor modNameStr dict ->
-            Just (VoidLeftEffect action val)
-          "Data.Functor", "map", [ dict, fnArg, action ] | isEffectOrSTFunctor modNameStr dict ->
-            Just (MapEffect fnArg action)
-          "Control.Apply", "applyFirst", [ dict, actA, actB ] | isEffectOrSTApply modNameStr dict ->
-            Just (ApplyFirstEffect actA actB)
-          "Control.Apply", "applySecond", [ dict, actA, actB ] | isEffectOrSTApply modNameStr dict ->
-            Just (ApplySecondEffect actA actB)
-          "Control.Applicative", "when", [ dict, cond, action ] | isEffectOrSTApplicative modNameStr dict ->
-            Just (WhenEffect false cond action)
-          "Control.Applicative", "unless", [ dict, cond, action ] | isEffectOrSTApplicative modNameStr dict ->
-            Just (WhenEffect true cond action)
-          _, _, _ -> Nothing
-      Nothing -> Nothing
+    Tuple head args = case unwrapTcoExpr expr of
+      UncurriedEffectApp fn as -> Tuple fn as
+      _ ->
+        if onlyCurriedSpine expr then
+          let Tuple h sp = collectGoSpine expr
+          in Tuple h (getGoSpineArgs sp)
+        else Tuple expr []
+    matchesBase base n = n == base || n == (base <> "Impl") || String.indexOf (Pattern (base <> "__")) n == Just 0
+  in case qualifiedTarget head of
+    Just { mbMod, name } | resolveMod modNameStr mbMod == "Control.Monad.ST.Internal" ->
+      case args of
+        [ lo, hi, cb ] | matchesBase "for" name -> Just (STForEffect lo hi cb)
+        [ cond, body ] | matchesBase "while" name -> Just (STWhileEffect cond body)
+        [ body ] | matchesBase "until" name -> Just (STUntilEffect body)
+        [ arr, cb ] | matchesBase "foreach" name -> Just (STForeachEffect arr cb)
+        [ initVal ] | name == "new" || name == "newImpl" -> Just (STRefNewEffect initVal)
+        _ -> Nothing
+    _ -> Nothing
+
+recognizeCombinator :: String -> TcoExpr -> Maybe Combinator
+recognizeCombinator modNameStr expr = case recognizeSTLoop modNameStr expr of
+  Just stLoop -> Just stLoop
+  Nothing -> do
+    guard (onlyCurriedSpine expr)
+    let
+      Tuple head spine = collectGoSpine expr
+      args = getGoSpineArgs spine
+    case unwrapTcoExpr head of
+      Accessor dict (GetProp "map") -> case args of
+        [ fnArg, actionArg ] | isEffectOrSTFunctor modNameStr dict -> Just (MapEffect fnArg actionArg)
+        _ -> Nothing
+      _ -> case qualifiedTarget head of
+        Just { mbMod, name } ->
+          let modStr = resolveMod modNameStr mbMod
+          in case modStr, name, args of
+            "Data.Functor", "void", [ dict, action ] | isEffectOrSTFunctor modNameStr dict ->
+              Just (VoidEffect action)
+            "Data.Functor", "voidRight", [ dict, val, action ] | isEffectOrSTFunctor modNameStr dict ->
+              Just (VoidRightEffect val action)
+            "Data.Functor", "voidLeft", [ dict, action, val ] | isEffectOrSTFunctor modNameStr dict ->
+              Just (VoidLeftEffect action val)
+            "Data.Functor", "map", [ dict, fnArg, action ] | isEffectOrSTFunctor modNameStr dict ->
+              Just (MapEffect fnArg action)
+            "Control.Apply", "applyFirst", [ dict, actA, actB ] | isEffectOrSTApply modNameStr dict ->
+              Just (ApplyFirstEffect actA actB)
+            "Control.Apply", "applySecond", [ dict, actA, actB ] | isEffectOrSTApply modNameStr dict ->
+              Just (ApplySecondEffect actA actB)
+            "Control.Applicative", "when", [ dict, cond, action ] | isEffectOrSTApplicative modNameStr dict ->
+              Just (WhenEffect false cond action)
+            "Control.Applicative", "unless", [ dict, cond, action ] | isEffectOrSTApplicative modNameStr dict ->
+              Just (WhenEffect true cond action)
+            _, _, _ -> Nothing
+        Nothing -> Nothing
 
 onlyCurriedSpine :: TcoExpr -> Boolean
 onlyCurriedSpine expr = case unwrapTcoExpr expr of

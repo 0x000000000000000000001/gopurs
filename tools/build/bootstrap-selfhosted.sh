@@ -10,6 +10,7 @@ PROFILE_FLAG="${GOPURS_BOOTSTRAP_PROFILE:-}"
 WORK="${GOPURS_SELFHOST_WORK:-/tmp/gopurs-selfhosted-bootstrap}"
 PBO_DIR="${GOPURS_PBO_DIR:-$(cd "$ROOT/../../purescript-backend-optimizer" && pwd)}"
 MU_DIR="${GOPURS_MU_DIR:-$(cd "$ROOT/../../mu" && pwd)}"
+PURWGSL_KERNEL_DIR="${GOPURS_PURWGSL_KERNEL_DIR:-$(cd "$ROOT/../../purwgsl-router/kernel" && pwd)}"
 LIB_ROOT="${GOPURS_LIBRARY_ROOT:-$(cd "$ROOT/.." && pwd)}"
 SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
 GOCACHE="${GOCACHE:-/tmp/mu-gocache}"
@@ -82,6 +83,10 @@ prepare_stage_ws() {
     echo "      path: \"$PBO_DIR\""
     echo "    mu:"
     echo "      path: \"$MU_DIR\""
+    if [[ -d "$PURWGSL_KERNEL_DIR" ]]; then
+      echo "    purwgsl-kernel:"
+      echo "      path: \"$PURWGSL_KERNEL_DIR\""
+    fi
     for d in "$LIB_ROOT"/gopurs-*; do
       if [[ -d "$d" && -f "$d/spago.yaml" ]]; then
         local base pkg

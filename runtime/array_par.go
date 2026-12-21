@@ -380,6 +380,100 @@ func ParJoin2Values(fa, fb func() Value) [2]Value {
 	return [2]Value{a, b}
 }
 
+// FjDepthCutoff returns the recursive divide-and-conquer depth cutoff for the
+// current worker pool, or 0 when auto-parallelism is disabled, single-core,
+// or already saturated by active parallel work.
+func FjDepthCutoff() int64 {
+	autoParInitOnce.Do(initAutoPar)
+	if autoParDisabled || autoParWorkers <= 1 || autoParActive.Load() != 0 {
+		return 0
+	}
+	if parJoinActive.Load() >= int32(autoParWorkers) {
+		return 0
+	}
+	target := autoParWorkers * 4
+	var d int64 = 0
+	for (1 << d) < target {
+		d++
+	}
+	if d < 5 {
+		d = 5
+	}
+	if d > 8 {
+		d = 8
+	}
+	return d
+}
+
+// ParJoinRec2 runs fa and fb in parallel during recursive divide-and-conquer
+// fork-join when concurrency budget remains, otherwise runs sequentially.
+// Lock-free atomic budget avoids global mutex contention across parallel phases
+// and propagates panics deterministically without leaking active slots.
+func ParJoinRec2[A any](depth int64, fa, fb func() A) [2]A {
+	autoParInitOnce.Do(initAutoPar)
+	limit := int32(autoParWorkers * 5)
+	if autoParDisabled || autoParWorkers <= 1 || parJoinActive.Load() >= limit {
+		a := fa()
+		b := fb()
+		return [2]A{a, b}
+	}
+	if parJoinActive.Add(1) > limit {
+		parJoinActive.Add(-1)
+		a := fa()
+		b := fb()
+		return [2]A{a, b}
+	}
+	if autoParTrace && depth == 0 {
+		fmt.Fprintf(os.Stderr, "[gopurs-route] tier=cpu-fj op=fork-join-rec workers=%d\n", autoParWorkers)
+	}
+	var rb A
+	var panicB any
+	var panickedB bool
+	done := make(chan struct{})
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				panicB = r
+				panickedB = true
+			}
+			parJoinActive.Add(-1)
+			close(done)
+		}()
+		rb = fb()
+	}()
+	var ra A
+	var panicA any
+	var panickedA bool
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				panicA = r
+				panickedA = true
+			}
+		}()
+		ra = fa()
+	}()
+	<-done
+	if panickedA {
+		panic(panicA)
+	}
+	if panickedB {
+		panic(panicB)
+	}
+	return [2]A{ra, rb}
+}
+
+// ParJoinRec4 runs four independent recursive divide-and-conquer branches via
+// two nested ParJoinRec2 calls, preserving deterministic panic propagation.
+func ParJoinRec4[A any](depth int64, f0, f1, f2, f3 func() A) [4]A {
+	halves := ParJoinRec2(
+		depth,
+		func() [2]A { return ParJoinRec2(depth+1, f0, f1) },
+		func() [2]A { return ParJoinRec2(depth+1, f2, f3) },
+	)
+	return [4]A{halves[0][0], halves[0][1], halves[1][0], halves[1][1]}
+}
+
 // ParJoinN runs tasks in parallel across bounded goroutines and returns their
 // results in exact input order, propagating the first panic if any occurs.
 func ParJoinN[T any](tasks ...func() T) []T {

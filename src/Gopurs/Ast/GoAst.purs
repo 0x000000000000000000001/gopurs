@@ -129,6 +129,7 @@ data GoType
   = TypeValue
   | TypeInt64
   | TypeFloat64
+  | TypeFloat32
   | TypeString
   | TypeBool
   | TypeUint32
@@ -152,6 +153,7 @@ derive instance Generic GoType _
 goTypeToStr :: GoType -> String
 goTypeToStr TypeInt64 = "int64"
 goTypeToStr TypeFloat64 = "float64"
+goTypeToStr TypeFloat32 = "float32"
 goTypeToStr TypeString = "string"
 goTypeToStr TypeBool = "bool"
 goTypeToStr TypeUint32 = "uint32"
@@ -293,7 +295,7 @@ isPureConstantExpr = case _ of
   GoRaw { text, imports } ->
     (Array.null imports || imports == [ "gopurs/output/gopurs_runtime" ])
       && (text == "true" || text == "false" || isNumericLiteral text || isPureConstSliceLiteral text)
-  GoCall (GoVar name) [ arg ] | name == "int64" || name == "float64" -> isPureConstantExpr arg
+  GoCall (GoVar name) [ arg ] | name == "int64" || name == "float64" || name == "float32" -> isPureConstantExpr arg
   GoCall (GoSelector (GoVar "gopurs_runtime") fn) args -> case fn, args of
     "Int", [ a ] -> isPureConstantExpr a
     "Bool", [ a ] -> isPureConstantExpr a

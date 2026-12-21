@@ -1457,6 +1457,7 @@ instance Codec GoType where
     TypeValue -> encCtor0 ctx.enc "TypeValue"
     TypeInt64 -> encCtor0 ctx.enc "TypeInt64"
     TypeFloat64 -> encCtor0 ctx.enc "TypeFloat64"
+    TypeFloat32 -> encCtor0 ctx.enc "TypeFloat32"
     TypeString -> encCtor0 ctx.enc "TypeString"
     TypeBool -> encCtor0 ctx.enc "TypeBool"
     TypeUint32 -> encCtor0 ctx.enc "TypeUint32"
@@ -1479,6 +1480,7 @@ instance Codec GoType where
         "TypeValue", 0 -> Just TypeValue
         "TypeInt64", 0 -> Just TypeInt64
         "TypeFloat64", 0 -> Just TypeFloat64
+        "TypeFloat32", 0 -> Just TypeFloat32
         "TypeString", 0 -> Just TypeString
         "TypeBool", 0 -> Just TypeBool
         "TypeUint32", 0 -> Just TypeUint32

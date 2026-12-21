@@ -29,7 +29,9 @@ emit translate context nextId _expression fn args =
     Just r -> Just r
     Nothing -> case emitNumberOps translate context nextId fn args of
       Just r -> Just r
-      Nothing -> emitScalarOrdCompare translate context nextId fn args
+      Nothing -> case emitFloat32Ops translate context nextId fn args of
+        Just r -> Just r
+        Nothing -> emitScalarOrdCompare translate context nextId fn args
 
 emitScalarOrdCompare :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitScalarOrdCompare translate context nextId fn args =
@@ -449,3 +451,97 @@ emitParseNumber translate context@{ codegenStateRef, modNameStr } nextId sArg =
       ] maybeTy) [ sStr ]
   in
     Just { stmts: rs.stmts, expr: call, exprType: maybeTy, nextId: rs.nextId }
+
+-- ---- 3. Data.Float32 native IEEE-754 float32 intrinsics ----
+
+emitFloat32Ops :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitFloat32Ops translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  target <- qualifiedTarget (unwrapFn fn)
+  if target.mbMod /= Just (ModuleName "Data.Float32") then Nothing
+  else
+    let
+      f32Ctx = (childContext context Nothing) { mbExpectedGoType = Just TypeFloat32 }
+      asF32 r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeFloat32
+      binOp op retTy a b =
+        let
+          ra = translate f32Ctx nextId a
+          rb = translate f32Ctx ra.nextId b
+          rawExpr = GoBinOp op (asF32 ra) (asF32 rb)
+          -- Go's spec allows ARM64 FMADDS fusion on bare `a*b + c`; explicit `float32(...)`
+          -- enforces strict IEEE-754 per-op rounding with zero fusion drift.
+          expr = if retTy == TypeFloat32 then GoCall (GoVar "float32") [ rawExpr ] else rawExpr
+        in Just { stmts: ra.stmts <> rb.stmts, expr, exprType: retTy, nextId: rb.nextId }
+      math1 goFn x =
+        let rx = translate f32Ctx nextId x
+        in Just
+          { stmts: rx.stmts
+          , expr: GoCall (GoVar "float32") [ GoCall (GoSelector (GoVar "math") goFn) [ GoCall (GoVar "float64") [ asF32 rx ] ] ]
+          , exprType: TypeFloat32
+          , nextId: rx.nextId
+          }
+      math2 goFn a b =
+        let
+          ra = translate f32Ctx nextId a
+          rb = translate f32Ctx ra.nextId b
+        in Just
+          { stmts: ra.stmts <> rb.stmts
+          , expr: GoCall (GoVar "float32") [ GoCall (GoSelector (GoVar "math") goFn) [ GoCall (GoVar "float64") [ asF32 ra ], GoCall (GoVar "float64") [ asF32 rb ] ] ]
+          , exprType: TypeFloat32
+          , nextId: rb.nextId
+          }
+    in case target.name, args of
+      "fromNumber", [ x ] ->
+        let
+          rx = translate (childContext context (Just Number)) nextId x
+          xf = coerceGoExpr codegenStateRef modNameStr rx.expr rx.exprType TypeFloat64
+        in Just { stmts: rx.stmts, expr: GoCall (GoVar "float32") [ xf ], exprType: TypeFloat32, nextId: rx.nextId }
+      "toNumber", [ x ] ->
+        let rx = translate f32Ctx nextId x
+        in Just { stmts: rx.stmts, expr: GoCall (GoVar "float64") [ asF32 rx ], exprType: TypeFloat64, nextId: rx.nextId }
+      "fromInt", [ n ] ->
+        let
+          rn = translate (childContext context (Just Int)) nextId n
+          ni = coerceGoExpr codegenStateRef modNameStr rn.expr rn.exprType TypeInt64
+        in Just { stmts: rn.stmts, expr: GoCall (GoVar "float32") [ GoCall (GoVar "int32") [ ni ] ], exprType: TypeFloat32, nextId: rn.nextId }
+      "floorToInt", [ x ] ->
+        let rx = translate f32Ctx nextId x
+        in Just
+          { stmts: rx.stmts
+          , expr: GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoCall (GoSelector (GoVar "math") "Floor") [ GoCall (GoVar "float64") [ asF32 rx ] ] ] ]
+          , exprType: TypeInt64
+          , nextId: rx.nextId
+          }
+      "negate", [ x ] ->
+        let rx = translate f32Ctx nextId x
+        in Just { stmts: rx.stmts, expr: GoPrefixOp "-" (asF32 rx), exprType: TypeFloat32, nextId: rx.nextId }
+      "add", [ a, b ] -> binOp "+" TypeFloat32 a b
+      "sub", [ a, b ] -> binOp "-" TypeFloat32 a b
+      "mul", [ a, b ] -> binOp "*" TypeFloat32 a b
+      "div", [ a, b ] -> binOp "/" TypeFloat32 a b
+      "eq", [ a, b ] -> binOp "==" TypeBool a b
+      "notEq", [ a, b ] -> binOp "!=" TypeBool a b
+      "lt", [ a, b ] -> binOp "<" TypeBool a b
+      "lte", [ a, b ] -> binOp "<=" TypeBool a b
+      "gt", [ a, b ] -> binOp ">" TypeBool a b
+      "gte", [ a, b ] -> binOp ">=" TypeBool a b
+      "sqrt", [ x ] -> math1 "Sqrt" x
+      "abs", [ x ] -> math1 "Abs" x
+      "floor", [ x ] -> math1 "Floor" x
+      "ceil", [ x ] -> math1 "Ceil" x
+      "round", [ x ] -> math1 "Round" x
+      "sin", [ x ] -> math1 "Sin" x
+      "cos", [ x ] -> math1 "Cos" x
+      "min", [ a, b ] -> math2 "Min" a b
+      "max", [ a, b ] -> math2 "Max" a b
+      "clamp", [ x, lo, hi ] ->
+        let
+          rx = translate f32Ctx nextId x
+          rl = translate f32Ctx rx.nextId lo
+          rh = translate f32Ctx rl.nextId hi
+          call = GoCall (GoFuncBlock [ Tuple "_cx" TypeFloat32, Tuple "_cl" TypeFloat32, Tuple "_ch" TypeFloat32 ]
+            [ GoIfElse (GoBinOp "<" (GoVar "_cx") (GoVar "_cl")) [ GoReturn (GoVar "_cl") ] []
+            , GoIfElse (GoBinOp ">" (GoVar "_cx") (GoVar "_ch")) [ GoReturn (GoVar "_ch") ] []
+            , GoReturn (GoVar "_cx")
+            ] TypeFloat32) [ asF32 rx, asF32 rl, asF32 rh ]
+        in Just { stmts: rx.stmts <> rl.stmts <> rh.stmts, expr: call, exprType: TypeFloat32, nextId: rh.nextId }
+      _, _ -> Nothing

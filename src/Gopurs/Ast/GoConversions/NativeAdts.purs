@@ -50,6 +50,7 @@ isFlatSumSlots slots = case Array.unsnoc slots of
   isScalarPrimitive = case _ of
     TypeInt64 -> true
     TypeFloat64 -> true
+    TypeFloat32 -> true
     TypeBool -> true
     TypeString -> true
     _ -> false
@@ -62,6 +63,7 @@ nativeSlot :: GoType -> GoType
 nativeSlot t = case t of
   TypeInt64 -> TypeInt64
   TypeFloat64 -> TypeFloat64
+  TypeFloat32 -> TypeFloat32
   TypeBool -> TypeBool
   TypeString -> TypeString
   TypeUint32 -> TypeUint32
@@ -125,6 +127,7 @@ zeroGoExpr t = case t of
   TypeValue -> rawGo "gopurs_runtime.Value{}"
   TypeInt64 -> rawGo "int64(0)"
   TypeFloat64 -> rawGo "float64(0)"
+  TypeFloat32 -> rawGo "float32(0)"
   TypeString -> rawGo "\"\""
   TypeBool -> rawGo "false"
   TypeUint32 -> rawGo "uint32(0)"

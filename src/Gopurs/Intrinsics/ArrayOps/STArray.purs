@@ -24,6 +24,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, StmtTree(.
 import Gopurs.Intrinsics.ArraySort as ArraySort
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
+import Gopurs.Opt.Effects.ImmediateEffectCombinators as ImmediateEffectCombinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..)) as CoreFn
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Boolean, Int, Number), Ident(..), ModuleName(..), Qualified(..))
@@ -541,7 +542,11 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, modNameStr, bound } n
   let
     elemGo = case stArrayElemGo context arr justFn of
       Just gt -> gt
-      Nothing -> TypeValue
+      Nothing -> case getExprType defExpr of
+        Int -> TypeInt64
+        Number -> TypeFloat64
+        Boolean -> TypeBool
+        _ -> TypeValue
     ri = translate (childContext context (Just Int)) nextId idx
     rarr = translate (childContext context Nothing) ri.nextId arr
     rdef = translate ((childContext context Nothing) { mbExpectedGoType = Just elemGo }) rarr.nextId defExpr
@@ -675,52 +680,26 @@ emitBindSTGeneral translate context@{ codegenStateRef, depth, modNameStr, bound 
         Let ident l val b -> let Tuple stripped i = stripDefer b in Tuple stripped (TcoExpr a (Let ident l val i))
         LetRec l bs b -> let Tuple stripped i = stripDefer b in Tuple stripped (TcoExpr a (LetRec l bs i))
         _ -> Tuple false (TcoExpr a syn)
-  case args of
+  let
+    unwrapDefer e = case unwrapTcoExpr e of
+      EffectDefer inner -> unwrapDefer inner
+      _ -> e
+    unwrappedBind = unwrapDefer binding
+  if ImmediateEffectCombinators.isSTLoop modNameStr unwrappedBind then do
+    let
+      loopCtx = context
+        { depth = depth + 1
+        , tcoIdent = Nothing
+        , loopCtx = []
+        , options = { isTail: false, inEffectBlock: true }
+        , mbExpectedExprType = Nothing
+        , mbExpectedGoType = Nothing
+        }
+    rLoop <- ImmediateEffectBranches.emit translate loopCtx (nextId + 1) unwrappedBind
+    pure (finishWith rLoop.stmts rLoop.expr rLoop.exprType rLoop.nextId)
+  else case args of
     [] | named "Data.Array.ST" "newImpl" fn || named "Data.Array.ST" "new" fn ->
       pure (finishWith StmtEmpty (GoCall (rtCall "STArrayNew") []) TypeValue (nextId + 1))
-    [ loArg, hiArg, cbArg ]
-      | named "Control.Monad.ST.Internal" "forImpl" fn || namedPrefix "Control.Monad.ST.Internal" "for" fn -> do
-          Tuple (Tuple mbI iLvl) stepExpr <- case unwrapTcoExpr cbArg of
-            Abs params b | NEA.length params == 1 -> Just (Tuple (NEA.head params) b)
-            _ -> Nothing
-          let
-            rLo = translate (childContext context (Just Int)) (nextId + 1) loArg
-            rHi = translate (childContext context (Just Int)) rLo.nextId hiArg
-            loInt = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
-            hiInt = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
-            suffix = show rHi.nextId
-            loVar = "stFor_lo_" <> suffix
-            hiVar = "stFor_hi_" <> suffix
-            idxVar = "stFor_i_" <> suffix
-            Tuple wasStripped realStep = stripDefer stepExpr
-            stepCtx = context
-              { depth = depth + 1
-              , bound = Map.insert (localId mbI iLvl) { name: idxVar, goType: TypeInt64 } bound
-              , tcoIdent = Nothing
-              , loopCtx = []
-              , options = { isTail: false, inEffectBlock: true }
-              , mbExpectedExprType = Nothing
-              , mbExpectedGoType = Nothing
-              }
-            executedStep = if wasStripped then Nothing else ImmediateEffectBranches.emit translate stepCtx (rHi.nextId + 1) realStep
-            stepDirect = case executedStep of
-              Just _ -> true
-              Nothing -> wasStripped || isEffectNode realStep
-            rStep = case executedStep of
-              Just r -> r
-              Nothing ->
-                let effStepCtx = if stepDirect then stepCtx else stepCtx { options = { isTail: false, inEffectBlock: false } }
-                in translate effStepCtx (rHi.nextId + 1) realStep
-            stepExec =
-              if stepDirect then rStep.expr
-              else executeIfOpaque realStep (boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType)
-            loopStmt = GoForRange (idxVar <> " := " <> loVar <> "; " <> idxVar <> " < " <> hiVar <> "; " <> idxVar <> "++")
-              (flattenStmts rStep.stmts <> [ GoMutate "_" stepExec ])
-            prefixStmts = rLo.stmts <> rHi.stmts
-              <> StmtLeaf (GoAssign loVar loInt)
-              <> StmtLeaf (GoAssign hiVar hiInt)
-              <> StmtLeaf loopStmt
-          pure (finishWith prefixStmts (rawGo "gopurs_runtime.Value{}") TypeValue rStep.nextId)
     [ start, count, xs, arr ]
       | namedPrefix "Data.Array.ST" "splice" fn || named "Data.Array.ST" "spliceImpl" fn ->
           let

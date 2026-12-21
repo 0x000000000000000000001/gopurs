@@ -6,6 +6,7 @@ module Gopurs.Intrinsics.ArrayIntrinsics.AutoPar
   , analyzeLocalPureWorkersWithExternal
   , analyzeCallback
   , analyzePureExpr
+  , analyzePureWorkerBody
   , analyzeAssocIntFold
   ) where
 
@@ -31,7 +32,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, PureWorkerInfo)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendEffect(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
 type ParPlan =
@@ -79,9 +80,9 @@ mkParPlan { ops, hasLoop } =
   if not hasLoop && ops < 16 then Nothing
   else
     let
-      effOps = min 2048 (max ops (if hasLoop then 64 else 16))
+      effOps = min 4096 (max ops (if hasLoop then 64 else 16))
       rawMinLen = 200000 / effOps
-      minLen = max 256 (min 8192 rawMinLen)
+      minLen = if hasLoop && ops >= 2000 then 32 else max 256 (min 8192 rawMinLen)
     in
       Just { minLen, ops, hasLoop }
 
@@ -182,6 +183,18 @@ analyzeCallback context cbArg =
 analyzePureExpr :: ExprContext -> TcoExpr -> Maybe ParPlan
 analyzePureExpr context expr =
   analyzeExpr (envFromContext context) Map.empty expr >>= mkParPlan
+
+-- | Verify that a self-recursive worker body is strictly pure and return the
+-- | non-self leaf work cost (seeding the self-call itself as pure with
+-- | `hasLoop: false` so `isHeavyLeaf` reflects actual per-call / leaf helper
+-- | work rather than self-recursion alone).
+analyzePureWorkerBody :: ExprContext -> String -> TcoExpr -> Maybe { ops :: Int, hasLoop :: Boolean }
+analyzePureWorkerBody context fnIdent expr =
+  let
+    env0 = envFromContext context
+    env = env0 { localPureWorkers = Map.insert (sanitizeName fnIdent) { ops: 2, hasLoop: false } env0.localPureWorkers }
+  in
+    analyzeExpr env Map.empty expr
 
 -- | Match a strictly associative 32-bit Int `foldl` step `op acc rhs` or
 -- | `op rhs acc` where `rhs` is pure, heavy, and independent of `acc`.
@@ -422,10 +435,240 @@ analyzeApp env localFns fn args =
           bCost <- analyzeExpr env localFns b
           let loopOps = min 4096 (max 64 (cbCost.ops * 8))
           pure (addCost { ops: loopOps, hasLoop: true } (addCost aCost bCost))
+    TcoExpr _ (Var (Qualified (Just (ModuleName "Control.Monad.ST.Internal")) (Ident "run"))), [ stAction ] ->
+      analyzeSTAction env localFns stAction
     _, _ -> do
       calleeCost <- analyzeCallee env localFns fn
       argsCost <- analyzeAll env localFns args
       pure (addCost calleeCost argsCost)
+
+-- | Analyze a self-contained `ST.run` action (`forall r. ST r a`).
+-- | Strictly rejects `unsafeThaw*`, `Effect.*`, `Unsafe.*`, `Partial.*`,
+-- | `Debug.*`, `Foreign.*`, and `Control.Monad.ST.Global` so parallel workers
+-- | can never alias or mutate shared outer arrays/state (`-race` safe).
+analyzeSTAction :: PureEnv -> Map String WorkCost -> TcoExpr -> Maybe WorkCost
+analyzeSTAction env localFns0 = go localFns0
+  where
+  go lf expr@(TcoExpr _ syn) = case syn of
+    Typed _ inner -> go lf inner
+    Syn.TypeApp inner _ -> go lf inner
+    EffectDefer inner -> go lf inner
+    EffectPure val -> analyzeExpr env lf val
+    EffectBind mbIdent lvl binding cont -> do
+      c1 <- go lf binding
+      let lf' = Map.delete (localId mbIdent lvl) lf
+      c2 <- go lf' cont
+      pure (addCost { ops: 1, hasLoop: false } (addCost c1 c2))
+    PrimEffect eff -> case eff of
+      EffectRefNew initVal -> map (addCost { ops: 2, hasLoop: false }) (analyzeExpr env lf initVal)
+      EffectRefRead refExpr -> map (addCost { ops: 1, hasLoop: false }) (analyzeExpr env lf refExpr)
+      EffectRefWrite refExpr valExpr -> do
+        c1 <- analyzeExpr env lf refExpr
+        c2 <- analyzeExpr env lf valExpr
+        pure (addCost { ops: 2, hasLoop: false } (addCost c1 c2))
+    Let mbIdent lvl binding body ->
+      case stripWrappers binding of
+        TcoExpr _ (Abs params fnBody) ->
+          let grouped = collectCurriedAbs params fnBody
+          in case go lf grouped.body of
+            Just fnCost ->
+              let lf' = Map.insert (localId mbIdent lvl) (addCost { ops: 1, hasLoop: false } fnCost) lf
+              in go lf' body
+            Nothing -> do
+              fnCost <- analyzeExpr env lf grouped.body
+              let lf' = Map.insert (localId mbIdent lvl) (addCost { ops: 1, hasLoop: false } fnCost) lf
+              go lf' body
+        TcoExpr _ (UncurriedAbs _ fnBody) ->
+          case go lf fnBody of
+            Just fnCost ->
+              let lf' = Map.insert (localId mbIdent lvl) (addCost { ops: 1, hasLoop: false } fnCost) lf
+              in go lf' body
+            Nothing -> do
+              fnCost <- analyzeExpr env lf fnBody
+              let lf' = Map.insert (localId mbIdent lvl) (addCost { ops: 1, hasLoop: false } fnCost) lf
+              go lf' body
+        TcoExpr _ (UncurriedEffectAbs _ fnBody) -> do
+          fnCost <- go lf fnBody
+          let lf' = Map.insert (localId mbIdent lvl) (addCost { ops: 1, hasLoop: false } fnCost) lf
+          go lf' body
+        _ -> do
+          case go lf binding of
+            Just c1 ->
+              let lf' = Map.insert (localId mbIdent lvl) c1 lf
+              in map (addCost c1) (go lf' body)
+            Nothing -> do
+              c1 <- analyzeExpr env lf binding
+              c2 <- go lf body
+              pure (addCost c1 c2)
+    LetRec lvl bindings body -> do
+      let
+        bindingArr = NEA.toArray bindings
+        seedEntry = { ops: 16, hasLoop: true }
+        seeded = foldl (\m (Tuple ident _) -> Map.insert (localId (Just ident) lvl) seedEntry m) lf bindingArr
+      checked <- Array.foldM
+        (\acc (Tuple ident val) ->
+          let b = unwrapBindingBody val
+          in case go seeded b of
+            Just c -> pure (Array.snoc acc (Tuple (localId (Just ident) lvl) { ops: min 4096 (max 64 (c.ops * 8)), hasLoop: true }))
+            Nothing -> do
+              c <- analyzeExpr env seeded b
+              pure (Array.snoc acc (Tuple (localId (Just ident) lvl) { ops: min 4096 (max 64 (c.ops * 8)), hasLoop: true })))
+        []
+        bindingArr
+      let updated = foldl (\m (Tuple k v) -> Map.insert k v m) lf checked
+      cBody <- go updated body
+      pure (addCost { ops: 64, hasLoop: true } cBody)
+    Branch branches def ->
+      let
+        branchArr = NEA.toArray branches
+        defIsFail = case stripWrappers def of
+          TcoExpr _ (Fail _) -> true
+          _ -> false
+        isExhaustive = not defIsFail || isExhaustiveBranchArms env branchArr
+      in
+        if not isExhaustive then Nothing
+        else do
+          defCost <- if defIsFail then Just zeroCost else go lf def
+          res <- Array.foldM
+            (\acc (Pair cond branchBody) -> do
+              cc <- analyzeExpr env lf cond
+              cb <- go lf branchBody
+              pure
+                { condCost: addCost acc.condCost (addCost { ops: 1, hasLoop: false } cc)
+                , bodyCost: maxBranchCost acc.bodyCost cb
+                })
+            { condCost: zeroCost, bodyCost: defCost }
+            branchArr
+          pure (addCost res.condCost res.bodyCost)
+    UncurriedEffectApp fn args -> goSTCall lf fn args
+    App _ _ ->
+      let Tuple head spine = collectGoSpine expr
+      in goSTCall lf head (getGoSpineArgs spine)
+    UncurriedApp fn args -> goSTCall lf fn args
+    Var (Qualified (Just (ModuleName "Data.Array.ST")) (Ident n))
+      | n == "new" || n == "newImpl" -> Just { ops: 3, hasLoop: false }
+    _ -> analyzeExpr env lf expr
+
+  goSTCallback lf cb = case stripWrappers cb of
+    TcoExpr _ (Abs params body) -> go lf (collectCurriedAbs params body).body
+    TcoExpr _ (UncurriedAbs _ body) -> go lf body
+    TcoExpr _ (UncurriedEffectAbs _ body) -> go lf body
+    TcoExpr _ (Local mbIdent lvl) -> Map.lookup (localId mbIdent lvl) lf
+    _ -> Nothing
+
+  goSTCall lf fn args = case stripWrappers fn of
+    TcoExpr _ (Local mbIdent lvl) -> do
+      cFn <- Map.lookup (localId mbIdent lvl) lf
+      cArgs <- analyzeAll env lf args
+      pure (addCost cFn cArgs)
+    TcoExpr _ (Accessor dict (GetProp "map")) -> case args of
+      [ pureFn, act ] | isSTDict dict -> do
+        cFn <- analyzeCallbackCostWith env lf pureFn
+        cAct <- go lf act
+        pure (addCost { ops: 1, hasLoop: false } (addCost cFn cAct))
+      _ -> Nothing
+    TcoExpr _ (Var (Qualified Nothing ident)) -> do
+      cFn <- resolvePureCall env (Qualified Nothing ident)
+      cArgs <- analyzeAll env lf args
+      pure (addCost cFn cArgs)
+    TcoExpr _ (Var (Qualified (Just (ModuleName m)) (Ident n))) -> case m of
+      "Control.Monad.ST.Internal" ->
+        if isBase "for" n then case args of
+          [ lo, hi, cb ] -> do
+            cLo <- analyzeExpr env lf lo
+            cHi <- analyzeExpr env lf hi
+            cCb <- goSTCallback lf cb
+            pure (addCost { ops: min 4096 (max 128 (cCb.ops * 16)), hasLoop: true } (addCost cLo cHi))
+          _ -> Nothing
+        else if isBase "while" n then case args of
+          [ cond, body ] -> do
+            cCond <- go lf cond
+            cBody <- go lf body
+            pure { ops: min 4096 (max 256 ((cCond.ops + cBody.ops) * 16)), hasLoop: true }
+          _ -> Nothing
+        else if isBase "until" n then case args of
+          [ body ] -> do
+            cBody <- go lf body
+            pure { ops: min 4096 (max 256 (cBody.ops * 16)), hasLoop: true }
+          _ -> Nothing
+        else if isBase "foreach" n then case args of
+          [ arr, cb ] -> do
+            cArr <- analyzeExpr env lf arr
+            cCb <- goSTCallback lf cb
+            pure (addCost { ops: min 4096 (max 128 (cCb.ops * 16)), hasLoop: true } cArr)
+          _ -> Nothing
+        else if Set.member n safeSTInternalFns then
+          case n, args of
+            "map_", [ pureFn, act ] -> do
+              cFn <- analyzeCallbackCostWith env lf pureFn
+              cAct <- go lf act
+              pure (addCost { ops: 1, hasLoop: false } (addCost cFn cAct))
+            "bind_", [ act, cb ] -> do
+              c1 <- go lf act
+              c2 <- goSTCallback lf cb
+              pure (addCost { ops: 1, hasLoop: false } (addCost c1 c2))
+            _, _ -> map (addCost { ops: 2, hasLoop: false }) (analyzeAll env lf args)
+        else Nothing
+      "Control.Monad.ST.Ref" ->
+        if Set.member n safeSTRefFns then
+          map (addCost { ops: 2, hasLoop: false }) (analyzeAll env lf args)
+        else Nothing
+      "Data.Array.ST" ->
+        -- Strictly reject unsafeThaw / unsafeThawImpl (aliases outer immutable Array!).
+        if Set.member n safeSTArrayFns then
+          map (addCost { ops: 3, hasLoop: false }) (analyzeAll env lf args)
+        else Nothing
+      "Data.Functor" -> case n, args of
+        "void", [ dict, act ] | isSTDict dict -> go lf act
+        "voidRight", [ dict, v, act ] | isSTDict dict -> addCost <$> analyzeExpr env lf v <*> go lf act
+        "voidLeft", [ dict, act, v ] | isSTDict dict -> addCost <$> go lf act <*> analyzeExpr env lf v
+        "map", [ dict, f, act ] | isSTDict dict -> addCost <$> analyzeCallbackCostWith env lf f <*> go lf act
+        _, _ -> Nothing
+      "Control.Apply" -> case n, args of
+        "applyFirst", [ dict, a, b ] | isSTDict dict -> addCost <$> go lf a <*> go lf b
+        "applySecond", [ dict, a, b ] | isSTDict dict -> addCost <$> go lf a <*> go lf b
+        _, _ -> Nothing
+      "Control.Applicative" -> case n, args of
+        "pure", [ dict, v ] | isSTDict dict -> analyzeExpr env lf v
+        "when", [ dict, c, act ] | isSTDict dict -> addCost <$> analyzeExpr env lf c <*> go lf act
+        "unless", [ dict, c, act ] | isSTDict dict -> addCost <$> analyzeExpr env lf c <*> go lf act
+        _, _ -> Nothing
+      _ -> do
+        cFn <- resolvePureCall env (Qualified (Just (ModuleName m)) (Ident n))
+        cArgs <- analyzeAll env lf args
+        pure (addCost cFn cArgs)
+    _ -> Nothing
+
+  isBase base n = n == base || n == (base <> "Impl") || String.indexOf (Pattern (base <> "__")) n == Just 0
+
+  isSTDict d = case stripWrappers d of
+    TcoExpr _ (Var (Qualified (Just (ModuleName "Control.Monad.ST.Internal")) (Ident nm))) ->
+      nm == "functorST" || nm == "applyST" || nm == "applicativeST" || nm == "bindST" || nm == "monadST"
+    TcoExpr _ (App inner _) -> case stripWrappers inner of
+      TcoExpr _ (Accessor d2 (GetProp _)) -> isSTDict d2
+      _ -> false
+    _ -> false
+
+safeSTInternalFns :: Set String
+safeSTInternalFns = Set.fromFoldable
+  [ "new", "newImpl", "read", "write", "modify", "modify'", "modifyImpl"
+  , "pure_", "map_", "bind_"
+  ]
+
+safeSTRefFns :: Set String
+safeSTRefFns = Set.fromFoldable
+  [ "new", "read", "write", "modify", "modify'" ]
+
+safeSTArrayFns :: Set String
+safeSTArrayFns = Set.fromFoldable
+  [ "new", "newImpl", "thaw", "thawImpl", "clone", "cloneImpl"
+  , "freeze", "freezeImpl", "unsafeFreeze", "unsafeFreezeImpl"
+  , "peek", "peekImpl", "poke", "pokeImpl"
+  , "push", "pushImpl", "pushAll", "pushAllImpl"
+  , "pop", "popImpl", "shift", "shiftImpl", "unshift", "unshiftImpl"
+  , "splice", "spliceImpl", "length", "lengthImpl"
+  , "sort", "sortBy", "sortByImpl", "reverse", "reverseImpl"
+  ]
 
 analyzeCallbackCostWith :: PureEnv -> Map String WorkCost -> TcoExpr -> Maybe WorkCost
 analyzeCallbackCostWith env localFns cbArg =
@@ -482,7 +725,7 @@ analyzeCallbackCostWith env localFns cbArg =
 
 isExhaustiveBranchArms :: PureEnv -> Array (Pair TcoExpr) -> Boolean
 isExhaustiveBranchArms env arms =
-  hasUnconditional || hasComplementaryPair || hasClosedSumTags
+  hasUnconditional || hasComplementaryPair || hasClosedSumTags || hasClosedProductTags
   where
   hasUnconditional = Array.any (\(Pair cond _) -> case stripWrappers cond of
     TcoExpr _ (Lit (LitBoolean true)) -> true
@@ -538,16 +781,68 @@ isExhaustiveBranchArms env arms =
     Just tags -> case Array.head tags of
       Just first | Array.all (\t -> t.lvl == first.lvl && t.modKey == first.modKey) tags ->
         let names = Set.fromFoldable (map _.ctor tags)
-        in if isSameModuleTag first then
-            case Map.lookup first.ctor env.localAdtCtors of
-              Just required -> Set.subset required names
-              Nothing -> false
-           else case first.modKey of
-            "Data.Maybe" -> Set.member "Just" names && Set.member "Nothing" names
-            "Data.Either" -> Set.member "Left" names && Set.member "Right" names
-            "Data.Ordering" -> Set.member "LT" names && Set.member "EQ" names && Set.member "GT" names
-            _ -> false
+        in case closedCtorSet first of
+          Just required -> Set.subset required names
+          Nothing -> false
       _ -> false
+    Nothing -> false
+
+  closedCtorSet tag =
+    if isSameModuleTag tag then Map.lookup tag.ctor env.localAdtCtors
+    else case tag.modKey of
+      "Data.Maybe" -> Just (Set.fromFoldable [ "Just", "Nothing" ])
+      "Data.Either" -> Just (Set.fromFoldable [ "Left", "Right" ])
+      "Data.Ordering" -> Just (Set.fromFoldable [ "LT", "EQ", "GT" ])
+      _ -> Nothing
+
+  extractConjTags expr = case stripWrappers expr of
+    TcoExpr _ (PrimOp (Op2 OpBooleanAnd a b)) -> do
+      ta <- extractConjTags a
+      tb <- extractConjTags b
+      pure (ta <> tb)
+    TcoExpr _ (PrimOp (Op1 (OpIsTag (Qualified mbMod (Ident ctor))) scrut)) ->
+      case stripWrappers scrut of
+        TcoExpr _ (Local _ lvl) ->
+          let modKey = case mbMod of
+                Nothing -> env.modNameStr
+                Just (ModuleName m) -> m
+          in Just [ { lvl, mbMod, modKey, ctor } ]
+        _ -> Nothing
+    _ -> Nothing
+
+  -- General exhaustiveness check for 2-scrutinee closed-ADT matches such as
+  -- `case a, b of ...` (e.g. `RTrie x RTrie`, `BTree x BTree`, `Maybe x Maybe`).
+  hasClosedProductTags = case Array.foldM (\acc (Pair c _) -> map (Array.snoc acc) (extractConjTags c)) [] arms of
+    Just armTagLists ->
+      let
+        allTags = Array.concat armTagLists
+        domains = foldl
+          (\m tag ->
+            case closedCtorSet tag of
+              Just req -> Map.insert tag.lvl req m
+              Nothing -> m)
+          Map.empty
+          allTags
+        allHaveDomains = Array.all (\t -> Map.member t.lvl domains) allTags
+      in
+        if not allHaveDomains || Map.size domains /= 2 then false
+        else case (Map.toUnfoldable domains :: Array (Tuple Level (Set String))) of
+          [ Tuple l1 s1, Tuple l2 s2 ] ->
+            let
+              c1s = Array.fromFoldable s1
+              c2s = Array.fromFoldable s2
+            in
+              Array.length c1s * Array.length c2s <= 64
+                && Array.all (\c1 ->
+                     Array.all (\c2 ->
+                       Array.any (\armTags ->
+                         Array.all (\t ->
+                           (t.lvl == l1 && t.ctor == c1) || (t.lvl == l2 && t.ctor == c2)
+                         ) armTags
+                       ) armTagLists
+                     ) c2s
+                   ) c1s
+          _ -> false
     Nothing -> false
 
 analyzeCallee :: PureEnv -> Map String WorkCost -> TcoExpr -> Maybe WorkCost
@@ -653,6 +948,8 @@ pureStdlibModules = Set.fromFoldable
   , "Data.Enum"
   , "Data.Newtype"
   , "Data.Char"
+  , "Data.Unit"
+  , "Data.Void"
   , "Data.String.CodeUnits"
   , "Data.String.CodePoints"
   , "Data.String.Common"

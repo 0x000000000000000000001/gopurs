@@ -703,6 +703,7 @@ recordCallbackCall translate context@{ codegenStateRef, modNameStr } fn args =
         in result { expr = case result.exprType of
           TypeInt64 -> GoCall (GoVar "int64") [ result.expr ]
           TypeFloat64 -> GoCall (GoVar "float64") [ result.expr ]
+          TypeFloat32 -> GoCall (GoVar "float32") [ result.expr ]
           TypeUint32 -> GoCall (GoVar "uint32") [ result.expr ]
           _ -> result.expr
         })

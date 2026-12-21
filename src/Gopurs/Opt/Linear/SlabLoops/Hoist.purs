@@ -51,9 +51,12 @@ type HoistCtx =
 -- | warmed backing buffers in O(1) with zero per-iteration heap growth.
 hoistRslabInDecl :: HoistCtx -> GoDecl -> GoDecl
 hoistRslabInDecl ctx = case _ of
-  GoFunctionDecl fn ->
-    let r = hoistExpr ctx 0 fn.body
-    in GoFunctionDecl (fn { body = r.expr })
+  GoFunctionDecl fn
+    | String.stripSuffix (Pattern "___fj_par") fn.name.name /= Nothing ->
+        GoFunctionDecl fn
+    | otherwise ->
+        let r = hoistExpr ctx 0 fn.body
+        in GoFunctionDecl (fn { body = r.expr })
   GoCachedValue binding ->
     let r = hoistExpr ctx 0 binding.expression
     in GoCachedValue (binding { expression = r.expr })
@@ -481,6 +484,7 @@ addForwardingWrappers modNameStr allFnNames entries0 decls0 =
       | fn.name.owner == ("generated/" <> modNameStr)
       , not (Map.member fn.name.name acc.entries)
       , String.stripSuffix (Pattern "___gopurs_rslab") fn.name.name == Nothing
+      , String.stripSuffix (Pattern "___fj_par") fn.name.name == Nothing
       , not (Set.member (fn.name.name <> "___gopurs_rslab") allFnNames)
       , not (Array.any (\(Tuple p _) -> p == "__rslab") fn.params)
       , not (exprMentionsIdent fn.name.name fn.body)
