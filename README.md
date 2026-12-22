@@ -13,6 +13,10 @@
 </p>
 
 <p align="center">
+  Written in PureScript · Compiled to a native binary by <a href="https://github.com/0x000000000000000000001/purust"><code>purust</code></a>
+</p>
+
+<p align="center">
   <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Just Go</strong>
 </p>
 
