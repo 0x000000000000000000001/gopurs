@@ -301,7 +301,7 @@ jobs:
           '
 
   benchmark-guard:
-    name: altbak benchmark guard (linux-amd64)
+    name: polypurs benchmark guard (linux-amd64)
     needs: [plan, build]
     if: needs.plan.outputs.build == 'true' && needs.build.result == 'success'
     runs-on: ubuntu-24.04
@@ -408,16 +408,16 @@ jobs:
           path: |
             ~/.cache/spago
             ~/.cache/spago-nodejs
-          key: spago-altbak-v1-${{ runner.os }}-${{ hashFiles('tools/ci/altbak-baseline.json') }}
+          key: spago-polypurs-v1-${{ runner.os }}-${{ hashFiles('tools/ci/polypurs-baseline.json') }}
           restore-keys: |
-            spago-altbak-v1-${{ runner.os }}-
+            spago-polypurs-v1-${{ runner.os }}-
 
       - name: Install pinned Go library checkouts
         env:
           GOPURS_LIBRARY_ROOT: ${{ runner.temp }}/gopurs-libs
         run: ./bin/setup --locked --all
 
-      - name: Run altbak.pub compile-time, allocation, and runtime guardrails
+      - name: Run polypurs compile-time, allocation, and runtime guardrails
         run: |
           extra=()
           if [[ -n "${{ steps.base.outputs.bin }}" ]]; then
@@ -426,7 +426,7 @@ jobs:
           node tools/ci/benchmark-guard.mjs \
             --compiler "${{ steps.candidate.outputs.bin }}" \
             "${extra[@]}" \
-            --clone-altbak "$RUNNER_TEMP/altbak.pub" \
+            --clone-polypurs "$RUNNER_TEMP/polypurs" \
             --lib-root "$RUNNER_TEMP/gopurs-libs" \
             --runs 2 \
             --skip-dev-run \

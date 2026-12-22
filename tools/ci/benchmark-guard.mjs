@@ -6,49 +6,49 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-export const defaultBaselinePath = join(root, "tools/ci/altbak-baseline.json");
+export const defaultBaselinePath = join(root, "tools/ci/polypurs-baseline.json");
 
 export function validateBaseline(baseline) {
-  assert.equal(baseline?.schema, 1, "altbak-baseline.json: expected schema 1");
+  assert.equal(baseline?.schema, 1, "polypurs-baseline.json: expected schema 1");
   assert.match(
-    baseline.altbak?.url ?? "",
+    baseline.polypurs?.url ?? "",
     /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/,
-    "altbak-baseline.json: invalid altbak repository URL",
+    "polypurs-baseline.json: invalid polypurs repository URL",
   );
   assert.match(
-    baseline.altbak?.rev ?? "",
+    baseline.polypurs?.rev ?? "",
     /^[a-f0-9]{40}$/,
-    "altbak-baseline.json: expected 40-char altbak commit SHA",
+    "polypurs-baseline.json: expected 40-char polypurs commit SHA",
   );
   assert.ok(
     Number.isSafeInteger(baseline.code_size?.total_bytes) && baseline.code_size.total_bytes > 0,
-    "altbak-baseline.json: positive code_size.total_bytes required",
+    "polypurs-baseline.json: positive code_size.total_bytes required",
   );
   assert.ok(
     Number.isSafeInteger(baseline.code_size?.max_file_bytes) && baseline.code_size.max_file_bytes > 0,
-    "altbak-baseline.json: positive code_size.max_file_bytes required",
+    "polypurs-baseline.json: positive code_size.max_file_bytes required",
   );
   const allocEntries = Object.entries(baseline.allocations ?? {});
   assert.ok(
     allocEntries.length >= 143,
-    `altbak-baseline.json: expected >= 143 allocation entries, got ${allocEntries.length}`,
+    `polypurs-baseline.json: expected >= 143 allocation entries, got ${allocEntries.length}`,
   );
   for (const [label, stats] of allocEntries) {
     assert.ok(
       Number.isSafeInteger(stats?.bytes_per_op) && stats.bytes_per_op >= 0,
-      `altbak-baseline.json: invalid bytes_per_op for ${label}`,
+      `polypurs-baseline.json: invalid bytes_per_op for ${label}`,
     );
     assert.ok(
       Number.isSafeInteger(stats?.allocs_per_op) && stats.allocs_per_op >= 0,
-      `altbak-baseline.json: invalid allocs_per_op for ${label}`,
+      `polypurs-baseline.json: invalid allocs_per_op for ${label}`,
     );
   }
   const c40 = baseline.macro40_c_ratios;
   assert.ok(
     c40 && c40.G_over_C > 0 && c40.mu_over_C > 0 && c40.Q4_over_C > 0,
-    "altbak-baseline.json: invalid macro40_c_ratios",
+    "polypurs-baseline.json: invalid macro40_c_ratios",
   );
-  assert.equal(Object.keys(c40.per_case ?? {}).length, 40, "altbak-baseline.json: expected 40 macro40 C ratio cases");
+  assert.equal(Object.keys(c40.per_case ?? {}).length, 40, "polypurs-baseline.json: expected 40 macro40 C ratio cases");
   const t = baseline.thresholds ?? {};
   for (const key of [
     "alloc_case_fail_ratio",
@@ -64,7 +64,7 @@ export function validateBaseline(baseline) {
   ]) {
     assert.ok(
       typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] > 0,
-      `altbak-baseline.json: invalid threshold ${key}`,
+      `polypurs-baseline.json: invalid threshold ${key}`,
     );
   }
   return baseline;
@@ -72,7 +72,7 @@ export function validateBaseline(baseline) {
 
 export function buildGuardArgs(options) {
   const args = [
-    join(options.altbakDir, "bin/benchmark/ci_guard.py"),
+    join(options.polypursDir, "bin/benchmark/ci_guard.py"),
     "--backend",
     "go",
     "--compiler",
@@ -92,16 +92,16 @@ export function buildGuardArgs(options) {
   return args;
 }
 
-export function findLocalAltbak(repoRoot = root) {
+export function findLocalPolypurs(repoRoot = root) {
   const parent = dirname(dirname(repoRoot));
-  for (const name of ["altbak.pub-gopurs", "altbak.pub"]) {
+  for (const name of ["polypurs-gopurs", "polypurs"]) {
     const candidate = join(parent, name);
     if (existsSync(join(candidate, "bin/benchmark/ci_guard.py"))) return candidate;
   }
   return null;
 }
 
-function clonePinnedAltbak(pin, destination) {
+function clonePinnedPolypurs(pin, destination) {
   rmSync(destination, { recursive: true, force: true });
   mkdirSync(destination, { recursive: true });
   const git = (args) => execFileSync("git", ["-C", destination, ...args], { stdio: "inherit" });
@@ -110,7 +110,7 @@ function clonePinnedAltbak(pin, destination) {
   git(["fetch", "--depth", "1", "origin", pin.rev]);
   git(["checkout", "-q", "FETCH_HEAD"]);
   const actual = execFileSync("git", ["-C", destination, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  assert.equal(actual, pin.rev, `Cloned altbak.pub revision ${actual} != pinned ${pin.rev}`);
+  assert.equal(actual, pin.rev, `Cloned polypurs revision ${actual} != pinned ${pin.rev}`);
   return destination;
 }
 
@@ -118,8 +118,8 @@ function parseCli(argv) {
   const opts = {
     compiler: join(root, "bin/gopurs-native"),
     baseCompiler: null,
-    altbakDir: null,
-    cloneAltbak: null,
+    polypursDir: null,
+    clonePolypurs: null,
     libRoot: dirname(root),
     spagoCache: null,
     baseline: defaultBaselinePath,
@@ -138,11 +138,11 @@ function parseCli(argv) {
         "Usage: node tools/ci/benchmark-guard.mjs [options]\n" +
           "  --compiler <path>        Candidate gopurs binary (default: bin/gopurs-native)\n" +
           "  --base-compiler <path>   Optional base gopurs binary for same-runner A/B comparison\n" +
-          "  --altbak <dir>           Existing altbak.pub checkout containing bin/benchmark/ci_guard.py\n" +
-          "  --clone-altbak <dir>     Clone the pinned altbak.pub revision from altbak-baseline.json into <dir>\n" +
+          "  --polypurs <dir>           Existing polypurs checkout containing bin/benchmark/ci_guard.py\n" +
+          "  --clone-polypurs <dir>     Clone the pinned polypurs revision from polypurs-baseline.json into <dir>\n" +
           "  --lib-root <dir>         Directory containing gopurs-* libraries (default: parent of gopurs)\n" +
           "  --spago-cache <dir>      Optional directory containing a pre-populated .spago/p cache\n" +
-          "  --baseline <path>        Baseline JSON (default: tools/ci/altbak-baseline.json)\n" +
+          "  --baseline <path>        Baseline JSON (default: tools/ci/polypurs-baseline.json)\n" +
           "  --runs <n>               Number of benchmark suite runs (default: 2)\n" +
           "  --skip-dev-run           Compile --dev benchmark suite without executing it\n" +
           "  --skip-c-ref             Skip same-runner C11 macro40 reference\n" +
@@ -154,8 +154,8 @@ function parseCli(argv) {
       process.exit(0);
     } else if (arg === "--compiler") opts.compiler = resolve(argv[++i]);
     else if (arg === "--base-compiler") opts.baseCompiler = argv[++i] ? resolve(argv[i]) : null;
-    else if (arg === "--altbak") opts.altbakDir = resolve(argv[++i]);
-    else if (arg === "--clone-altbak") opts.cloneAltbak = resolve(argv[++i]);
+    else if (arg === "--polypurs") opts.polypursDir = resolve(argv[++i]);
+    else if (arg === "--clone-polypurs") opts.clonePolypurs = resolve(argv[++i]);
     else if (arg === "--lib-root") opts.libRoot = resolve(argv[++i]);
     else if (arg === "--spago-cache") opts.spagoCache = resolve(argv[++i]);
     else if (arg === "--baseline") opts.baseline = resolve(argv[++i]);
@@ -181,20 +181,20 @@ function main() {
     throw new Error(`Base compiler binary not found: ${opts.baseCompiler}`);
   }
 
-  let altbakDir = opts.altbakDir;
-  if (!altbakDir && opts.cloneAltbak) {
-    altbakDir = clonePinnedAltbak(baseline.altbak, opts.cloneAltbak);
+  let polypursDir = opts.polypursDir;
+  if (!polypursDir && opts.clonePolypurs) {
+    polypursDir = clonePinnedPolypurs(baseline.polypurs, opts.clonePolypurs);
   }
-  if (!altbakDir) {
-    altbakDir = findLocalAltbak(root);
+  if (!polypursDir) {
+    polypursDir = findLocalPolypurs(root);
   }
-  if (!altbakDir || !existsSync(join(altbakDir, "bin/benchmark/ci_guard.py"))) {
+  if (!polypursDir || !existsSync(join(polypursDir, "bin/benchmark/ci_guard.py"))) {
     throw new Error(
-      "Could not locate altbak.pub with bin/benchmark/ci_guard.py; pass --altbak <dir> or --clone-altbak <dir>",
+      "Could not locate polypurs with bin/benchmark/ci_guard.py; pass --polypurs <dir> or --clone-polypurs <dir>",
     );
   }
 
-  const guardArgs = buildGuardArgs({ ...opts, altbakDir });
+  const guardArgs = buildGuardArgs({ ...opts, polypursDir });
   const env = {
     ...process.env,
     PATH: `${join(root, "node_modules/.bin")}:${process.env.PATH ?? ""}`,

@@ -10,9 +10,9 @@ not regenerate TAST, rebuild a compiler, compile a final application or measure
 application execution. The primary metric is the driver's internal
 `backend total`; process wall time is retained as a separate raw measurement.
 
-The reference is the **Go compilation table in the altbak.pub README**, checked
+The reference is the **Go compilation table in the polypurs README**, checked
 against its
-[25 October report](https://github.com/0x000000000000000000001/altbak.pub/blob/main/docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md)
+[25 October report](https://github.com/0x000000000000000000001/polypurs/blob/main/docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md)
 and JSON. Its 51 corpora total **812,478 ms JS Release**, **332,715 ms native
 Release**, and **265,633 ms native Dev**, summing the per-corpus cold medians.
 Rust values in that historical report are estimates and are not used here.
@@ -25,7 +25,7 @@ checkout.
 
 ## Before a measurement
 
-You need the built JavaScript and native candidate hosts, an altbak.pub checkout,
+You need the built JavaScript and native candidate hosts, a polypurs checkout,
 the frozen corpus archive described below, and a new output directory with
 enough free space. Replace the example paths with those locations. The public
 JSON/CSV files let readers inspect results; they do not include the private
@@ -55,7 +55,7 @@ Prepare a small corpus without starting any compiler:
 ```bash
 node tools/release/release-benchmark.mjs prepare \
   --archive /path/to/.gopurs-evidence/compilation-readme-20261025 \
-  --altbak /path/to/altbak.pub \
+  --polypurs /path/to/polypurs \
   --out /tmp/gopurs-benchmark-pilot \
   --cases gopurs-assert --pilot
 ```
@@ -83,7 +83,7 @@ machine has stopped, as required above.
 ```bash
 node tools/release/release-benchmark.mjs prepare \
   --archive /path/to/.gopurs-evidence/compilation-readme-20261025 \
-  --altbak /path/to/altbak.pub \
+  --polypurs /path/to/polypurs \
   --out /path/with/free/space/gopurs-release-benchmark
 
 node tools/release/release-benchmark.mjs run \
@@ -203,8 +203,8 @@ oracles**. Full disclosures:
   low load (`loadavg` 3.84) as attempt 2 (`retained=true`).
 - The four non-identical corpora (`gopurs-node-http`, `gopurs-node-net`,
   `gopurs-node-streams`, `gopurs-spec`) apply the exact nine SHA-256-verified
-  Go FFI overlays disclosed in `altbak.pub`'s
-  [3 December Chantier 16 refresh](https://github.com/0x000000000000000000001/altbak.pub/blob/main/docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md)
+  Go FFI overlays disclosed in `polypurs`'s
+  [3 December Chantier 16 refresh](https://github.com/0x000000000000000000001/polypurs/blob/main/docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md)
   while keeping all 51 frozen 25 October PureScript and TAST inputs unchanged.
 
 Values below sum per-corpus cold medians in **milliseconds** (warm values have
@@ -230,7 +230,7 @@ no historical baseline):
 Against RC20 (`0.1.1`) across all 51 corpora (`842,014 / 315,033 / 237,921 ms`),
 `0.2.0` reduces cold backend generation totals by **60.7% JS (2.54×)**,
 **81.8% native Go Release (5.49×)** and **91.0% native Go Dev (11.15×)**.
-Against the 3 December `altbak.pub` README baseline (`346,826 / 68,812 / 23,032 ms`),
+Against the 3 December `polypurs` README baseline (`346,826 / 68,812 / 23,032 ms`),
 `0.2.0` improves totals by **−4.5% JS**, **−16.7% native Release** and
 **−7.3% native Dev**. These are backend generation timings on macOS arm64, not
 frontend, `go build` or application runtime results.

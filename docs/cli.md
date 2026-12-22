@@ -294,7 +294,7 @@ Timings use a monotonic clock and cover the current invocation. Failed phases
 report elapsed time with `(failed)` (even for sub-phases omitted in concise
 mode) and rethrow the original error. For repeatable benchmark measurements,
 follow the [benchmark protocol](benchmark-protocol.md) and compare against the
-official [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go)
+official [polypurs](https://github.com/0x000000000000000000001/polypurs#go)
 baselines.
 
 ### Native compiler memory defaults

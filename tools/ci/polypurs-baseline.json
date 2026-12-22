@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "altbak": {
-    "url": "https://github.com/0x000000000000000000001/altbak.pub.git",
+  "polypurs": {
+    "url": "https://github.com/0x000000000000000000001/polypurs.git",
     "rev": "43d6075bcbfc82d67421f65d73489786dbe54a20"
   },
   "compiler_rev": "bd168004",

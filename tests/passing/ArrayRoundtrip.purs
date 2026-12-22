@@ -20,7 +20,7 @@ range start end = Array.range start end
 filterEvens :: Array Int -> Array Int
 filterEvens arr = Array.filter (\x -> mod x 2 == 0) arr
 
--- Same range -> filter -> fold expression as altbak's ArrayOps benchmark.
+-- Same range -> filter -> fold expression as polypurs's ArrayOps benchmark.
 -- Before optimization, the filtered []Value is copied to []int64, then
 -- immediately copied back to []Value for the fold.
 sumEvens :: Int -> Int

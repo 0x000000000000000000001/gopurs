@@ -274,7 +274,7 @@ implementations.
 | `purescript-backend-optimizer` | Decodes the typed format and supplies the shared optimizer, builder and IR. |
 | `gopurs` | Specialization, Go rewrites, emission, compiler hosts and cache. |
 | `gopurs-*` library ports | Go FFI implementations and library-specific tests. Pins are recorded in `bootstrap-sources.json`. |
-| `altbak.pub` | Reference generated-program benchmarks and historical baselines. |
+| `polypurs` | Reference generated-program benchmarks and historical baselines. |
 | Go toolchain | Compiles and runs the generated application after gopurs finishes. |
 
 Use [development.md](../development.md) for the checkout layout and library ports,

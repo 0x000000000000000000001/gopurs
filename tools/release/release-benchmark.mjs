@@ -34,7 +34,7 @@ for (let index = 0; index < args.length; index++) {
   const arg = args[index];
   if (["--pilot", "--retry-failed", "--keep-going"].includes(arg)) options[arg.slice(2)] = true;
   else if (
-    ["--out", "--archive", "--altbak", "--compiler", "--cases", "--min-free-gib"].includes(arg) &&
+    ["--out", "--archive", "--polypurs", "--compiler", "--cases", "--min-free-gib"].includes(arg) &&
     args[index + 1]
   )
     options[arg.slice(2)] = args[++index];
@@ -42,7 +42,7 @@ for (let index = 0; index < args.length; index++) {
 }
 if (!["prepare", "run", "status"].includes(operation) || !options.out) {
   console.log(
-    "Usage:\n  node tools/release/release-benchmark.mjs prepare --out DIR --archive FROZEN_20261025 --altbak ALTBAK_DIR [--compiler DIR] [--cases NAME,...] [--pilot] [--min-free-gib 2]\n  node tools/release/release-benchmark.mjs run --out DIR [--cases NAME,...] [--retry-failed] [--keep-going]\n  node tools/release/release-benchmark.mjs status --out DIR\nNo frontend, compiler bootstrap, final Go build or application execution is timed. Prepare does not launch a compiler.",
+    "Usage:\n  node tools/release/release-benchmark.mjs prepare --out DIR --archive FROZEN_20261025 --polypurs POLYPURS_DIR [--compiler DIR] [--cases NAME,...] [--pilot] [--min-free-gib 2]\n  node tools/release/release-benchmark.mjs run --out DIR [--cases NAME,...] [--retry-failed] [--keep-going]\n  node tools/release/release-benchmark.mjs status --out DIR\nNo frontend, compiler bootstrap, final Go build or application execution is timed. Prepare does not launch a compiler.",
   );
   process.exit(operation === "--help" ? 0 : 2);
 }
@@ -117,13 +117,13 @@ function space(minimum) {
   const disk = statfsSync(directory);
   assert(disk.bavail * disk.bsize >= minimum * 2 ** 30, `Less than ${minimum} GiB available; no measurement started`);
 }
-function baseline(altbak) {
-  const readme = join(altbak, "README.md");
-  const historicalReport = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md");
-  const historicalResults = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.json");
+function baseline(polypurs) {
+  const readme = join(polypurs, "README.md");
+  const historicalReport = join(polypurs, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md");
+  const historicalResults = join(polypurs, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.json");
   const historical = readJson(historicalResults);
-  const c16Report = join(altbak, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md");
-  const c16Results = join(altbak, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.json");
+  const c16Report = join(polypurs, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md");
+  const c16Results = join(polypurs, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.json");
   const useC16 = existsSync(c16Results) && existsSync(c16Report);
   const report = useC16 ? c16Report : historicalReport;
   const results = useC16 ? c16Results : historicalResults;
@@ -144,7 +144,7 @@ function baseline(altbak) {
     ? { js: data.totals.all.js_ms, go: data.totals.all.go_ms, dev: data.totals.all.dev_ms }
     : data.totals_ms;
   const text = readFileSync(readme, "utf8").split("\n#### ... to Go\n")[1]?.split("\n#### ... to Rust")[0];
-  assert(text, "Cannot find the official Go compilation table in altbak README");
+  assert(text, "Cannot find the official Go compilation table in polypurs README");
   for (const [name, row] of Object.entries(rows)) {
     const line = text.split("\n").find((line) => line.startsWith(`[${name}](`));
     assert(line, `README baseline row is missing: ${name}`);
@@ -261,7 +261,7 @@ function summary(state) {
 }
 
 if (operation === "prepare") {
-  assert(options.archive && options.altbak, "prepare requires --archive and --altbak");
+  assert(options.archive && options.polypurs, "prepare requires --archive and --polypurs");
   assert(!existsSync(directory) || readdirSync(directory).length === 0, "Output directory must be empty");
   const archive = resolve(options.archive),
     compiler = resolve(options.compiler ?? root);
@@ -269,7 +269,7 @@ if (operation === "prepare") {
     !directory.startsWith(archive + "/") && directory !== archive,
     "Campaign output must be outside the frozen archive",
   );
-  const reference = baseline(resolve(options.altbak));
+  const reference = baseline(resolve(options.polypurs));
   const definitions = select(
     readdirSync(join(archive, "cases"))
       .filter((name) => existsSync(join(archive, "cases", name, "definition.json")))

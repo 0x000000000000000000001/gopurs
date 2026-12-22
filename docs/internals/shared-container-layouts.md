@@ -67,6 +67,6 @@ and FFI round trips with shared references. `SharedNestedRecordsNative` and
 `SharedNestedRecordsMixed` protect direct and mostly native accumulator loops.
 
 Performance comparisons use the application benchmark in
-`bench-candidates/cst-bench`, alongside the published `altbak.pub` README.
+`bench-candidates/cst-bench`, alongside the published `polypurs` README.
 Profile-guided optimization by the Go compiler is a separate build setting;
 ordinary gopurs output does not imply a PGO training run.

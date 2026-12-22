@@ -61,5 +61,5 @@ references; keep dated evidence distinct from current instructions. Preserve
 commands, contracts and proof data when simplifying prose.
 
 Link new pages here and run `npm run check:docs` to check links, anchors, packaged
-files and module-map coverage. Use the [altbak README](https://github.com/0x000000000000000000001/altbak.pub#go)
+files and module-map coverage. Use the [polypurs README](https://github.com/0x000000000000000000001/polypurs#go)
 as the official performance baseline.

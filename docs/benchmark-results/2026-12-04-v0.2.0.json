@@ -65,7 +65,7 @@
   },
   "disclosures": [
     "Initial b8x attempt (attempt 1, 24 invocations) experienced concurrent background CPU load (loadavg 19.4-31.4) and is retained in CSV with retained=false and excluded from medians; b8x was re-measured cleanly at low load (attempt 2, retained=true).",
-    "Four corpora (gopurs-node-http, gopurs-node-net, gopurs-node-streams, gopurs-spec) apply the exact nine disclosed Go FFI overlays from altbak.pub 2026-12-03-gopurs-compilation-refresh-c16.json while keeping all 51 frozen Oct 25 TAST and PureScript inputs unchanged."
+    "Four corpora (gopurs-node-http, gopurs-node-net, gopurs-node-streams, gopurs-spec) apply the exact nine disclosed Go FFI overlays from polypurs 2026-12-03-gopurs-compilation-refresh-c16.json while keeping all 51 frozen Oct 25 TAST and PureScript inputs unchanged."
   ],
   "totals": {
     "historically_identical_47": {

@@ -181,9 +181,9 @@ same command with `--check`, from that repository.
 
 ## Benchmark and compile guardrails
 
-Run the `altbak.pub` CI guardrail locally to verify compile times (Release cold,
+Run the `polypurs` CI guardrail locally to verify compile times (Release cold,
 Release warm cache, `--dev` cold), emitted Go total/max file size, deterministic
-per-benchmark heap allocations (`ALTBAK_MEMSTATS=1`), and 40-macro runtime ratios
+per-benchmark heap allocations (`POLYPURS_MEMSTATS=1`), and 40-macro runtime ratios
 against same-runner C11 `-O3` (`G/C`, `μ/C`, `Q₄/C`, and per-case bounds):
 
 ```bash
@@ -193,7 +193,7 @@ npm run check:bench-guard -- --runs 1 --skip-dev-run
 ```
 
 The guard script (`tools/ci/benchmark-guard.mjs`) compares against the pinned
-baseline in `tools/ci/altbak-baseline.json` (calibrated for both `linux-x86_64`
+baseline in `tools/ci/polypurs-baseline.json` (calibrated for both `linux-x86_64`
 and `darwin-arm64`) and runs automatically in GitHub Actions CI.
 
 ## Selection and snapshots

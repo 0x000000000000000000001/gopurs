@@ -117,7 +117,7 @@ Pre-tag local and Linux amd64 qualification completed on macOS arm64
   - `b8x` (2,710 modules compiled with pinned `purs-haskell`): **287/287**
     unit tests passed in Release (`10.91 s`) and **287/287** passed in Dev
     (`10.99 s`, backend Dev generation `5.09 s`).
-  - `altbak.pub` Go runtime benchmark (103 non-diagnostic core + WIP cases):
+  - `polypurs` Go runtime benchmark (103 non-diagnostic core + WIP cases):
     `4.29 ms` vs `4.07 ms` official README baseline (`1.053×`), confirming zero
     algorithmic regressions (`tailrec/tailRecM-either-10000` `47.0 μs`,
     `map/string-keys-1000` `47.3 μs`).

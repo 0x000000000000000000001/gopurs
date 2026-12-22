@@ -360,4 +360,4 @@ selects stock PureScript when comparing against the JavaScript oracle.
 qualified separately from the package's parser/helper sources.
 
 Functional/race checks do not establish performance gains; compare those with
-the official altbak.pub baselines.
+the official polypurs baselines.

@@ -43,4 +43,4 @@ Runtime changes must also regenerate `src/Gopurs/Runtime/Source.go` and
 including its allocation contract. Library regression runs should include
 `argonaut-core`, `foreign`, `foreign-object`, `node-buffer` and `strings-extra`.
 Performance comparisons use the [benchmark protocol](../benchmark-protocol.md)
-and the official altbak baselines.
+and the official polypurs baselines.

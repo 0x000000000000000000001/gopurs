@@ -36,11 +36,11 @@ Minor release on top of `1.6.0` transitioning the shipped standalone `gopurs` na
   - Pinned in `bootstrap-sources.json` alongside its pinned `purust-*` FFI library manifest.
 - Pinned TAST compiler revision: `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`.
 - Updated `README.md` with Rust-hosted `b8x` cold and incremental charts (`docs/assets/bench-b8x-inc-*.svg`), `googoo` comparison charts, and pipeline/parallelism diagrams (`docs/assets/gopurs-funnel.png`, `docs/assets/gopurs-parallel.png`).
-- Verified locally on `darwin-arm64` (Go 1.27.5, Rust-hosted `bin/gopurs-native`): `altbak.pub` `benchmark-guard` (`143/143` oracles PASS, `0` failures, `49/143` zero-allocation cases, `16,461,113 B/op` = `0.99x` baseline, Release cold `2.41 s` backend / `5.64 s` total, Release warm `0.96 s` backend / `1.08 s` total, `--dev` cold `1.27 s` backend / `2.85 s` total, `G/C 2.02x`, `mu/C 2.18x`, `Q4/C 5.17x`), `tools/ci` (`69/69`), `runtime` (`38/38` incl. `simd-kernels` and `persistent_map_and_array_test.go` with `-race`), `test:cli` (`33/33`), `test:profiles`, `test:ffi` (`39/39`), `test:ffi:package`, `ffi-immediate-arguments-e2e`, `test:cache`, `test:cache-codecs`, `test:launcher`, `test:runner` (`92/92`), `test:identity` (`8/8`), `bootstrap-inputs` + `build-native` (`19/19`), `preparation-native` + `native-go-code` (`-race`), `go test -race ./...` across `tools/{build-cache,c1c,ffi-gen}`, `check:docs`, `test:package`, `gen-readme-charts.mjs --check`, `format:check`, and `release-smoke.mjs` (`javascript` and `native` hosts).
+- Verified locally on `darwin-arm64` (Go 1.27.5, Rust-hosted `bin/gopurs-native`): `polypurs` `benchmark-guard` (`143/143` oracles PASS, `0` failures, `49/143` zero-allocation cases, `16,461,113 B/op` = `0.99x` baseline, Release cold `2.41 s` backend / `5.64 s` total, Release warm `0.96 s` backend / `1.08 s` total, `--dev` cold `1.27 s` backend / `2.85 s` total, `G/C 2.02x`, `mu/C 2.18x`, `Q4/C 5.17x`), `tools/ci` (`69/69`), `runtime` (`38/38` incl. `simd-kernels` and `persistent_map_and_array_test.go` with `-race`), `test:cli` (`33/33`), `test:profiles`, `test:ffi` (`39/39`), `test:ffi:package`, `ffi-immediate-arguments-e2e`, `test:cache`, `test:cache-codecs`, `test:launcher`, `test:runner` (`92/92`), `test:identity` (`8/8`), `bootstrap-inputs` + `build-native` (`19/19`), `preparation-native` + `native-go-code` (`-race`), `go test -race ./...` across `tools/{build-cache,c1c,ffi-gen}`, `check:docs`, `test:package`, `gen-readme-charts.mjs --check`, `format:check`, and `release-smoke.mjs` (`javascript` and `native` hosts).
 
 ## [1.6.0]
 
-Minor release on top of `1.5.0` delivering major end-to-end compile-time improvements in both Release and `--dev` profiles without sacrificing runtime or allocation performance, strict JS/native/parallel PBO cache parity, and updated `purescript-backend-optimizer` and `mu` pins. On the 2,711-module `b8x` compilation benchmark (`Test.Main`, 3-round median), Release total time drops from `28.17 s` (`0.58x JS`) to **`22.29 s` (`0.46x JS`, `-20.9%`)** with backend compilation cut `-42.2%` (`13.77 s` -> `7.96 s`), `--dev` improves to **`9.31 s` (`0.19x JS`)**, self-hosted 597-module backend compilation drops from `57.8 s` to **`32.6 s`**, and `altbak.pub` `AppWip` (143 benchmarks) passes `benchmark-guard` with zero regressions (`49/143` zero-allocation cases, `16.44 MB/op` total heap allocations, `G/C 1.85x`, `mu/C 1.99x`, `Q4/C 4.63x`, Release cold `3.26 s`, `--dev` cold `1.51 s`).
+Minor release on top of `1.5.0` delivering major end-to-end compile-time improvements in both Release and `--dev` profiles without sacrificing runtime or allocation performance, strict JS/native/parallel PBO cache parity, and updated `purescript-backend-optimizer` and `mu` pins. On the 2,711-module `b8x` compilation benchmark (`Test.Main`, 3-round median), Release total time drops from `28.17 s` (`0.58x JS`) to **`22.29 s` (`0.46x JS`, `-20.9%`)** with backend compilation cut `-42.2%` (`13.77 s` -> `7.96 s`), `--dev` improves to **`9.31 s` (`0.19x JS`)**, self-hosted 597-module backend compilation drops from `57.8 s` to **`32.6 s`**, and `polypurs` `AppWip` (143 benchmarks) passes `benchmark-guard` with zero regressions (`49/143` zero-allocation cases, `16.44 MB/op` total heap allocations, `G/C 1.85x`, `mu/C 1.99x`, `Q4/C 4.63x`, Release cold `3.26 s`, `--dev` cold `1.51 s`).
 
 ### Compilation Performance & Codegen
 
@@ -70,7 +70,7 @@ Minor release on top of `1.5.0` delivering major end-to-end compile-time improve
 ### Qualification & Documentation
 
 - Refreshed `README.md` charts (`docs/assets/bench-*.svg`, 151 runtime benchmarks and updated `b8x` compilation figures) and `docs/internals/module-map.md` (`289` modules).
-- Verified locally on `darwin-arm64` (Go 1.27.5): 2-stage self-hosted fixed-point bootstrap (`0 bytes diff`), `runtime` (38/38 incl. `simd-kernels`), `codegen`, `opt`, `cache`, `ffi`, `harness`, and `cli` test suites, `test:package`, `test:ffi:package`, all 412 Release + 412 `--dev` passing fixtures and 9 Release + 9 `--dev` package fixtures, `go test -race ./...` across `tools/{ffi-gen,build-cache,c1c}`, `check:docs`, `gen-readme-charts.mjs --check`, `format:check`, and `altbak.pub` `benchmark-guard` (`143/143` oracles PASS, `0` failures, `49/143` zero-allocation cases, `0.99x` total heap allocations vs baseline).
+- Verified locally on `darwin-arm64` (Go 1.27.5): 2-stage self-hosted fixed-point bootstrap (`0 bytes diff`), `runtime` (38/38 incl. `simd-kernels`), `codegen`, `opt`, `cache`, `ffi`, `harness`, and `cli` test suites, `test:package`, `test:ffi:package`, all 412 Release + 412 `--dev` passing fixtures and 9 Release + 9 `--dev` package fixtures, `go test -race ./...` across `tools/{ffi-gen,build-cache,c1c}`, `check:docs`, `gen-readme-charts.mjs --check`, `format:check`, and `polypurs` `benchmark-guard` (`143/143` oracles PASS, `0` failures, `49/143` zero-allocation cases, `0.99x` total heap allocations vs baseline).
 
 ## [1.5.0]
 
@@ -101,10 +101,10 @@ Minor release on top of `1.4.0` adding general-purpose Church-encoded sum unboxi
 ## [1.4.0]
 
 Minor release on top of `1.3.0` delivering broad general-purpose codegen,
-runtime, SIMD, and interprocedural optimization passes, integrated `altbak.pub`
+runtime, SIMD, and interprocedural optimization passes, integrated `polypurs`
 CI compile/allocation/runtime guardrails, and a full maintainability overhaul
 across `runtime/`, `src/`, `tools/`, `tests/`, and documentation. Across the
-146-benchmark suite (`altbak.pub`, `GOGC=800`, PGO disabled), `gopurs` reaches
+146-benchmark suite (`polypurs`, `GOGC=800`, PGO disabled), `gopurs` reaches
 **146/146 Stable**, **Total `22.84 ms` (`0.93x C`)**, geometric mean
 **`1.17x C`**, median **`1.34x C`**, arithmetic mean **`1.47x C`**, worst-case
 `Q4/C` **`5.13x`**, and **`14.0x` faster than `purs` JS (`0.071x /JS`)**, with
@@ -150,7 +150,7 @@ across `runtime/`, `src/`, `tools/`, `tests/`, and documentation. Across the
   cold/warm Release and `--dev` compile times, incremental cache reuse, emitted
   Go total/max file sizes, deterministic per-case heap allocations, and
   same-runner `macro40` C11 `-O3` runtime ratios with per-host baselines
-  (`tools/ci/altbak-baseline.json`).
+  (`tools/ci/polypurs-baseline.json`).
 - **Disposable quick-try instructions (`README.md`):** added a `Try it and
   delete it (no global install)` section installing into `/tmp/gopurs-try`.
 
@@ -201,7 +201,7 @@ across `runtime/`, `src/`, `tools/`, `tests/`, and documentation. Across the
 Minor release on top of `1.2.0` delivering five waves of general,
 semantics-preserving codegen, runtime, and optimizer passes across `gopurs`,
 `purescript-backend-optimizer`, `mu`, and `gopurs-ordered-collections`. Across
-the expanded 146-benchmark suite (`altbak.pub`, `GOGC=800`, PGO disabled),
+the expanded 146-benchmark suite (`polypurs`, `GOGC=800`, PGO disabled),
 `gopurs` reaches **146/146 Stable**, **Total `24.34 ms` (`0.99x C`)**,
 geometric mean **`1.47x C`**, median **`1.47x C`**, and **`13.2x` faster than
 JavaScript**, with `0 bytes diff` across 2-stage self-hosted fixed-point
@@ -570,7 +570,7 @@ required**).
 ### Performance
 
 - **End-to-end compilation beats `purs → JS` and `iris → JS` (verified against
-  official `altbak.pub` README baselines, `b8x` 2,711 modules, `Test.Main`,
+  official `polypurs` README baselines, `b8x` 2,711 modules, `Test.Main`,
   287/287 PASS):**
   - `gopurs --dev` 4-scenario total: **9.39 s** (`Cold 7.22 s`, `Lit 0.84 s`,
     `Str 0.39 s`, `Shd 0.93 s`): **0.96×** vs `iris → JS` (`9.80 s`) and
@@ -613,7 +613,7 @@ and publication status are tracked in the live
 
 ### Performance & Code Generation
 
-- **Runtime performance (verified against `altbak.pub` README baselines)**:
+- **Runtime performance (verified against `polypurs` README baselines)**:
   106-case Go core + WIP suite totals `22.34 ms` (`0.96×` vs idiomatic C11
   `-O3`, `0.089×` / `11.2×` faster than `purs` JS on V8). Candidate verification
   across 103 non-diagnostic cases confirmed zero regressions against the
@@ -688,7 +688,7 @@ and publication status are tracked in the live
   slice-pointer casts in `Int32Loops`, and add `//go:noinline` on stateless
   closure-returning wrappers to preserve Go inlining budgets across packages.
 - Update `tools/release/release-benchmark.mjs` to parse the refreshed
-  `altbak.pub` Go compilation table while preserving historical 25 October 2026
+  `polypurs` Go compilation table while preserving historical 25 October 2026
   baseline comparisons.
 
 ### Changed
@@ -1209,7 +1209,7 @@ First release candidate for `0.1.0`, using the typed PureScript compiler at
 `bootstrap-sources.json`. The [qualification record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
 distinguishes completed local checks from the remaining tag and public-install
 gates. The [benchmark protocol](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-benchmark.md) defines the cold and
-warm measurements; the historical reference is the official altbak.pub table.
+warm measurements; the historical reference is the official polypurs table.
 
 ### Added
 

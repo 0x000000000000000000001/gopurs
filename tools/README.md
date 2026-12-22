@@ -43,7 +43,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 
 | Script | Purpose |
 | --- | --- |
-| `ci/benchmark-guard.mjs` | run the `altbak.pub` compile-time, code-size, allocation and runtime CI guardrail |
+| `ci/benchmark-guard.mjs` | run the `polypurs` compile-time, code-size, allocation and runtime CI guardrail |
 | `ci/fixture-environment.mjs` | export and import the CI fixture environment |
 | `ci/gates.mjs` | single source for the quick release-quality test list |
 | `ci/policy.mjs` | select the CI scope |
@@ -109,7 +109,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `release/release-npm-provenance.mjs` | npm provenance generation and verification |
 | `release/release-sbom.mjs` | deterministic SBOM serial numbers |
 | `checks/check-package.mjs`, `checks/bootstrap-checksums.mjs` | package contents and artefact checks |
-| `checks/gen-readme-charts.mjs` | generate README performance SVG charts from `altbak.pub` tables |
+| `checks/gen-readme-charts.mjs` | generate README performance SVG charts from `polypurs` tables |
 
 ## Guardrails
 

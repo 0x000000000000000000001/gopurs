@@ -97,7 +97,7 @@ The following are not production compatibility contracts:
   not guarantees.
 - Results vary with cache state, worker limits, memory limits, and toolchain.
 - See the [benchmark protocol](benchmark-protocol.md) and
-  [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go) for
+  [polypurs](https://github.com/0x000000000000000000001/polypurs#go) for
   methodology and official baselines.
 
 ## Support

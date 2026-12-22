@@ -145,7 +145,7 @@ This resource policy follows the completed local fixture campaign. The new
 orchestration and its platform CI runs require their own recorded validation.
 
 Run the [cold/warm benchmark protocol](benchmark-protocol.md), compare with the
-official `altbak.pub` README baselines, and retain the raw results. Also validate
+official `polypurs` README baselines, and retain the raw results. Also validate
 a complete b8x build against the installed candidate and verify the public
 README with a new application. These are additional release gates; the small
 application smoke below does not replace them.

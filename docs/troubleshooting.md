@@ -190,7 +190,7 @@ Not yet. Supported Tier 1 targets are `linux/amd64`, `linux/arm64`, and
 
 No. Published timings reflect a specific corpus, machine, and protocol; see the
 [benchmark protocol](benchmark-protocol.md) and the official
-[altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go)
+[polypurs](https://github.com/0x000000000000000000001/polypurs#go)
 baselines.
 
 ### Where do I report a security issue?

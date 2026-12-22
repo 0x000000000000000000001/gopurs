@@ -116,7 +116,7 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 ## Performance
 
-Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md).
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [polypurs](https://github.com/0x000000000000000000001/polypurs) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md).
 
 ### Runtime
 
@@ -128,7 +128,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ![Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime-ratio-js.svg?v=c2711b05)
 
-<sub>Source table: [151 benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
+<sub>Source table: [151 benchmarks](https://github.com/0x000000000000000000001/polypurs#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/polypurs#extended-results) · [Applications](https://github.com/0x000000000000000000001/polypurs#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/polypurs#rewrite-benchmark-results)</sub>
 
 ### Compilation
 
@@ -144,7 +144,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ![Incremental b8x compilation ratio vs purs JS (combined total of 3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)](docs/assets/bench-b8x-inc-ratio-js.svg?v=d0aac806)
 
-<sub>Source table: [`b8x` JS vs Go vs PHP vs Rust](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-vs-php-vs-rust-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
+<sub>Source table: [`b8x` JS vs Go vs PHP vs Rust](https://github.com/0x000000000000000000001/polypurs#focus-on-b8x-js-vs-go-vs-php-vs-rust-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/polypurs#-to-go)</sub>
 
 Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)): **faster** in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.
 
@@ -152,7 +152,7 @@ Written in PureScript (compiled to Rust by [purust](https://github.com/0x0000000
 
 ![Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)](docs/assets/bench-googoo-ratio-googoo.svg?v=d8168e78)
 
-<sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
+<sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/polypurs#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
 
 ## Using PureScript libraries (`gopurs-*`)
 
@@ -165,7 +165,7 @@ Written in PureScript (compiled to Rust by [purust](https://github.com/0x0000000
 Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction: weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
 
 - **Near-C runtime speed**: far faster than `purs` JS and on par with hand-written C (`-O3`) across the full benchmark suite.
-- **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([Parallelism results](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
+- **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([Parallelism results](https://github.com/0x000000000000000000001/polypurs#extended-results)).
 - **Faster than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.

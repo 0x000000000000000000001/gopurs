@@ -78,4 +78,4 @@ bin/test NativeTraverseCallback ArrayTraverseEither ObjectTraverseEither
 ```
 
 For performance measurements, use the [benchmark protocol](../benchmark-protocol.md)
-and official altbak baselines.
+and official polypurs baselines.

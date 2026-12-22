@@ -6,7 +6,7 @@ measurement must record. It is not a performance guarantee.
 To run a release comparison, use the [release benchmark guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-benchmark.md#before-a-measurement).
 Use this page to choose the metric, reproduce the conditions and report the
 result. Compare new measurements with the official
-[altbak.pub README baselines](https://github.com/0x000000000000000000001/altbak.pub#go)
+[polypurs README baselines](https://github.com/0x000000000000000000001/polypurs#go)
 as well as the campaign's raw samples.
 
 ## Two different benchmarks
@@ -56,16 +56,16 @@ The reference protocol is:
 8. Publish failures and excluded attempts separately; they must not enter a
    median.
 
-For the 25 October 2026 refresh published in altbak, the measured native
+For the 25 October 2026 refresh published in polypurs, the measured native
 variants used explicit `GOGC=off` and `GOMEMLIMIT=16GiB` after a launcher check
 showed that the sandbox could deny memory discovery. The JavaScript variant
 retained its own launcher environment. See
-[the refresh record](https://github.com/0x000000000000000000001/altbak.pub/blob/main/docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md)
+[the refresh record](https://github.com/0x000000000000000000001/polypurs/blob/main/docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md)
 for the recorded campaign settings and sources.
 
 ## Application protocol
 
-The application table in the altbak README is separate. It records execution
+The application table in the polypurs README is separate. It records execution
 time for a fixed workload and identifies the runtime and machine. A result is
 only comparable when the workload, input data, compiler output, runtime flags
 and host are the same.
@@ -83,7 +83,7 @@ stopwatch:
   including cold/warm cache policy, output comparison and result reporting.
 - [Parallel emission](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/parallel-emission.md)
   and [parallel preparation](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/parallel-preparation.md).
-- The altbak refresh record linked above, including the raw JSON and campaign
+- The polypurs refresh record linked above, including the raw JSON and campaign
   scripts.
 
 A backend invocation has this shape:
