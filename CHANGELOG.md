@@ -31,13 +31,16 @@ Minor release on top of `1.7.0` introducing automatic 3-tier adaptive CPU/GPU ex
   - Track `GoRef (LocalReference _)` references in closure capture and non-escaping analyses so hoisted scalar-capture closures never drop referenced local worker variables.
 - **Uncurried abstractions inside workers (`Gopurs.Codegen.FunctionExprs`, `Gopurs.Codegen.BindingExprs`):**
   - Restrict top-level `Call_<mod>_<name>` lifting of `UncurriedAbs` (`mkFn2`..`mkFn10`) to true zero-capture top-level bindings (`depth == 0`, empty `bound`, not already in `moduleFunctions`), and reset `depth` and `tcoIdent` in partial constructor/worker inlining (`tools/tests/codegen/uncurried-abs-in-worker.test.mjs`).
+- **Immediate effect combinators & host JSON escaping (`Gopurs.Opt.Effects.ImmediateEffectCombinators`, `Gopurs.Frontend.MuHost.{rs,go}`):**
+  - Always invoke pure-context action thunks in `voidLeft`, `stWhile`, `stUntil`, and `apply` lowering instead of leaving `Let`-wrapped effect thunks unexecuted (`tools/tests/opt/immediate-effect-combinators.test.mjs`).
+  - Escape lone UTF-16 surrogates as `\uXXXX` in the Rust (`&RawString`) and Go (WTF-8) `MuHost` `escapeJsonString` implementations for byte-identical cross-host CoreFn JSON parity.
 
 ### CI, Packaging & Ecosystem Pins
 
-- **Frontend (`mu` `619de3145f23e171a0723da2a13bd67f2120a3e7`) & Optimizer (`purescript-backend-optimizer` `b3244b25810a4cb96c377eae5949c5d946c5518f`).**
+- **Frontend (`mu` `514bbc2c653b8738da64820d7c60bd5793c40202`) & Optimizer (`purescript-backend-optimizer` `b3244b25810a4cb96c377eae5949c5d946c5518f`).**
 - **Rust bootstrap host (`purust` `v1.0.0`, `bd66c3adb56bbb83d39f763486b4efef34285a8c`) & WGSL kernel library (`purwgsl-kernel`, `02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).**
-- **CI guardrails (`.github/workflows/{ci,publish}.yml`, `tools/build/emit-go-probe-output.mjs`, `tools/ci/private-corpus-gate.mjs`):**
-  - Verify a full `go build ./main` + `--version` on the 614-module self-compiled compiler corpus in CI (`--verify-build`), add optional sanitized external validation gating ahead of draft release and publication, and align `polypurs` benchmark guardrails and `docs/internals/module-map.md` (297/297 modules).
+- **CI guardrails & Nix shells (`.github/workflows/{ci,publish}.yml`, `flake.nix`, `tools/build/emit-go-probe-output.mjs`, `tools/ci/private-corpus-gate.mjs`):**
+  - Verify a full `go build ./main` + `--version` on the 614-module self-compiled compiler corpus in CI (`--verify-build`), expose `purs-official` on `PATH` inside Nix devShells for Spago compatibility, add optional sanitized external validation gating ahead of draft release and publication, and align `polypurs` benchmark guardrails and `docs/internals/module-map.md` (297/297 modules).
 
 ## [1.7.0]
 
