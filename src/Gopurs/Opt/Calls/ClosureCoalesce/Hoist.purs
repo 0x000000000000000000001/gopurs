@@ -200,6 +200,7 @@ collectNonEscapingApplyOnlyVars params body =
     GoCall fn [ GoVar callee, arg ] | isRuntimeApply fn ->
       walk (st { applies = bump callee st.applies }) arg
     GoVar v -> markBad v st
+    GoRef (LocalReference v) -> markBad v st
     GoRaw code -> walkRaw code.text st
     GoFuncBlock ps ss _ ->
       let st1 = foldl (\acc (Tuple p _) -> acc { decls = bump p acc.decls }) st ps
@@ -508,6 +509,8 @@ analyzeClosureCaptures enclosingScope argName bodyStmts =
   walkExpr :: Array (Set String) -> Set String -> GoExpr -> Maybe (Set String)
   walkExpr stack caps = case _ of
     GoVar v -> walkVar stack caps v
+    GoRef (LocalReference v) -> walkVar stack caps v
+    GoRef (SymbolReference _) -> Just caps
     GoBlock ss -> map _.caps (walkStmts stack caps ss)
     GoMutate v e -> walkVar stack caps v >>= \c -> walkExpr stack c e
     GoIIFE v b body -> do

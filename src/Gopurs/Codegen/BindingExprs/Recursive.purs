@@ -10,7 +10,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldMap, foldl)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Newtype (unwrap)
 import Data.Set as Set
 import Data.String as String
@@ -51,9 +51,15 @@ type DirectEffectGroup =
   { directEffects :: Map String DirectEffectInfo
   , boundOuter :: LocalEnv
   , immediateOnly :: Boolean
+  , usesCallWorkers :: Boolean
+  , callHoistTarget :: Maybe HoistTarget
   , localExecDecls :: Array GoExpr
+  , localExecAssigns :: Array GoExpr
   , nextId :: Int
   }
+
+type PlannedHoist =
+  { worker :: RecursiveWorker, hoistPlan :: LocalHoistPlan }
 
 type HoistTarget =
   { worker :: RecursiveWorker, symName :: String, ref :: GoReference, hoistPlan :: LocalHoistPlan }
@@ -97,11 +103,12 @@ recursive runDirect translate context@{ depth, recVars } nextId (TcoExpr tcoAnal
           fns = pruneUnreachablePeers lvl allFns body
           standaloneGroup = isLoop && Array.length fns == 1
           workers = prepareWorkers context lvl allocated fns
-          directEffectSingle = tryDirectEffectSingle runDirect translate context combinedRecVars allocated workers fns body
-          directEffectMutual = tryDirectEffectMutual runDirect translate context combinedRecVars allocated workers fns body
-          inlineLoopCandidate = isInlineLoopCandidate standaloneGroup lvl workers fns body
-          hoistTarget = if inlineLoopCandidate then Nothing else findHoistTarget context workers fns body
-          published = publishWorkers context allocated hoistTarget workers
+          directNeedsCallWorkers = singleDirectEffectNeedsCallWorkers context workers fns body
+          inlineLoopCandidate = isInlineLoopCandidate standaloneGroup lvl workers fns body && not directNeedsCallWorkers
+          plannedHoist = if inlineLoopCandidate then Nothing else planHoistTarget context workers fns body
+          localPublished = publishWorkers context allocated Nothing workers
+          directEffectSingle = tryDirectEffectSingle runDirect translate context combinedRecVars allocated plannedHoist localPublished workers fns body
+          directEffectMutual = tryDirectEffectMutual runDirect translate context combinedRecVars allocated localPublished workers fns body
           directEffectGroup = case directEffectSingle, directEffectMutual of
             Just de, _ -> Just de
             _, Just dm -> Just dm
@@ -122,19 +129,27 @@ recursive runDirect translate context@{ depth, recVars } nextId (TcoExpr tcoAnal
                   deg.nextId
                   body
               in
-                { stmts: foldMap StmtLeaf deg.localExecDecls <> resBodyOuter.stmts
+                { stmts: foldMap StmtLeaf (deg.localExecDecls <> deg.localExecAssigns) <> resBodyOuter.stmts
                 , expr: resBodyOuter.expr
                 , exprType: resBodyOuter.exprType
                 , nextId: resBodyOuter.nextId
                 }
             _ ->
               let
+                hoistTarget = case directEffectGroup >>= _.callHoistTarget of
+                  Just ht -> Just ht
+                  Nothing -> map (materializeHoistTarget context) plannedHoist
+                published = case hoistTarget of
+                  Just _ -> publishWorkers context allocated hoistTarget workers
+                  Nothing -> localPublished
                 extraDirectEffects = fromMaybe context.directEffects (map _.directEffects directEffectGroup)
                 extraDirectDecls = fromMaybe [] (map _.localExecDecls directEffectGroup)
+                extraDirectAssigns = fromMaybe [] (map _.localExecAssigns directEffectGroup)
+                directUsesCallWorkers = fromMaybe false (map _.usesCallWorkers directEffectGroup)
                 startNextId = fromMaybe allocated.nextId (map _.nextId directEffectGroup)
                 translatedWorkers = foldl
-                  (emitRecursiveWorker translate context combinedRecVars isLoop standaloneGroup inlineLoopCandidate hoistTarget published extraDirectEffects fns body)
-                  { declarations: extraDirectDecls, stmts: [], nextId: startNextId, moduleFunctions: published.functions, liftedLocals: context.liftedLocals, inlineLoops: context.inlineLoops, newBound: published.bound }
+                  (emitRecursiveWorker translate context combinedRecVars isLoop standaloneGroup inlineLoopCandidate directUsesCallWorkers hoistTarget published extraDirectEffects fns body)
+                  { declarations: extraDirectDecls, stmts: extraDirectAssigns, nextId: startNextId, moduleFunctions: published.functions, liftedLocals: context.liftedLocals, inlineLoops: context.inlineLoops, newBound: published.bound }
                   workers
                 resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, directEffects = extraDirectEffects, liftedLocals = translatedWorkers.liftedLocals, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
               in
@@ -169,9 +184,9 @@ prepareWorkers context@{ metadata, modNameStr } lvl allocated =
 
 buildDirectEffectBody
   :: RunDirectEffectBody -> TranslateExpr -> ExprContext -> Array String -> Maybe LocalHoistPlan
-  -> Map String DirectEffectInfo -> LocalEnv -> RecursiveWorker -> FunctionType -> GoType -> Int
+  -> ModuleFunctions -> Map String LiftedLocal -> Map String DirectEffectInfo -> LocalEnv -> RecursiveWorker -> FunctionType -> GoType -> Int
   -> { execParams :: Parameters, execGoBody :: GoExpr, nextId :: Int }
-buildDirectEffectBody runDirect translate context@{ codegenStateRef, depth, modNameStr } combinedRecVars hoistPlan directEffectsInner boundInner worker sig directRet nextId =
+buildDirectEffectBody runDirect translate context@{ codegenStateRef, depth, modNameStr } combinedRecVars hoistPlan extraModuleFns extraLiftedLocals directEffectsInner boundInner worker sig directRet nextId =
   let
     execLoopLabel = "exec_" <> worker.newName
     execLoopCtx =
@@ -193,7 +208,9 @@ buildDirectEffectBody runDirect translate context@{ codegenStateRef, depth, modN
     baseExecCtx = context
       { depth = depth + 1
       , recVars = combinedRecVars
+      , moduleFunctions = Map.union extraModuleFns context.moduleFunctions
       , directEffects = directEffectsInner
+      , liftedLocals = Map.union extraLiftedLocals context.liftedLocals
       , bound = bindParameters worker.params boundInner
       , localExprTypes = execParamExprTypes
       , tcoIdent = Just worker.newName
@@ -205,8 +222,8 @@ buildDirectEffectBody runDirect translate context@{ codegenStateRef, depth, modN
     execCtx = case hoistPlan of
       Just hp -> baseExecCtx
         { depth = 0
-        , moduleFunctions = hp.hoistGlobalFns
-        , liftedLocals = hp.remappedLifted
+        , moduleFunctions = Map.union extraModuleFns hp.hoistGlobalFns
+        , liftedLocals = Map.union extraLiftedLocals hp.remappedLifted
         , inlineLoops = Map.empty
         }
       Nothing -> baseExecCtx
@@ -234,10 +251,27 @@ buildDirectEffectBody runDirect translate context@{ codegenStateRef, depth, modN
   in
     { execParams, execGoBody, nextId: resExec.nextId }
 
+singleDirectEffectNeedsCallWorkers :: ExprContext -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Boolean
+singleDirectEffectNeedsCallWorkers { metadata, modNameStr } workers fns body =
+  case workers, fns of
+    [ worker ], [ fn ] | Array.length worker.params >= 1 ->
+      let
+        arity = Array.length worker.params
+        keepW = LocalWorkers.needsWrapper worker.oldName arity body
+          || LocalWorkers.needsWrapper worker.oldName arity fn.val
+        concreteParams = Array.all (DirectEffects.isConcreteDirectType <<< snd) worker.params
+      in
+        not keepW && concreteParams && case extractExprFuncType (getExprType fn.val) of
+          Just sig | Array.length worker.params == Array.length sig.fArgs ->
+            isJust (DirectEffects.directEffectReturnType metadata modNameStr sig.fRet)
+              && not (DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity worker.body)
+          _ -> false
+    _, _ -> false
+
 tryDirectEffectSingle
   :: RunDirectEffectBody -> TranslateExpr -> ExprContext -> Array String -> RecursiveAllocation
-  -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe DirectEffectGroup
-tryDirectEffectSingle runDirect translate context@{ metadata, codegenStateRef, modNameStr } combinedRecVars allocated workers fns body =
+  -> Maybe PlannedHoist -> PublishedGroup -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe DirectEffectGroup
+tryDirectEffectSingle runDirect translate context@{ metadata, codegenStateRef, modNameStr } combinedRecVars allocated plannedHoist localPublished workers fns body =
   case workers, fns of
     [ worker ], [ fn ] | Array.length worker.params >= 1 ->
       let
@@ -253,11 +287,22 @@ tryDirectEffectSingle runDirect translate context@{ metadata, codegenStateRef, m
               Nothing -> Nothing
               Just directRet ->
                 let
+                  workersImmediateOnly =
+                    DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity worker.body
                   immediateOnly =
                     DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock worker.oldName arity body
-                      && DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity worker.body
+                      && workersImmediateOnly
                   allowed = Set.insert worker.oldName (Set.fromFoldable (map fst worker.params))
-                  hoistPlan = LocalWorkers.planLocalHoist context allowed [ worker.body ]
+                  -- When worker.body contains non-immediate recursive calls, Exec_
+                  -- must dispatch them to Call_. Only hoist Exec_ when Call_ can be
+                  -- hoisted with the exact same capture plan; otherwise keep both
+                  -- local so Exec_local_ can call Call_local_.
+                  hoistPlan =
+                    if workersImmediateOnly then
+                      LocalWorkers.planLocalHoist context allowed [ worker.body ]
+                    else case plannedHoist of
+                      Just ph | ph.worker.newName == worker.newName -> Just ph.hoistPlan
+                      _ -> Nothing
                   { capParams, execRef, directInfo, execDirectEffects, boundInner } = case hoistPlan of
                     Just hp ->
                       let
@@ -289,22 +334,50 @@ tryDirectEffectSingle runDirect translate context@{ metadata, codegenStateRef, m
                         , execDirectEffects: Map.insert worker.newName info context.directEffects
                         , boundInner: Map.insert worker.oldName { name: worker.newName, goType: TypeValue } allocated.newBound
                         }
-                  built = buildDirectEffectBody runDirect translate context combinedRecVars hoistPlan execDirectEffects boundInner worker sig directRet allocated.nextId
-                  localExecDecls = case execRef of
+                  callHoistTarget =
+                    if workersImmediateOnly then Nothing
+                    else case plannedHoist of
+                      Just ph | ph.worker.newName == worker.newName -> Just (materializeHoistTarget context ph)
+                      _ -> Nothing
+                  { extraModuleFns, extraLiftedLocals } =
+                    if workersImmediateOnly then
+                      { extraModuleFns: Map.empty, extraLiftedLocals: Map.empty }
+                    else case callHoistTarget of
+                      Just ht ->
+                        let hp = ht.hoistPlan
+                        in if Array.null hp.capParams then
+                          let callSig = (LocalWorkers.signature context worker.newName worker.params worker.resultType) { reference = ht.ref }
+                          in { extraModuleFns: Map.singleton worker.newName callSig, extraLiftedLocals: Map.empty }
+                        else
+                          let callLifted =
+                                { ref: ht.ref, fArgs: map snd worker.params, fRet: worker.resultType, arity
+                                , captures: hp.innerCaptures, captureKeys: hp.innerCaptureKeys
+                                }
+                          in { extraModuleFns: Map.empty, extraLiftedLocals: Map.singleton worker.newName callLifted }
+                      Nothing ->
+                        { extraModuleFns: localPublished.functions, extraLiftedLocals: Map.empty }
+                  built = buildDirectEffectBody runDirect translate context combinedRecVars hoistPlan extraModuleFns extraLiftedLocals execDirectEffects boundInner worker sig directRet allocated.nextId
+                  { localExecDecls, localExecAssigns } = case execRef of
                     SymbolReference sym ->
                       let decl = GoFunctionDecl { name: sym, params: capParams <> built.execParams, result: directRet, body: built.execGoBody }
                       in unsafePerformEffect do
                         Ref.modify_ (\cur -> cur { declarations = cur.declarations <> [ decl ] }) codegenStateRef
-                        pure []
+                        pure { localExecDecls: [], localExecAssigns: [] }
                     LocalReference execName ->
                       let funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) worker.params) <> ") " <> goTypeToStr directRet
                           funcLit = GoFuncBlock built.execParams [ built.execGoBody ] directRet
-                      in [ rawGo ("var " <> execName <> " " <> funcTypeStr), rawGo ("_ = " <> execName), GoMutate execName funcLit ]
+                      in
+                        { localExecDecls: [ rawGo ("var " <> execName <> " " <> funcTypeStr), rawGo ("_ = " <> execName) ]
+                        , localExecAssigns: [ GoMutate execName funcLit ]
+                        }
                 in Just
                   { directEffects: Map.insert worker.newName directInfo context.directEffects
                   , boundOuter: Map.insert worker.oldName { name: worker.newName, goType: TypeValue } allocated.newBound
                   , immediateOnly
+                  , usesCallWorkers: not workersImmediateOnly
+                  , callHoistTarget
                   , localExecDecls
+                  , localExecAssigns
                   , nextId: built.nextId
                   }
           _ -> Nothing
@@ -312,8 +385,8 @@ tryDirectEffectSingle runDirect translate context@{ metadata, codegenStateRef, m
 
 tryDirectEffectMutual
   :: RunDirectEffectBody -> TranslateExpr -> ExprContext -> Array String -> RecursiveAllocation
-  -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe DirectEffectGroup
-tryDirectEffectMutual runDirect translate context@{ metadata, codegenStateRef, modNameStr } combinedRecVars allocated workers fns body =
+  -> PublishedGroup -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe DirectEffectGroup
+tryDirectEffectMutual runDirect translate context@{ metadata, codegenStateRef, modNameStr } combinedRecVars allocated localPublished workers fns body =
   if Array.length workers < 2 then Nothing
   else do
     let
@@ -330,18 +403,21 @@ tryDirectEffectMutual runDirect translate context@{ metadata, codegenStateRef, m
           _ -> Nothing
     rawSpecs <- traverse checkWorker (Array.zip workers fns)
     let
-      immediateOnly = Array.all
-        (\s ->
-          DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock s.worker.oldName (Array.length s.worker.params) body
-            && Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true s.worker.oldName (Array.length s.worker.params) peer.body) workers)
+      workersImmediateOnly = Array.all
+        (\s -> Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true s.worker.oldName (Array.length s.worker.params) peer.body) workers)
+        rawSpecs
+      immediateOnly = workersImmediateOnly && Array.all
+        (\s -> DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock s.worker.oldName (Array.length s.worker.params) body)
         rawSpecs
       -- Collect free vars across the entire mutual group (excluding all peers and each peer's own params).
       peerOldNames = Set.fromFoldable (map (\s -> s.worker.oldName) rawSpecs)
       allAllowed = foldl (\acc s -> Set.union acc (Set.fromFoldable (map fst s.worker.params))) peerOldNames rawSpecs
       -- Check free vars per body with its own param scope + all peer names, then union.
       mutualFreeBodies = map (\s -> s.worker.body) rawSpecs
+      -- Mutual Call_ workers stay local closures, so only hoist mutual Exec_
+      -- workers when peer bodies exclusively make immediate peer calls.
       hoistPlan =
-        if Array.all (\s ->
+        if workersImmediateOnly && Array.all (\s ->
           let perBodyAllowed = Set.union peerOldNames (Set.fromFoldable (map fst s.worker.params))
           in LocalWorkers.freeLocalsIn perBodyAllowed s.worker.body == LocalWorkers.freeLocalsIn allAllowed s.worker.body) rawSpecs then
           LocalWorkers.planLocalHoist context allAllowed mutualFreeBodies
@@ -375,6 +451,7 @@ tryDirectEffectMutual runDirect translate context@{ metadata, codegenStateRef, m
       groupBoundInner = case hoistPlan of
         Just hp -> foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) hp.baseBound specs
         Nothing -> groupBoundOuter
+      extraModuleFns = if workersImmediateOnly then Map.empty else localPublished.functions
       varDecls = Array.concatMap
         (\s -> case s.execRef of
           SymbolReference _ -> []
@@ -385,23 +462,26 @@ tryDirectEffectMutual runDirect translate context@{ metadata, codegenStateRef, m
       capParams = fromMaybe [] (map _.capParams hoistPlan)
       built = foldl
         (\acc s ->
-          let builtBody = buildDirectEffectBody runDirect translate context combinedRecVars hoistPlan groupDirectEffectsInner groupBoundInner s.worker s.sig s.directRet acc.nextId
+          let builtBody = buildDirectEffectBody runDirect translate context combinedRecVars hoistPlan extraModuleFns Map.empty groupDirectEffectsInner groupBoundInner s.worker s.sig s.directRet acc.nextId
           in case s.execRef of
             SymbolReference sym ->
               let
                 decl = GoFunctionDecl { name: sym, params: capParams <> builtBody.execParams, result: s.directRet, body: builtBody.execGoBody }
                 _ = unsafePerformEffect (Ref.modify_ (\cur -> cur { declarations = cur.declarations <> [ decl ] }) codegenStateRef)
-              in { stmts: acc.stmts, nextId: builtBody.nextId }
+              in { assigns: acc.assigns, nextId: builtBody.nextId }
             LocalReference execName ->
               let funcLit = GoFuncBlock builtBody.execParams [ builtBody.execGoBody ] s.directRet
-              in { stmts: Array.snoc acc.stmts (GoMutate execName funcLit), nextId: builtBody.nextId })
-        { stmts: varDecls, nextId: allocated.nextId }
+              in { assigns: Array.snoc acc.assigns (GoMutate execName funcLit), nextId: builtBody.nextId })
+        { assigns: [], nextId: allocated.nextId }
         specs
     pure
       { directEffects: groupDirectEffectsOuter
       , boundOuter: groupBoundOuter
       , immediateOnly
-      , localExecDecls: built.stmts
+      , usesCallWorkers: not workersImmediateOnly
+      , callHoistTarget: Nothing
+      , localExecDecls: varDecls
+      , localExecAssigns: built.assigns
       , nextId: built.nextId
       }
 
@@ -418,8 +498,8 @@ isInlineLoopCandidate standaloneGroup lvl workers fns body = case workers, fns o
         && usedExactlyOnceDirectlyAsSaturatedApp (Just (Ident fn.rawIdent)) lvl (Array.length worker.params) body
   _, _ -> false
 
-findHoistTarget :: ExprContext -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe HoistTarget
-findHoistTarget context@{ codegenStateRef, modNameStr } workers fns body = case workers of
+planHoistTarget :: ExprContext -> Array RecursiveWorker -> Array ParsedRecFn -> TcoExpr -> Maybe PlannedHoist
+planHoistTarget context workers fns body = case workers of
   [ worker ] ->
     let
       keepW = LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) body
@@ -429,13 +509,14 @@ findHoistTarget context@{ codegenStateRef, modNameStr } workers fns body = case 
         && LocalWorkers.isConcreteGoType worker.resultType
     in
       if not keepW && concreteSig then
-        case LocalWorkers.planLocalHoist context allowed [ worker.body ] of
-          Just hp ->
-            let hoistSymName = allocGlobalName codegenStateRef ("Call_" <> modNameStr <> "___gopurs_localrec_")
-            in Just { worker, symName: hoistSymName, ref: SymbolReference (generated modNameStr hoistSymName), hoistPlan: hp }
-          Nothing -> Nothing
+        map (\hp -> { worker, hoistPlan: hp }) (LocalWorkers.planLocalHoist context allowed [ worker.body ])
       else Nothing
   _ -> Nothing
+
+materializeHoistTarget :: ExprContext -> PlannedHoist -> HoistTarget
+materializeHoistTarget { codegenStateRef, modNameStr } { worker, hoistPlan } =
+  let hoistSymName = allocGlobalName codegenStateRef ("Call_" <> modNameStr <> "___gopurs_localrec_")
+  in { worker, symName: hoistSymName, ref: SymbolReference (generated modNameStr hoistSymName), hoistPlan }
 
 publishWorkers :: ExprContext -> RecursiveAllocation -> Maybe HoistTarget -> Array RecursiveWorker -> PublishedGroup
 publishWorkers context@{ moduleFunctions } allocated hoistTarget =
@@ -461,10 +542,10 @@ publishWorkers context@{ moduleFunctions } allocated hoistTarget =
     { functions: moduleFunctions, bound: allocated.newBound }
 
 emitRecursiveWorker
-  :: TranslateExpr -> ExprContext -> Array String -> Boolean -> Boolean -> Boolean -> Maybe HoistTarget
+  :: TranslateExpr -> ExprContext -> Array String -> Boolean -> Boolean -> Boolean -> Boolean -> Maybe HoistTarget
   -> PublishedGroup -> Map String DirectEffectInfo -> Array ParsedRecFn -> TcoExpr
   -> WorkerEmitAcc -> RecursiveWorker -> WorkerEmitAcc
-emitRecursiveWorker translate context@{ codegenStateRef, depth, modNameStr } combinedRecVars isLoop standaloneGroup inlineLoopCandidate hoistTarget published extraDirectEffects fns body acc worker =
+emitRecursiveWorker translate context@{ codegenStateRef, depth, modNameStr } combinedRecVars isLoop standaloneGroup inlineLoopCandidate directUsesCallWorkers hoistTarget published extraDirectEffects fns body acc worker =
   let
     { oldName, newName, params } = worker
     currentLoopCtx =
@@ -520,7 +601,7 @@ emitRecursiveWorker translate context@{ codegenStateRef, depth, modNameStr } com
     -- Hoisted and non-loop recursive workers call themselves via the published
     -- native signature (`worker.resultType`), so match that exact return ABI.
     resBodyMut =
-      if (isLoop && not isHoistedWorker) || resBodyMut0.exprType == worker.resultType then resBodyMut0
+      if (isLoop && not isHoistedWorker && not directUsesCallWorkers) || resBodyMut0.exprType == worker.resultType then resBodyMut0
       else resBodyMut0
         { expr = coerceGoExpr codegenStateRef modNameStr resBodyMut0.expr resBodyMut0.exprType worker.resultType
         , exprType = worker.resultType

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
-import { SymbolReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { LocalReference, SymbolReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import * as ClosureCoalesce from "../../../output/Gopurs.Opt.Calls.ClosureCoalesce/index.js";
 import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
 import * as LinearStringBuilder from "../../../output/Gopurs.Opt.Linear.LinearStringBuilder/index.js";
@@ -538,6 +538,69 @@ test("ClosureCoalesce lifts 1- and 2-int64 immutable closures, coalesces nested 
     applyOnlyBody,
     /return gopurs_runtime\.FuncCapInt2\(Cap2P_M_\d+, Cap2_M_\d+, a, b\)/,
     "escaping inner closure returned from non-escaping local closure must still lift to FuncCapInt2",
+  );
+
+  // LocalReference (e.g. Call_local_* / Exec_local_*) inside a 1-int64 closure
+  // captures a local Go function variable and MUST NOT be hoisted to top-level Cap1_*,
+  // whereas a top-level SymbolReference inside the same closure shape MUST still lift.
+  const localRefFn = new Go.GoFunctionDecl({
+    name: generated("M")("Call_M_localRefClosure"),
+    params: [new Tuple("retries", Go.TypeInt64.value)],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      Go.rawGo("var Call_local_M_go func(int64) gopurs_runtime.Value"),
+      Go.rawGo("_ = Call_local_M_go"),
+      new Go.GoMutate(
+        "Call_local_M_go",
+        new Go.GoFuncBlock(
+          [new Tuple("n", Go.TypeInt64.value)],
+          [
+            new Go.GoReturn(
+              new Go.GoCall(rt("Func"), [
+                new Go.GoFuncBlock(
+                  [new Tuple("_", Go.TypeValue.value)],
+                  [
+                    new Go.GoReturn(
+                      new Go.GoCall(new Go.GoRef(new LocalReference("Call_local_M_go")), [
+                        new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1)),
+                      ]),
+                    ),
+                  ],
+                  Go.TypeValue.value,
+                ),
+              ]),
+            ),
+          ],
+          Go.TypeValue.value,
+        ),
+      ),
+      new Go.GoReturn(
+        new Go.GoCall(rt("Func"), [
+          new Go.GoFuncBlock(
+            [new Tuple("_", Go.TypeValue.value)],
+            [
+              new Go.GoReturn(
+                new Go.GoCall(new Go.GoRef(new SymbolReference(generated("M")("Call_M_topHelper"))), [
+                  new Go.GoVar("retries"),
+                ]),
+              ),
+            ],
+            Go.TypeValue.value,
+          ),
+        ]),
+      ),
+    ]),
+  });
+  const localRefOut = printAll(ClosureCoalesce.optimizeDecls("M")([localRefFn]));
+  assert.doesNotMatch(
+    localRefOut,
+    /func Cap\d+_M_\d+\([\s\S]*Call_local_M_go/,
+    "closure calling GoRef (LocalReference) must never be hoisted into top-level Cap1_/Cap2_",
+  );
+  assert.match(
+    localRefOut,
+    /func Cap1_M_\d+\(retries int64, _ gopurs_runtime\.Value\) gopurs_runtime\.Value \{[\s\S]*Call_M_topHelper\(retries\)/,
+    "closure calling top-level GoRef (SymbolReference) with 1 int64 capture must still lift to Cap1_",
   );
 });
 

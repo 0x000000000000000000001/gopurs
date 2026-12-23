@@ -69,13 +69,10 @@ extractUncurriedAbs (TcoExpr _ syntax) = case syntax of
   Typed _ inner -> extractUncurriedAbs inner
   _ -> Nothing
 
-data GoSpineArg = GoSpineApp (Array TcoExpr) | GoSpineTypeApp ExprType
+type GoSpineArg = TcoExpr
 
 getGoSpineArgs :: Array GoSpineArg -> Array TcoExpr
-getGoSpineArgs = Array.concatMap extractApp
-  where
-  extractApp (GoSpineApp a) = a
-  extractApp _ = []
+getGoSpineArgs = identity
 
 unwrapForSpine :: TcoExpr -> BackendSyntax TcoExpr
 unwrapForSpine (TcoExpr _ syn) = case syn of
@@ -89,17 +86,14 @@ collectGoSpine e =
       let
         Tuple f' args' = collectGoSpine f
       in
-        Tuple f' (args' <> [ GoSpineApp (toArray args) ])
+        Tuple f' (args' <> toArray args)
     UncurriedApp f args ->
       let
         Tuple f' args' = collectGoSpine f
       in
-        Tuple f' (args' <> [ GoSpineApp args ])
-    Syn.TypeApp f ty ->
-      let
-        Tuple f' args' = collectGoSpine f
-      in
-        Tuple f' (args' <> [ GoSpineTypeApp ty ])
+        Tuple f' (args' <> args)
+    Syn.TypeApp f _ ->
+      collectGoSpine f
     _ -> Tuple e []
 
 getArityFromType :: ExprType -> Int

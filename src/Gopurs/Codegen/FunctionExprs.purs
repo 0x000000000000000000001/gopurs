@@ -269,7 +269,7 @@ uncurriedAbstraction translate context nextId tcoExpr args body =
     Nothing -> uncurriedAbstractionDefault translate context nextId tcoExpr args body
 
 uncurriedAbstractionDefault :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
-uncurriedAbstractionDefault translate context@{ codegenStateRef, modNameStr, tcoIdent, mbExpectedExprType } nextId tcoExpr args body =
+uncurriedAbstractionDefault translate context@{ codegenStateRef, modNameStr, depth, bound, moduleFunctions, tcoIdent, mbExpectedExprType } nextId tcoExpr args body =
   let
     mbFuncTy = functionTypeOrExpected (extractExprFuncType (getExprType tcoExpr)) mbExpectedExprType
     paramsWithTypes = boxedParameters args
@@ -277,8 +277,11 @@ uncurriedAbstractionDefault translate context@{ codegenStateRef, modNameStr, tco
     arity = Array.length args
   in
     if arity >= 2 && arity <= 10 then
+      -- Only lift an uncurried abstraction to top-level `Call_<mod>_<topName>`
+      -- when it is the direct top-level RHS of a module value with no outer
+      -- locals in scope and no enclosing `Call_<mod>_<topName>` worker.
       case tcoIdent of
-        Just topName ->
+        Just topName | depth == 0 && Map.isEmpty bound && not (Map.member topName moduleFunctions) ->
           let
             callFuncDecl = GoFunctionDecl { name: generated modNameStr ("Call_" <> modNameStr <> "_" <> topName), params: paramsWithTypes, result: TypeValue, body: GoBlock (flattenStmts resBody.stmts <> [ GoReturn (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) ]) }
             funcExpr = unsafePerformEffect do
@@ -286,7 +289,7 @@ uncurriedAbstractionDefault translate context@{ codegenStateRef, modNameStr, tco
               pure $ GoCall (GoSelector (GoVar "gopurs_runtime") ("Func" <> show arity)) [ GoVar ("Call_" <> modNameStr <> "_" <> topName) ]
           in
             { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
-        Nothing ->
+        _ ->
           let
             funcExpr = GoCall (GoSelector (GoVar "gopurs_runtime") ("Func" <> show arity))
               [ GoFuncLit paramsWithTypes (flattenStmts resBody.stmts)

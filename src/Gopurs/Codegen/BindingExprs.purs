@@ -534,7 +534,7 @@ inlineSingleUseBinding translate context@{ metadata, modNameStr, moduleFunctions
                           in
                             TcoExpr appAnalysis (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields))
                         body
-                      rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
+                      rBody = translate (context { depth = context.depth + 1, bound = evalArgs.bound, tcoIdent = Nothing }) evalArgs.nextId rewritten
                     in
                       Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
                   else Nothing
@@ -575,7 +575,7 @@ inlineSingleUseBinding translate context@{ metadata, modNameStr, moduleFunctions
               Just allArgs -> TcoExpr appAnalysis (App fn allArgs)
               Nothing -> fn)
           body
-        rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
+        rBody = translate (context { depth = context.depth + 1, bound = evalArgs.bound, tcoIdent = Nothing }) evalArgs.nextId rewritten
       in
         Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
     else Nothing
