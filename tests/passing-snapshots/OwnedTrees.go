@@ -3942,12 +3942,7 @@ mixed:
 		}
 		{
 			_dollar_clause0_0_loop = gopurs_runtime.IntSub(_dollar_clause0_0, int64(1))
-			_dollar_clause1_1_loop = Call_Main_put___gopurs_rslab(gopurs_runtime.IntModPos64(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (47)))) <= ((uint64(2)) << (47)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(_dollar_clause0_0, int64(37)), int64(127)), _dollar_clause1_1, &__rslab_h_0)
+			_dollar_clause1_1_loop = Call_Main_put___gopurs_rslab(gopurs_runtime.IntModPos64(gopurs_runtime.IntMulGuardedLeft(_dollar_clause0_0, int64(37), (int64(1))<<(47)), int64(127)), _dollar_clause1_1, &__rslab_h_0)
 			continue mixed
 		}
 	}

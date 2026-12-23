@@ -46,6 +46,7 @@ const context = () => ({
   modNameStr: "Probe",
   recVars: [],
   moduleFunctions: emptyMap,
+  localPureWorkers: emptyMap,
   bound: emptyMap,
   tcoIdent: Nothing.value,
   loopCtx: [],

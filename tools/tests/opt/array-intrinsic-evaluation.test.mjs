@@ -48,6 +48,7 @@ const context = () => ({
   modNameStr: "Probe",
   recVars: [],
   moduleFunctions: Maps.empty,
+  localPureWorkers: Maps.empty,
   bound: Maps.empty,
   tcoIdent: Maybe.Nothing.value,
   loopCtx: [],
@@ -72,6 +73,9 @@ function lower(kind, mode, extra = false) {
       arity: callbackArity,
       fArgs: Array(callbackArity).fill(Go.TypeInt64.value),
       fRet: callbackResult,
+      arrayFold: Maybe.Nothing.value,
+      codePointFold: Maybe.Nothing.value,
+      pureWorker: Maybe.Nothing.value,
     })(Maps.empty);
   const callback = variable(worker ? kind : `callback_${kind}`);
   const seed = variable("seed");

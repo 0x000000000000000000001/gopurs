@@ -38,12 +38,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		count_2_1 := refRd_val_2
 		saved_3_3 := Call_Main_repeatStep(count_2_1.IntVal)
 		__native_fn_5 := func(value_4 int64) int64 {
-			return gopurs_runtime.IntSub(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(value_4, int64(3)), int64(7))
+			return gopurs_runtime.IntSub(gopurs_runtime.IntMulGuardedLeft(value_4, int64(3), (int64(1))<<(51)), int64(7))
 		}
 		applied_4_4 := gopurs_runtime.Apply(saved_3_3, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_4 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(__native_fn_5(value_4.IntVal))

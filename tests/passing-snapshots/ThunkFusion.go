@@ -540,12 +540,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_195 := result_101_188
 		_unused140_103_190 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_194, __ffi_effect_arg_195)
 		_ = _unused140_103_190
-		__local_var_104_196 := func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(int64(2), seed_5_5.IntVal)
+		__local_var_104_196 := gopurs_runtime.IntMulGuardedRight(int64(2), seed_5_5.IntVal, (int64(1))<<(52))
 		__local_var_105_197 := Call_Main_runRecursiveBody(int64(0), seed_5_5.IntVal)
 		message_106_198 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(__local_var_104_196), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_105_197))
 		result_107_199 := (__local_var_105_197) == (__local_var_104_196)
@@ -582,12 +577,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_216 := result_112_209
 		_unused151_114_211 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_215, __ffi_effect_arg_216)
 		_ = _unused151_114_211
-		__local_var_115_217 := gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(int64(2), seed_5_5.IntVal), int64(3000))
+		__local_var_115_217 := gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedRight(int64(2), seed_5_5.IntVal, (int64(1))<<(52)), int64(3000))
 		__local_var_116_218 := Call_Main_runRecursiveBody(depth_4_3.IntVal, seed_5_5.IntVal)
 		message_117_219 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(__local_var_115_217), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_116_218))
 		result_118_220 := (__local_var_116_218) == (__local_var_115_217)
@@ -874,12 +864,7 @@ func Call_Main_suspendOrder__gopurs_strict_thunk_0(_dollar_clause0_0_loop int64,
 			}
 			{
 				_dollar_clause0_0_loop = gopurs_runtime.IntSub(_dollar_clause0_0, int64(1))
-				_dollar_clause1_1_loop = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-					if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-						return int64(int32((guardedLeft) * (guardedRight)))
-					}
-					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(2), _dollar_clause1_1), _dollar_clause0_0)
+				_dollar_clause1_1_loop = gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedRight(int64(2), _dollar_clause1_1, (int64(1))<<(52)), _dollar_clause0_0)
 				continue suspendOrder__gopurs_strict_thunk_0
 			}
 		}
@@ -904,12 +889,7 @@ suspendOrder:
 		{
 			_dollar_clause0_0_loop = gopurs_runtime.IntSub(_dollar_clause0_0, int64(1))
 			_dollar_clause1_1_loop = gopurs_runtime.Func(func(_unused2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-					if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-						return int64(int32((guardedLeft) * (guardedRight)))
-					}
-					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(2), gopurs_runtime.Apply(_dollar_clause1_1, Get_Data_Unit_unit()).IntVal), _dollar_clause0_0))
+				return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedRight(int64(2), gopurs_runtime.Apply(_dollar_clause1_1, Get_Data_Unit_unit()).IntVal, (int64(1))<<(52)), _dollar_clause0_0))
 			})
 			continue suspendOrder
 		}

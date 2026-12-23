@@ -243,24 +243,19 @@ func Call_Main_derived_Profunctor_24(dict_0_0 gopurs_runtime.Value) gopurs_runti
 					return res_go_arrayMap4
 				}(), (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Apply(_dollar_g_2, ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V1).V0), ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V1).V1})}))}
 			case 1063363133:
-				arrayIntrinsic_arg_4 := func(_dollar_v2_4 gopurs_runtime.Value) gopurs_runtime.Value {
-					return gopurs_runtime.RecordDict1("x", gopurs_runtime.Apply3(Call_Data_Profunctor_dimap(gopurs_runtime.CoerceToStruct[Constructor_Data_Profunctor_Profunctor[gopurs_runtime.Value]](dict_0_0)), gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.RecordDict1("a", gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_5, "a")))
-					}), gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.RecordDict1("b", gopurs_runtime.Apply(_dollar_g_2, gopurs_runtime.RecordGet(_dollar_v5_5, "b")))
-					}), gopurs_runtime.RecordGet(_dollar_v2_4, "x")))
-				}
-				_ = arrayIntrinsic_arg_4
-				arrayIntrinsic_arg_5 := gopurs_runtime.RecordGet((*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V0, "nested")
-				_ = arrayIntrinsic_arg_5
 				return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordDict1("nested", gopurs_runtime.Array(func() []gopurs_runtime.Value {
-					arr_val_arrayMap5 := arrayIntrinsic_arg_5
+					arr_val_arrayMap5 := gopurs_runtime.RecordGet((*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V0, "nested")
 					_ = arr_val_arrayMap5
 					arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
 					_ = arr_go_arrayMap5
 					res_go_arrayMap5 := make([]gopurs_runtime.Value, len(arr_go_arrayMap5))
 					for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-						res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_4(v_arrayMap5)
+						_ = v_arrayMap5
+						res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.RecordDict1("x", gopurs_runtime.Apply3(Call_Data_Profunctor_dimap(gopurs_runtime.CoerceToStruct[Constructor_Data_Profunctor_Profunctor[gopurs_runtime.Value]](dict_0_0)), gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.RecordDict1("a", gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_5, "a")))
+						}), gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.RecordDict1("b", gopurs_runtime.Apply(_dollar_g_2, gopurs_runtime.RecordGet(_dollar_v5_5, "b")))
+						}), gopurs_runtime.RecordGet(v_arrayMap5, "x")))
 					}
 					return res_go_arrayMap5
 				}()))}))}

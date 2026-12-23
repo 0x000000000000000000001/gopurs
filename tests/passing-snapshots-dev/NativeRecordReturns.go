@@ -265,12 +265,7 @@ func Call_Main_runA(n_0 int64) int64 {
 			__t1 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 		}
 	end_branch_1:
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -278,7 +273,7 @@ func Call_Main_runA(n_0 int64) int64 {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "id")
-		}(__local_var_1_0.V1).IntVal, int64(3)), __t1)
+		}(__local_var_1_0.V1).IntVal, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 
@@ -320,12 +315,7 @@ func Call_Main_runB(n_0 int64) int64 {
 			__t1 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 		}
 	end_branch_1:
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -333,7 +323,7 @@ func Call_Main_runB(n_0 int64) int64 {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "id")
-		}(__local_var_1_0.V1).IntVal, int64(3)), __t1)
+		}(__local_var_1_0.V1).IntVal, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 
@@ -375,12 +365,7 @@ func Call_Main_runC(n_0 int64) int64 {
 			__t1 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 		}
 	end_branch_1:
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -388,7 +373,7 @@ func Call_Main_runC(n_0 int64) int64 {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "id")
-		}(__local_var_1_0.V1).IntVal, int64(3)), __t1)
+		}(__local_var_1_0.V1).IntVal, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 

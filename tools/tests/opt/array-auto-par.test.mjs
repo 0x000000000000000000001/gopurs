@@ -283,8 +283,11 @@ test("gopurs AutoPar: multi-type parity, IEEE-754 invariants, safety rejections,
   assert.match(runPar.stdout, /numEdge4=-Inf\n/);
   assert.match(runPar.stdout, /numInfSub=NaN\n/);
 
-  // Adaptive routing trace confirms small arrays stay 1core and big arrays use cpu-par
-  assert.match(runPar.stderr, /\[gopurs-route\] map len=100 min_len=\d+ -> 1core/);
+  // Adaptive routing confirms small arrays take the inline 1-core fast path without entering ParForRanges,
+  // medium folds under min_len fall back to 1core at runtime, and large arrays dispatch to cpu-par
+  assert.match(fnSnippet(goCode, "Call_Main_heavyIntMap"), /if \(len\([^)]+\)\) >= \(\d+\) \{[\s\S]*ParForRanges/);
+  assert.doesNotMatch(runPar.stderr, /\[gopurs-route\] map len=100\b/);
+  assert.match(runPar.stderr, /\[gopurs-route\] foldl-add len=512 min_len=\d+ -> 1core/);
   assert.match(runPar.stderr, /\[gopurs-route\] map len=4101 min_len=\d+ -> cpu-par\(workers=\d+\)/);
   assert.match(runPar.stderr, /\[gopurs-route\] filter len=4096 min_len=\d+ -> cpu-par\(workers=\d+\)/);
   assert.match(runPar.stderr, /\[gopurs-route\] foldl-add len=4101 min_len=\d+ -> cpu-par\(workers=\d+\)/);

@@ -67,13 +67,39 @@ func Call_Main_cons_prime_(x_0 gopurs_runtime.Value, _arg0_1 gopurs_runtime.Valu
 func Call_Main_cons_prime___253777746(x_0 int64, _arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	concatArr_arg_0 := []int64{x_0}
 	concatArr_arg_1 := _arg0_1
-	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.ConcatArrayPair(gopurs_runtime.IntArray(concatArr_arg_0), concatArr_arg_1)))
+	return gopurs_runtime.IntArray(func() []int64 {
+		concatNat_l_2 := concatArr_arg_0
+		concatNat_r_2 := gopurs_runtime.BorrowIntArray(concatArr_arg_1)
+		if len(concatNat_l_2) == 0 {
+			return concatNat_r_2
+		}
+		if len(concatNat_r_2) == 0 {
+			return concatNat_l_2
+		}
+		concatNat_out_2 := make([]int64, len(concatNat_l_2)+len(concatNat_r_2))
+		copy(concatNat_out_2, concatNat_l_2)
+		copy(concatNat_out_2[len(concatNat_l_2):], concatNat_r_2)
+		return concatNat_out_2
+	}())
 }
 
 func Call_Main_cons_prime___1950899090(x_0 int64, _arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	concatArr_arg_0 := []int64{x_0}
 	concatArr_arg_1 := _arg0_1
-	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.ConcatArrayPair(gopurs_runtime.IntArray(concatArr_arg_0), concatArr_arg_1)))
+	return gopurs_runtime.IntArray(func() []int64 {
+		concatNat_l_2 := concatArr_arg_0
+		concatNat_r_2 := gopurs_runtime.BorrowIntArray(concatArr_arg_1)
+		if len(concatNat_l_2) == 0 {
+			return concatNat_r_2
+		}
+		if len(concatNat_r_2) == 0 {
+			return concatNat_l_2
+		}
+		concatNat_out_2 := make([]int64, len(concatNat_l_2)+len(concatNat_r_2))
+		copy(concatNat_out_2, concatNat_l_2)
+		copy(concatNat_out_2[len(concatNat_l_2):], concatNat_r_2)
+		return concatNat_out_2
+	}())
 }
 
 func Call_Main_cons_prime___498012883(x_0 int64, _arg0_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {

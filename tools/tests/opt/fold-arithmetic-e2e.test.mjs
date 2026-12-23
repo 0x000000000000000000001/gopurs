@@ -152,8 +152,12 @@ test("fold arithmetic preserves Number multiplication, Euclidean modulo, noncano
           const worker = emittedWorker(join(directory, "output"), "Call_Main_weighted");
           if (profile === "release") {
             assert.match(worker, /\[\]int64/, "the canonical fold must retain its native array worker");
-            assert.match(worker, /guardedLeft/, "the guarded product must be active in the actual fold");
-            assert.match(worker, /guardedRight/);
+            assert.match(
+              worker,
+              /IntMulGuarded(?:Left|Right)\(/,
+              "the guarded product must be active in the actual fold",
+            );
+            assert.match(worker, /<< \(52\)/);
             assert.match(worker, /IntMul/, "the out-of-range path must retain historical Number multiplication");
           } else {
             const getter = emittedWorker(join(directory, "output"), "Get_Main_weighted");

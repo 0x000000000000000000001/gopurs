@@ -76,6 +76,7 @@ func Get_Main_produceFour() gopurs_runtime.Value {
 	})
 }
 
+//go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		seedRef_1_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(5)))
@@ -227,43 +228,82 @@ func Get_Main_main() gopurs_runtime.Value {
 		refMod_cur_66 := refMod_st_66.Val
 		concatArr_arg_67 := refMod_cur_66
 		concatArr_arg_68 := []string{"before"}
-		refMod_st_66.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_67, gopurs_runtime.StringArray(concatArr_arg_68))
+		refMod_st_66.Val = gopurs_runtime.StringArray(func() []string {
+			concatNat_l_69 := gopurs_runtime.BorrowStringArray(concatArr_arg_67)
+			concatNat_r_69 := concatArr_arg_68
+			if len(concatNat_l_69) == 0 {
+				return concatNat_r_69
+			}
+			if len(concatNat_r_69) == 0 {
+				return concatNat_l_69
+			}
+			concatNat_out_69 := make([]string, len(concatNat_l_69)+len(concatNat_r_69))
+			copy(concatNat_out_69, concatNat_l_69)
+			copy(concatNat_out_69[len(concatNat_l_69):], concatNat_r_69)
+			return concatNat_out_69
+		}())
 		refMod_val_66 := gopurs_runtime.Value{}
 		_ = refMod_val_66
 		refMod_st_66.Mu.Unlock()
-		produced_53_69 := gopurs_runtime.Apply(Call_Main_produceFour(trace_51_64, seed_2_1.IntVal), gopurs_runtime.Value{})
-		_ = produced_53_69
-		refMod_ref_71 := trace_51_64
-		refMod_st_71 := gopurs_runtime.AsEffectRef(refMod_ref_71)
-		refMod_st_71.Mu.Lock()
-		refMod_cur_71 := refMod_st_71.Val
-		concatArr_arg_72 := refMod_cur_71
-		concatArr_arg_73 := []string{gopurs_runtime.ConcatString("consume:", Call_Main_shapeFour(produced_53_69))}
-		refMod_st_71.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_72, gopurs_runtime.StringArray(concatArr_arg_73))
-		refMod_val_71 := gopurs_runtime.Value{}
-		_ = refMod_val_71
-		refMod_st_71.Mu.Unlock()
-		refMod_ref_75 := trace_51_64
-		refMod_st_75 := gopurs_runtime.AsEffectRef(refMod_ref_75)
-		refMod_st_75.Mu.Lock()
-		refMod_cur_75 := refMod_st_75.Val
-		concatArr_arg_76 := refMod_cur_75
-		concatArr_arg_77 := []string{"after"}
-		refMod_st_75.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_76, gopurs_runtime.StringArray(concatArr_arg_77))
-		refMod_val_75 := gopurs_runtime.Value{}
-		_ = refMod_val_75
-		refMod_st_75.Mu.Unlock()
-		refRd_st_79 := gopurs_runtime.AsEffectRef(trace_51_64)
-		refRd_st_79.Mu.Lock()
-		refRd_val_79 := refRd_st_79.Val
-		refRd_st_79.Mu.Unlock()
-		actualTrace_56_78 := refRd_val_79
-		_unused305_57_80 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_2())), gopurs_runtime.RecordDict2("actual", "expected", actualTrace_56_78, gopurs_runtime.StringArray([]string{"before", "produce", "consume:compact4:child|count|label|values", "after"})), gopurs_runtime.Value{})
-		_ = _unused305_57_80
-		__ffi_effect_arg_82 := gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), "show"), actualTrace_56_78).StrVal())
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_82)
-		__ffi_effect_arg_84 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_84)
+		produced_53_70 := gopurs_runtime.Apply(Call_Main_produceFour(trace_51_64, seed_2_1.IntVal), gopurs_runtime.Value{})
+		_ = produced_53_70
+		refMod_ref_72 := trace_51_64
+		refMod_st_72 := gopurs_runtime.AsEffectRef(refMod_ref_72)
+		refMod_st_72.Mu.Lock()
+		refMod_cur_72 := refMod_st_72.Val
+		concatArr_arg_73 := refMod_cur_72
+		concatArr_arg_74 := []string{gopurs_runtime.ConcatString("consume:", Call_Main_shapeFour(produced_53_70))}
+		refMod_st_72.Val = gopurs_runtime.StringArray(func() []string {
+			concatNat_l_75 := gopurs_runtime.BorrowStringArray(concatArr_arg_73)
+			concatNat_r_75 := concatArr_arg_74
+			if len(concatNat_l_75) == 0 {
+				return concatNat_r_75
+			}
+			if len(concatNat_r_75) == 0 {
+				return concatNat_l_75
+			}
+			concatNat_out_75 := make([]string, len(concatNat_l_75)+len(concatNat_r_75))
+			copy(concatNat_out_75, concatNat_l_75)
+			copy(concatNat_out_75[len(concatNat_l_75):], concatNat_r_75)
+			return concatNat_out_75
+		}())
+		refMod_val_72 := gopurs_runtime.Value{}
+		_ = refMod_val_72
+		refMod_st_72.Mu.Unlock()
+		refMod_ref_77 := trace_51_64
+		refMod_st_77 := gopurs_runtime.AsEffectRef(refMod_ref_77)
+		refMod_st_77.Mu.Lock()
+		refMod_cur_77 := refMod_st_77.Val
+		concatArr_arg_78 := refMod_cur_77
+		concatArr_arg_79 := []string{"after"}
+		refMod_st_77.Val = gopurs_runtime.StringArray(func() []string {
+			concatNat_l_80 := gopurs_runtime.BorrowStringArray(concatArr_arg_78)
+			concatNat_r_80 := concatArr_arg_79
+			if len(concatNat_l_80) == 0 {
+				return concatNat_r_80
+			}
+			if len(concatNat_r_80) == 0 {
+				return concatNat_l_80
+			}
+			concatNat_out_80 := make([]string, len(concatNat_l_80)+len(concatNat_r_80))
+			copy(concatNat_out_80, concatNat_l_80)
+			copy(concatNat_out_80[len(concatNat_l_80):], concatNat_r_80)
+			return concatNat_out_80
+		}())
+		refMod_val_77 := gopurs_runtime.Value{}
+		_ = refMod_val_77
+		refMod_st_77.Mu.Unlock()
+		refRd_st_82 := gopurs_runtime.AsEffectRef(trace_51_64)
+		refRd_st_82.Mu.Lock()
+		refRd_val_82 := refRd_st_82.Val
+		refRd_st_82.Mu.Unlock()
+		actualTrace_56_81 := refRd_val_82
+		_unused305_57_83 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_2())), gopurs_runtime.RecordDict2("actual", "expected", actualTrace_56_81, gopurs_runtime.StringArray([]string{"before", "produce", "consume:compact4:child|count|label|values", "after"})), gopurs_runtime.Value{})
+		_ = _unused305_57_83
+		__ffi_effect_arg_85 := gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), "show"), actualTrace_56_81).StrVal())
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_85)
+		__ffi_effect_arg_87 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_87)
 	})
 }
 
@@ -309,6 +349,7 @@ func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_
 	})
 }
 
+//go:noinline
 func Call_Main_produceFour(trace_0 gopurs_runtime.Value, count_1 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		refMod_ref_1 := trace_0
@@ -317,7 +358,20 @@ func Call_Main_produceFour(trace_0 gopurs_runtime.Value, count_1 int64) gopurs_r
 		refMod_cur_1 := refMod_st_1.Val
 		concatArr_arg_2 := refMod_cur_1
 		concatArr_arg_3 := []string{"produce"}
-		refMod_st_1.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_2, gopurs_runtime.StringArray(concatArr_arg_3))
+		refMod_st_1.Val = gopurs_runtime.StringArray(func() []string {
+			concatNat_l_4 := gopurs_runtime.BorrowStringArray(concatArr_arg_2)
+			concatNat_r_4 := concatArr_arg_3
+			if len(concatNat_l_4) == 0 {
+				return concatNat_r_4
+			}
+			if len(concatNat_r_4) == 0 {
+				return concatNat_l_4
+			}
+			concatNat_out_4 := make([]string, len(concatNat_l_4)+len(concatNat_r_4))
+			copy(concatNat_out_4, concatNat_l_4)
+			copy(concatNat_out_4[len(concatNat_l_4):], concatNat_r_4)
+			return concatNat_out_4
+		}())
 		refMod_val_1 := gopurs_runtime.Value{}
 		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()

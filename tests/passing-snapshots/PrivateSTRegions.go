@@ -353,12 +353,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			var __t1 gopurs_runtime.Value
 			{
 				if (n_0.IntVal) < (int64(4)) {
-					__t1 = gopurs_runtime.Value{Type: 9, IntVal: 621001451, UnsafePtr: unsafe.Pointer((&Constructor_Main_Emit[gopurs_runtime.Value]{1, gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
-						if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-							return int64(int32((guardedLeft) * (guardedRight)))
-						}
-						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(n_0.IntVal, int64(3))), gopurs_runtime.IntAdd(n_0.IntVal, int64(1))}))}
+					__t1 = gopurs_runtime.Value{Type: 9, IntVal: 621001451, UnsafePtr: unsafe.Pointer((&Constructor_Main_Emit[gopurs_runtime.Value]{1, gopurs_runtime.Int(gopurs_runtime.IntMulGuardedLeft(n_0.IntVal, int64(3), (int64(1))<<(51))), gopurs_runtime.IntAdd(n_0.IntVal, int64(1))}))}
 					goto end_branch_1
 				}
 			}
@@ -1403,30 +1398,30 @@ func Call_Main_collect__1788204577(step_0 gopurs_runtime.Value, start_1 int64) G
 }
 
 func Call_Main_operationResults(initial_0 int64) []int64 {
-	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
-	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
+	cell_2_0 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(initial_0))
 	values_3_2 := gopurs_runtime.STArrayNew()
-	assigned_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
+	assigned_4_3 := gopurs_runtime.WriteSTRef(cell_2_0, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
 	count_5_4 := gopurs_runtime.STArrayPushInt(values_3_2, assigned_4_3)
-	current_6_5 := gopurs_runtime.ReadSTRef(cell_2_1)
+	current_6_5 := gopurs_runtime.ReadSTRef(cell_2_0)
 	_unused33_7_6 := gopurs_runtime.STArrayPushInt(values_3_2, gopurs_runtime.IntAdd(current_6_5.IntVal, count_5_4))
 	_ = _unused33_7_6
 	return gopurs_runtime.UnboxIntArray(gopurs_runtime.STArrayUnsafeFreeze(values_3_2))
 }
 
 func Call_Main_skipLoop(initial_0 int64) int64 {
-	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
-	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
-	_unused23_3_2 := gopurs_runtime.Apply3(Get_Control_Monad_ST_Internal_while(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(false)
-	}), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		current_3_3 := gopurs_runtime.ReadSTRef(cell_2_1)
-		__local_var_4_4 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(current_3_3.IntVal, int64(1)))).IntVal
-		_ = __local_var_4_4
-		return Get_Data_Unit_unit()
-	}), gopurs_runtime.Value{})
+	cell_2_0 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(initial_0))
+	for {
+		if !((gopurs_runtime.Bool(false).IntVal) != (0)) {
+			break
+		}
+		current_3_4 := gopurs_runtime.ReadSTRef(cell_2_0)
+		__local_var_4_5 := gopurs_runtime.WriteSTRef(cell_2_0, gopurs_runtime.Int(gopurs_runtime.IntAdd(current_3_4.IntVal, int64(1)))).IntVal
+		_ = __local_var_4_5
+		_ = Get_Data_Unit_unit()
+	}
+	_unused23_3_2 := gopurs_runtime.Value{}
 	_ = _unused23_3_2
-	return gopurs_runtime.ReadSTRef(cell_2_1).IntVal
+	return gopurs_runtime.ReadSTRef(cell_2_0).IntVal
 }
 
 func Call_Main_freezeSnapshot(initial_0 int64) GRec_Main_1112261219 {
@@ -1441,18 +1436,16 @@ func Call_Main_freezeSnapshot(initial_0 int64) GRec_Main_1112261219 {
 }
 
 func Call_Main_aliasRead(initial_0 int64) int64 {
-	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
-	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
-	_unused15_3_2 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
+	cell_2_0 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(initial_0))
+	_unused15_3_2 := gopurs_runtime.WriteSTRef(cell_2_0, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
 	_ = _unused15_3_2
-	return gopurs_runtime.ReadSTRef(cell_2_1).IntVal
+	return gopurs_runtime.ReadSTRef(cell_2_0).IntVal
 }
 
 func Call_Main_snapshotRead(initial_0 int64) gopurs_runtime.Value {
-	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
-	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
-	value_3_2 := gopurs_runtime.ReadSTRef(cell_2_1)
-	_unused17_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
+	cell_2_0 := gopurs_runtime.NewSTRef(gopurs_runtime.Int(initial_0))
+	value_3_2 := gopurs_runtime.ReadSTRef(cell_2_0)
+	_unused17_4_3 := gopurs_runtime.WriteSTRef(cell_2_0, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
 	_ = _unused17_4_3
 	return gopurs_runtime.Func(func(offset_5 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(gopurs_runtime.IntAdd(value_3_2.IntVal, offset_5.IntVal))

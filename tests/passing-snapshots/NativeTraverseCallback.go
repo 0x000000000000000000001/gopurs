@@ -788,7 +788,20 @@ func Call_Main_track(calls_0 gopurs_runtime.Value, marker_1 int64, value_2 int64
 		refMod_cur_1 := refMod_st_1.Val
 		concatArr_arg_2 := refMod_cur_1
 		concatArr_arg_3 := []int64{marker_1}
-		refMod_st_1.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_2, gopurs_runtime.IntArray(concatArr_arg_3))
+		refMod_st_1.Val = gopurs_runtime.IntArray(func() []int64 {
+			concatNat_l_4 := gopurs_runtime.BorrowIntArray(concatArr_arg_2)
+			concatNat_r_4 := concatArr_arg_3
+			if len(concatNat_l_4) == 0 {
+				return concatNat_r_4
+			}
+			if len(concatNat_r_4) == 0 {
+				return concatNat_l_4
+			}
+			concatNat_out_4 := make([]int64, len(concatNat_l_4)+len(concatNat_r_4))
+			copy(concatNat_out_4, concatNat_l_4)
+			copy(concatNat_out_4[len(concatNat_l_4):], concatNat_r_4)
+			return concatNat_out_4
+		}())
 		refMod_val_1 := gopurs_runtime.Value{}
 		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()

@@ -781,12 +781,7 @@ func Call_Main_runA(n_0 int64) int64 {
 		} else {
 			__t1 = int64(0)
 		}
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(__local_var_1_0.V1.P_id, int64(3)), __t1)
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(__local_var_1_0.V1.P_id, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 
@@ -803,12 +798,7 @@ func Call_Main_runB(n_0 int64) int64 {
 		} else {
 			__t1 = int64(0)
 		}
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(__local_var_1_0.V1.P_id, int64(3)), __t1)
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(__local_var_1_0.V1.P_id, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 
@@ -825,12 +815,7 @@ func Call_Main_runC(n_0 int64) int64 {
 		} else {
 			__t1 = int64(0)
 		}
-		return gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(__local_var_1_0.V1.P_id, int64(3)), __t1)
+		return gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedLeft(__local_var_1_0.V1.P_id, int64(3), (int64(1))<<(51)), __t1)
 	}
 }
 

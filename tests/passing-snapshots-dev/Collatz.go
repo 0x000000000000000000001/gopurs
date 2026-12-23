@@ -42,12 +42,7 @@ func Call_Main_collatz(n_0 int64) int64 {
 			}
 		}
 		{
-			__t6 = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedRight) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(3), __st_value5), int64(1))
+			__t6 = gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedRight(int64(3), __st_value5, (int64(1))<<(51)), int64(1))
 		}
 	end_branch_6:
 		__st_ref0 = __t6

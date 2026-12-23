@@ -137,13 +137,9 @@ func Get_Main_op5__3153226578() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_test11 gopurs_runtime.Value
-var once_Main_test11 sync.Once
+var cache_Main_test11 gopurs_runtime.Value = gopurs_runtime.FloatArray([]float64{1.0, 2.0, 0.0})
 
 func Get_Main_test11() gopurs_runtime.Value {
-	once_Main_test11.Do(func() {
-		cache_Main_test11 = gopurs_runtime.FloatArray([]float64{1.0, 2.0, 0.0})
-	})
 	return cache_Main_test11
 }
 

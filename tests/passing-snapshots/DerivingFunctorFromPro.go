@@ -207,19 +207,9 @@ func Get_Main_main() gopurs_runtime.Value {
 			}(gopurs_runtime.FunctionData[func(GRec_Main_1804489954) gopurs_runtime.Value](__callback_fn_11))
 		})}}))})
 		__ffi_effect_arg_13 := (__local_var_3_10.Type == 9 && __local_var_3_10.IntVal == 2375191994) && ((gopurs_runtime.Apply((*Constructor_Main_Test2[gopurs_runtime.Value])(__local_var_3_10.UnsafePtr).V0.P_f, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_4, "a"), "value").IntVal, int64(2)))
+			return gopurs_runtime.Int(gopurs_runtime.IntMulGuardedLeft(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_4, "a"), "value").IntVal, int64(2), (int64(1))<<(52)))
 		}), func(x_4 GRec_Main_4059914238) gopurs_runtime.Value {
-			return gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(x_4.P_a.P_value, int64(2)))
+			return gopurs_runtime.Int(gopurs_runtime.IntMulGuardedLeft(x_4.P_a.P_value, int64(2), (int64(1))<<(52)))
 		})).IntVal) == (int64(16)))
 		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_9, __ffi_effect_arg_13)
 		__ffi_effect_arg_15 := "Done"
@@ -254,17 +244,11 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		if _dollar_m_0.Type == 9 && _dollar_m_0.IntVal == 3720114489 {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3720114489, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test1[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar_arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Apply((*Constructor_Main_Test1[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0, gopurs_runtime.Func(func(_dollar_arg1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-					arrayIntrinsic_arg_0 := func(n_3 int64) GRec_Main_3065610408 {
-						return GRec_Main_3065610408{gopurs_runtime.IntAdd(n_3, int64(1))}
-					}
-					_ = arrayIntrinsic_arg_0
-					arrayIntrinsic_arg_1 := _dollar_arg1_2
-					_ = arrayIntrinsic_arg_1
 					return gopurs_runtime.Apply(_dollar_arg0_1, func() gopurs_runtime.Value {
 						arr := func() []struct {
 							P_value int64
 						} {
-							arr_val_arrayMap6 := arrayIntrinsic_arg_1
+							arr_val_arrayMap6 := _dollar_arg1_2
 							_ = arr_val_arrayMap6
 							var res_go_arrayMap6 []struct {
 								P_value int64
@@ -275,7 +259,10 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 								}, len(arr_go_arrayMap6_i32))
 								for i_arrayMap6, v_arrayMap6_i32 := range arr_go_arrayMap6_i32 {
 									v_arrayMap6 := int64(v_arrayMap6_i32)
-									res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+									_ = v_arrayMap6
+									res_go_arrayMap6[i_arrayMap6] = struct {
+										P_value int64
+									}{gopurs_runtime.IntAdd(v_arrayMap6, int64(1))}
 								}
 							} else {
 								if arr_go_arrayMap6_i64, arr_go_arrayMap6_ok64 := gopurs_runtime.BorrowInt64Slice(arr_val_arrayMap6); arr_go_arrayMap6_ok64 {
@@ -283,7 +270,10 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 										P_value int64
 									}, len(arr_go_arrayMap6_i64))
 									for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6_i64 {
-										res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+										_ = v_arrayMap6
+										res_go_arrayMap6[i_arrayMap6] = struct {
+											P_value int64
+										}{gopurs_runtime.IntAdd(v_arrayMap6, int64(1))}
 									}
 								} else {
 									arr_go_arrayMap6_box := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
@@ -293,7 +283,10 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 									}, len(arr_go_arrayMap6_box))
 									for i_arrayMap6, v_arrayMap6_box := range arr_go_arrayMap6_box {
 										v_arrayMap6 := v_arrayMap6_box.IntVal
-										res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+										_ = v_arrayMap6
+										res_go_arrayMap6[i_arrayMap6] = struct {
+											P_value int64
+										}{gopurs_runtime.IntAdd(v_arrayMap6, int64(1))}
 									}
 								}
 							}
@@ -315,18 +308,18 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	}
 	{
 		if _dollar_m_0.Type == 9 && _dollar_m_0.IntVal == 2375191994 {
-			__local_var_1_2 := (*Constructor_Main_Test2[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0
-			__fcap_3 := __local_var_1_2.P_f
+			__local_var_1_1 := (*Constructor_Main_Test2[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0
+			__fcap_2 := __local_var_1_1.P_f
 			return gopurs_runtime.Value{Type: 9, IntVal: 2375191994, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test2[gopurs_runtime.Value]{1, GRec_Main_3044906718{gopurs_runtime.Func(func(_dollar_arg1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-				__native_fn_6 := func(_dollar_arg2_3 GRec_Main_1804489954) gopurs_runtime.Value {
-					__callback_fn_4 := _dollar_arg1_2
-					__callback_arg_5 := GRec_Main_4059914238{GRec_Main_3065610408{gopurs_runtime.IntAdd(_dollar_arg2_3.P_a, int64(1))}}
+				__native_fn_5 := func(_dollar_arg2_3 GRec_Main_1804489954) gopurs_runtime.Value {
+					__callback_fn_3 := _dollar_arg1_2
+					__callback_arg_4 := GRec_Main_4059914238{GRec_Main_3065610408{gopurs_runtime.IntAdd(_dollar_arg2_3.P_a, int64(1))}}
 					return func(__native_callback func(GRec_Main_4059914238) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 						if __native_callback_ok {
-							return __native_callback(__callback_arg_5)
+							return __native_callback(__callback_arg_4)
 						}
-						return gopurs_runtime.Apply(__callback_fn_4, func() gopurs_runtime.Value {
-							orig := __callback_arg_5
+						return gopurs_runtime.Apply(__callback_fn_3, func() gopurs_runtime.Value {
+							orig := __callback_arg_4
 							_ = orig
 							return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, func() gopurs_runtime.Value {
 								orig := orig.P_a
@@ -334,10 +327,10 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 								return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Int(orig.P_value))
 							}())
 						}())
-					}(gopurs_runtime.FunctionData[func(GRec_Main_4059914238) gopurs_runtime.Value](__callback_fn_4))
+					}(gopurs_runtime.FunctionData[func(GRec_Main_4059914238) gopurs_runtime.Value](__callback_fn_3))
 				}
-				return gopurs_runtime.Apply(__fcap_3, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_arg2_3 gopurs_runtime.Value) gopurs_runtime.Value {
-					return __native_fn_6(func() struct {
+				return gopurs_runtime.Apply(__fcap_2, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_arg2_3 gopurs_runtime.Value) gopurs_runtime.Value {
+					return __native_fn_5(func() struct {
 						P_a int64
 					} {
 						orig := _dollar_arg2_3
@@ -355,7 +348,7 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 						clone.P_a = gopurs_runtime.RecordGet(orig, "a").IntVal
 						return clone
 					}())
-				}), __native_fn_6))
+				}), __native_fn_5))
 			})}}))}
 		}
 	}

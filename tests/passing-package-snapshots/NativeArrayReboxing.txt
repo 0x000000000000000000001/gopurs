@@ -204,10 +204,20 @@ func Get_Main_main() r.Value {
 			arr_val_arrayMap4 := arrayIntrinsic_arg_6
 			_ = arr_val_arrayMap4
 			arr_go_arrayMap4 := arr_val_arrayMap4
-			_ = arr_go_arrayMap4
 			res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
-			for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-				res_go_arrayMap4[i_arrayMap4] = g286d37.Call_Main_describe(v_arrayMap4)
+			if (len(arr_go_arrayMap4)) >= (6896) {
+				r.ParForRanges(len(arr_go_arrayMap4), 6896, "map", func(__par_lo_7 int64, __par_hi_7 int64) int64 {
+					for i_arrayMap4 := __par_lo_7; i_arrayMap4 < __par_hi_7; i_arrayMap4++ {
+						v_arrayMap4 := (arr_go_arrayMap4)[i_arrayMap4]
+						_ = v_arrayMap4
+						res_go_arrayMap4[i_arrayMap4] = g286d37.Call_Main_describe(v_arrayMap4)
+					}
+					return 0
+				})
+			} else {
+				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
+					res_go_arrayMap4[i_arrayMap4] = g286d37.Call_Main_describe(v_arrayMap4)
+				}
 			}
 			return res_go_arrayMap4
 		}()

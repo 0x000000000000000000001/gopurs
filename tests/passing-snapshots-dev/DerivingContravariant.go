@@ -264,22 +264,17 @@ func Call_Main_derived_Contravariant_27(dict_0_0 gopurs_runtime.Value) gopurs_ru
 					return gopurs_runtime.Apply((__local_var_3_2).V0, gopurs_runtime.Apply(_dollar_f_1, x_4))
 				}), (__local_var_3_2).V1})}))}
 			case 4013407934:
-				arrayIntrinsic_arg_3 := func(_dollar_v2_3 gopurs_runtime.Value) gopurs_runtime.Value {
-					return gopurs_runtime.RecordDict1("x", gopurs_runtime.Apply2(Call_Data_Functor_Contravariant_cmap(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Contravariant_Contravariant[gopurs_runtime.Value]](dict_0_0)), gopurs_runtime.Func(func(_dollar_v5_4 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.RecordDict1("a", gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_4, "a")))
-					}), gopurs_runtime.RecordGet(_dollar_v2_3, "x")))
-				}
-				_ = arrayIntrinsic_arg_3
-				arrayIntrinsic_arg_4 := gopurs_runtime.RecordGet((*Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_2.UnsafePtr).V0, "nested")
-				_ = arrayIntrinsic_arg_4
 				return gopurs_runtime.Value{Type: 9, IntVal: 4013407934, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordDict1("nested", gopurs_runtime.Array(func() []gopurs_runtime.Value {
-					arr_val_arrayMap5 := arrayIntrinsic_arg_4
+					arr_val_arrayMap5 := gopurs_runtime.RecordGet((*Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_2.UnsafePtr).V0, "nested")
 					_ = arr_val_arrayMap5
 					arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
 					_ = arr_go_arrayMap5
 					res_go_arrayMap5 := make([]gopurs_runtime.Value, len(arr_go_arrayMap5))
 					for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-						res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_3(v_arrayMap5)
+						_ = v_arrayMap5
+						res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.RecordDict1("x", gopurs_runtime.Apply2(Call_Data_Functor_Contravariant_cmap(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Contravariant_Contravariant[gopurs_runtime.Value]](dict_0_0)), gopurs_runtime.Func(func(_dollar_v5_4 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.RecordDict1("a", gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_4, "a")))
+						}), gopurs_runtime.RecordGet(v_arrayMap5, "x")))
 					}
 					return res_go_arrayMap5
 				}()))}))}

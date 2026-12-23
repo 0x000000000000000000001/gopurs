@@ -58,12 +58,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			var __t4 gopurs_runtime.Value
 			{
 				if (x_3.IntVal) < (int64(5)) {
-					__t4 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((&Constructor_Main_Just[gopurs_runtime.Value]{1, gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
-						if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-							return int64(int32((guardedLeft) * (guardedRight)))
-						}
-						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(int64(2), x_3.IntVal))}))}
+					__t4 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((&Constructor_Main_Just[gopurs_runtime.Value]{1, gopurs_runtime.Int(gopurs_runtime.IntMulGuardedRight(int64(2), x_3.IntVal, (int64(1))<<(52)))}))}
 					goto end_branch_4
 				}
 			}

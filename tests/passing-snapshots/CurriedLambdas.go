@@ -775,46 +775,11 @@ func Call_Main_checkEffectOrder(count_0 int64) gopurs_runtime.Value {
 }
 
 func Call_Main_makeThree(count_0 int64, a_2 int64, b_3 int64, c_4 int64) int64 {
-	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(10), b_3))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(100), c_4)))))
+	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(gopurs_runtime.IntMulGuardedRight(int64(10), b_3, (int64(1))<<(49)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(100), c_4, (int64(1))<<(46))))))
 }
 
 func Call_Main_makeSix(count_0 int64, a_2 int64, b_3 int64, c_4 int64, d_5 int64, e_6 int64, f_7 int64) int64 {
-	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64((((((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(10), b_3))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(100), c_4))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (43)))) <= ((uint64(2)) << (43)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(1000), d_5))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (39)))) <= ((uint64(2)) << (39)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(10000), e_6))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (36)))) <= ((uint64(2)) << (36)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(100000), f_7)))))
+	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64((((((int32(a_2))+(int32(gopurs_runtime.IntMulGuardedRight(int64(10), b_3, (int64(1))<<(49)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(100), c_4, (int64(1))<<(46)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(1000), d_5, (int64(1))<<(43)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(10000), e_6, (int64(1))<<(39)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(100000), f_7, (int64(1))<<(36))))))
 }
 
 func Call_Main_checkArities(count_0 int64) gopurs_runtime.Value {
@@ -1026,12 +991,7 @@ func Call_Main_makeBranchBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value
 	}
 	{
 		__native_fn_1 := func(b_3 int64) int64 {
-			return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(2), b_3)))
+			return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_2, gopurs_runtime.IntMulGuardedRight(int64(2), b_3, (int64(1))<<(52))))
 		}
 		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(__native_fn_1(b_3.IntVal))
@@ -1064,17 +1024,7 @@ func Call_Main_makeCallBoundary(count_0 int64, factory_1 gopurs_runtime.Value, a
 }
 
 func Call_Main_makeUncurriedBoundary(count_0 int64, a_2 int64, b_3 gopurs_runtime.Value, c_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(10), b_3.IntVal))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
-		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
-			return int64(int32((guardedLeft) * (guardedRight)))
-		}
-		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-	}(int64(100), c_4.IntVal))))))
+	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(gopurs_runtime.IntMulGuardedRight(int64(10), b_3.IntVal, (int64(1))<<(49)))))+(int32(gopurs_runtime.IntMulGuardedRight(int64(100), c_4.IntVal, (int64(1))<<(46)))))))
 }
 
 func Call_Main_makeTypeAppBoundary(count_0 int64, a_2 int64, b_3 int64) GRec_Main_2487333797 {
@@ -1265,12 +1215,7 @@ func Call_Main_checkBoundaries(count_0 int64) gopurs_runtime.Value {
 		_unused87_53_92 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_96, __ffi_effect_arg_97)
 		_ = _unused87_53_92
 		factoryRef_54_98 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func2(func(a_54 gopurs_runtime.Value, b_55 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(100), a_54.IntVal), b_55.IntVal))
+			return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntMulGuardedRight(int64(100), a_54.IntVal, (int64(1))<<(46)), b_55.IntVal))
 		}))
 		refRd_st_100 := gopurs_runtime.AsEffectRef(factoryRef_54_98)
 		refRd_st_100.Mu.Lock()

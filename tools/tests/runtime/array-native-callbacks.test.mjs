@@ -100,8 +100,14 @@ test("typed native callbacks and imported workers avoid temporary source copies 
   assert.doesNotMatch(code, /unboxed := make\(\[\]int64/, "read-only scalar inputs must not be materialized");
   for (const name of ["mapped", "filtered"]) {
     const worker = code.slice(code.indexOf(`func Call_NativeArrayFixture_${name}(`)).split("\nfunc ")[0];
-    assert.doesNotMatch(worker, /gopurs_runtime.Apply\(/, "local lambda has a native ABI");
-    assert.match(worker, /func\(value_1 int64\)/);
+    assert.doesNotMatch(worker, /gopurs_runtime\.Apply\(/, "local lambda has a native ABI");
+    assert.match(
+      worker,
+      name === "mapped"
+        ? /gopurs_runtime\.IntAdd\(v_arrayMap\d+, int64\(1\)\)|func\(value_1 int64\)/
+        : /\(v_filter\d+\) >= \(int64\(0\)\)|func\(value_1 int64\)/,
+      "local lambda either inlines directly into the typed loop or uses a native Go signature",
+    );
   }
   assert.match(code, /Call_Imported_increment\(/, "globalFunctions supplies imported native workers");
   const directory = mkdtempSync(join(tmpdir(), "gopurs-native-arrays-"));

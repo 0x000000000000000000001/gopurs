@@ -366,12 +366,7 @@ func Get_Main_applyAppend__3199238329() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__native_fn_1 := func(n_0 int64) int64 {
-			return func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(n_0, int64(2))
+			return gopurs_runtime.IntMulGuardedLeft(n_0, int64(2), (int64(1))<<(52))
 		}
 		inputsRef_1_0 := gopurs_runtime.NewEffectRef(BoxRec_Main_462672526(GRec_Main_462672526{[][]int64{[]int64{}, []int64{int64(1), int64(2)}}, []bool{true, false}, GRec_Main_1861316532{"kept", GRec_Main_3162655302{int64(7), int64(11)}, []int64{int64(13), int64(17)}}, gopurs_runtime.ArrayValues(gopurs_runtime.Array2(gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(n_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(__native_fn_1(n_0.IntVal))
@@ -680,60 +675,55 @@ func Get_Main_main() gopurs_runtime.Value {
 		_unused97_44_91 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_95, __ffi_effect_arg_96)
 		_ = _unused97_44_91
 		__local_var_45_97 := []int64{int64(11), int64(20), int64(7)}
-		arrayIntrinsic_arg_99 := func(f_46 gopurs_runtime.Value) int64 {
-			return gopurs_runtime.Apply(f_46, gopurs_runtime.Int(int64(10))).IntVal
-		}
-		_ = arrayIntrinsic_arg_99
-		__local_var_46_100 := gopurs_runtime.RecordGet(input_2_2, "functions")
-		result_47_101 := gopurs_runtime.STArrayThaw(__local_var_46_100)
-		_unused8_48_102 := gopurs_runtime.STArrayPush(result_47_101, gopurs_runtime.IntAddFunc(int64(-3)))
-		_ = _unused8_48_102
-		arrayIntrinsic_arg_103 := gopurs_runtime.STArrayUnsafeFreeze(result_47_101)
-		_ = arrayIntrinsic_arg_103
+		__local_var_46_99 := gopurs_runtime.RecordGet(input_2_2, "functions")
+		result_47_100 := gopurs_runtime.STArrayThaw(__local_var_46_99)
+		_unused8_48_101 := gopurs_runtime.STArrayPush(result_47_100, gopurs_runtime.IntAddFunc(int64(-3)))
+		_ = _unused8_48_101
 		__local_var_46_98 := func() []int64 {
-			arr_val_arrayMap46 := arrayIntrinsic_arg_103
+			arr_val_arrayMap46 := gopurs_runtime.STArrayUnsafeFreeze(result_47_100)
 			_ = arr_val_arrayMap46
 			arr_go_arrayMap46 := gopurs_runtime.ArrayValues(arr_val_arrayMap46)
 			_ = arr_go_arrayMap46
 			res_go_arrayMap46 := make([]int64, len(arr_go_arrayMap46))
 			for i_arrayMap46, v_arrayMap46 := range arr_go_arrayMap46 {
-				res_go_arrayMap46[i_arrayMap46] = arrayIntrinsic_arg_99(v_arrayMap46)
+				_ = v_arrayMap46
+				res_go_arrayMap46[i_arrayMap46] = gopurs_runtime.Apply(v_arrayMap46, gopurs_runtime.Int(int64(10))).IntVal
 			}
 			return res_go_arrayMap46
 		}()
-		message_47_104 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_45_97)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_46_98)).StrVal())
-		arrayEq_arg_106 := __local_var_46_98
+		message_47_103 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_45_97)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_46_98)).StrVal())
+		arrayEq_arg_105 := __local_var_46_98
+		_ = arrayEq_arg_105
+		arrayEq_arg_106 := __local_var_45_97
 		_ = arrayEq_arg_106
-		arrayEq_arg_107 := __local_var_45_97
-		_ = arrayEq_arg_107
-		result_48_105 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_106
-			arrayEq_rightValue := arrayEq_arg_107
-			arrayEq_left_108 := arrayEq_leftValue
-			_ = arrayEq_left_108
-			arrayEq_right_108 := arrayEq_rightValue
-			_ = arrayEq_right_108
-			return gopurs_runtime.EqualIntArray(arrayEq_left_108, arrayEq_right_108)
+		result_48_104 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_105
+			arrayEq_rightValue := arrayEq_arg_106
+			arrayEq_left_107 := arrayEq_leftValue
+			_ = arrayEq_left_107
+			arrayEq_right_107 := arrayEq_rightValue
+			_ = arrayEq_right_107
+			return gopurs_runtime.EqualIntArray(arrayEq_left_107, arrayEq_right_107)
 			return true
 		}()
-		_ = result_48_105
-		__local_var_49_108 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_47_104))
-		_ = __local_var_49_108
-		var __t111 gopurs_runtime.Value
-		if (result_48_105) != (true) {
-			__t111 = gopurs_runtime.Apply(__local_var_49_108, gopurs_runtime.Value{})
+		_ = result_48_104
+		__local_var_49_107 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_47_103))
+		_ = __local_var_49_107
+		var __t110 gopurs_runtime.Value
+		if (result_48_104) != (true) {
+			__t110 = gopurs_runtime.Apply(__local_var_49_107, gopurs_runtime.Value{})
 		} else {
-			__t111 = Get_Data_Unit_unit()
+			__t110 = Get_Data_Unit_unit()
 		}
-		_unused21_50_110 := __t111
-		_ = _unused21_50_110
-		__ffi_effect_arg_113 := message_47_104
-		__ffi_effect_arg_114 := result_48_105
-		_unused111_50_109 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_113, __ffi_effect_arg_114)
-		_ = _unused111_50_109
-		extra_51_115 := GRec_Main_1861316532{"new", GRec_Main_3162655302{int64(19), int64(23)}, []int64{int64(29)}}
-		__local_var_52_116 := gopurs_runtime.Array2(gopurs_runtime.RecordGet(input_2_2, "entry"), BoxRec_Main_1861316532(extra_51_115))
-		result_53_118 := gopurs_runtime.STArrayThawTyped[GRec_Main_1861316532]([]struct {
+		_unused21_50_109 := __t110
+		_ = _unused21_50_109
+		__ffi_effect_arg_112 := message_47_103
+		__ffi_effect_arg_113 := result_48_104
+		_unused111_50_108 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_112, __ffi_effect_arg_113)
+		_ = _unused111_50_108
+		extra_51_114 := GRec_Main_1861316532{"new", GRec_Main_3162655302{int64(19), int64(23)}, []int64{int64(29)}}
+		__local_var_52_115 := gopurs_runtime.Array2(gopurs_runtime.RecordGet(input_2_2, "entry"), BoxRec_Main_1861316532(extra_51_114))
+		result_53_117 := gopurs_runtime.STArrayThawTyped[GRec_Main_1861316532]([]struct {
 			P_label    string
 			P_position struct {
 				P_column int64
@@ -743,39 +733,39 @@ func Get_Main_main() gopurs_runtime.Value {
 		}{UnboxRec_Main_1861316532(gopurs_runtime.RecordGet(input_2_2, "entry"))}, func(_stElem GRec_Main_1861316532) gopurs_runtime.Value {
 			return BoxRec_Main_1861316532(_stElem)
 		})
-		_unused8_54_119 := gopurs_runtime.STArrayPushTyped[GRec_Main_1861316532](result_53_118, extra_51_115, func(_stElem GRec_Main_1861316532) gopurs_runtime.Value {
+		_unused8_54_118 := gopurs_runtime.STArrayPushTyped[GRec_Main_1861316532](result_53_117, extra_51_114, func(_stElem GRec_Main_1861316532) gopurs_runtime.Value {
 			return BoxRec_Main_1861316532(_stElem)
 		})
-		_ = _unused8_54_119
-		__local_var_53_117 := gopurs_runtime.STArrayUnsafeFreeze(result_53_118)
-		message_54_120 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_26()))}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_21()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_19()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_5()))}), Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_0()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_1()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), "show"), __local_var_52_116).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_26()))}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_21()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_19()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_5()))}), Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_0()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_1()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), "show"), __local_var_53_117).StrVal())
-		_ = message_54_120
-		var __local_var_55_122 *Constructor_Data_Eq_Eq[[]int64] = Rebox_Main_3790796878_378698611(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main___cached_dict_4()))
-		_ = __local_var_55_122
-		result_55_121 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_534961397_3790796878((&Constructor_Data_Eq_Eq[GRec_Main_1861316532]{1, gopurs_runtime.Func2(func(ra_56 gopurs_runtime.Value, rb_57 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(((gopurs_runtime.RecordGet(ra_56, "label").StrVal()) == (gopurs_runtime.RecordGet(rb_57, "label").StrVal())) && ((((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(ra_56, "position"), "column").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(rb_57, "position"), "column").IntVal)) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(ra_56, "position"), "line").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(rb_57, "position"), "line").IntVal))) && ((gopurs_runtime.Apply2(__local_var_55_122.V0, gopurs_runtime.RecordGet(ra_56, "values"), gopurs_runtime.RecordGet(rb_57, "values")).IntVal) != (0))))
-		})})))}), "eq"), __local_var_53_117, __local_var_52_116).IntVal) != (0)
-		_ = result_55_121
-		__local_var_56_123 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_54_120))
-		_ = __local_var_56_123
-		var __t126 gopurs_runtime.Value
-		if (result_55_121) != (true) {
-			__t126 = gopurs_runtime.Apply(__local_var_56_123, gopurs_runtime.Value{})
+		_ = _unused8_54_118
+		__local_var_53_116 := gopurs_runtime.STArrayUnsafeFreeze(result_53_117)
+		message_54_119 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_26()))}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_21()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_19()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_5()))}), Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_0()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_1()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), "show"), __local_var_52_115).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_26()))}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_21()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_19()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_5()))}), Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_0()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_1()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), "show"), __local_var_53_116).StrVal())
+		_ = message_54_119
+		var __local_var_55_121 *Constructor_Data_Eq_Eq[[]int64] = Rebox_Main_3790796878_378698611(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main___cached_dict_4()))
+		_ = __local_var_55_121
+		result_55_120 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_534961397_3790796878((&Constructor_Data_Eq_Eq[GRec_Main_1861316532]{1, gopurs_runtime.Func2(func(ra_56 gopurs_runtime.Value, rb_57 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(((gopurs_runtime.RecordGet(ra_56, "label").StrVal()) == (gopurs_runtime.RecordGet(rb_57, "label").StrVal())) && ((((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(ra_56, "position"), "column").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(rb_57, "position"), "column").IntVal)) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(ra_56, "position"), "line").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(rb_57, "position"), "line").IntVal))) && ((gopurs_runtime.Apply2(__local_var_55_121.V0, gopurs_runtime.RecordGet(ra_56, "values"), gopurs_runtime.RecordGet(rb_57, "values")).IntVal) != (0))))
+		})})))}), "eq"), __local_var_53_116, __local_var_52_115).IntVal) != (0)
+		_ = result_55_120
+		__local_var_56_122 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_54_119))
+		_ = __local_var_56_122
+		var __t125 gopurs_runtime.Value
+		if (result_55_120) != (true) {
+			__t125 = gopurs_runtime.Apply(__local_var_56_122, gopurs_runtime.Value{})
 		} else {
-			__t126 = Get_Data_Unit_unit()
+			__t125 = Get_Data_Unit_unit()
 		}
-		_unused21_57_125 := __t126
-		_ = _unused21_57_125
-		__ffi_effect_arg_128 := message_54_120
-		__ffi_effect_arg_129 := result_55_121
-		_unused134_57_124 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_128, __ffi_effect_arg_129)
-		_ = _unused134_57_124
-		arrayIntrinsic_arg_131 := Get_Main_describe()
+		_unused21_57_124 := __t125
+		_ = _unused21_57_124
+		__ffi_effect_arg_127 := message_54_119
+		__ffi_effect_arg_128 := result_55_120
+		_unused134_57_123 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_127, __ffi_effect_arg_128)
+		_ = _unused134_57_123
+		arrayIntrinsic_arg_130 := Get_Main_describe()
+		_ = arrayIntrinsic_arg_130
+		arrayIntrinsic_arg_131 := []*Constructor_Main_Item{(*Constructor_Main_Item)(nil), (&Constructor_Main_Item{1, UnboxRec_Main_1861316532(gopurs_runtime.RecordGet(input_2_2, "entry")), (&Constructor_Data_List_Types_Cons[int64]{1, int64(31), (*Constructor_Data_List_Types_Cons[int64])(nil)})}), (&Constructor_Main_Item{1, extra_51_114, (*Constructor_Data_List_Types_Cons[int64])(nil)})}
 		_ = arrayIntrinsic_arg_131
-		arrayIntrinsic_arg_132 := []*Constructor_Main_Item{(*Constructor_Main_Item)(nil), (&Constructor_Main_Item{1, UnboxRec_Main_1861316532(gopurs_runtime.RecordGet(input_2_2, "entry")), (&Constructor_Data_List_Types_Cons[int64]{1, int64(31), (*Constructor_Data_List_Types_Cons[int64])(nil)})}), (&Constructor_Main_Item{1, extra_51_115, (*Constructor_Data_List_Types_Cons[int64])(nil)})}
-		_ = arrayIntrinsic_arg_132
-		__local_var_58_130 := func() []string {
-			arr_val_arrayMap58 := arrayIntrinsic_arg_132
+		__local_var_58_129 := func() []string {
+			arr_val_arrayMap58 := arrayIntrinsic_arg_131
 			_ = arr_val_arrayMap58
 			arr_go_arrayMap58 := arr_val_arrayMap58
 			_ = arr_go_arrayMap58
@@ -785,12 +775,12 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 			return res_go_arrayMap58
 		}()
-		arrayIntrinsic_arg_134 := Get_Main_describe()
+		arrayIntrinsic_arg_133 := Get_Main_describe()
+		_ = arrayIntrinsic_arg_133
+		arrayIntrinsic_arg_134 := gopurs_runtime.Apply2(Get_Main_appendItem(), gopurs_runtime.BoxStructPtrSlice([]*Constructor_Main_Item{(*Constructor_Main_Item)(nil), (&Constructor_Main_Item{1, UnboxRec_Main_1861316532(gopurs_runtime.RecordGet(input_2_2, "entry")), (&Constructor_Data_List_Types_Cons[int64]{1, int64(31), (*Constructor_Data_List_Types_Cons[int64])(nil)})})}, 2860581675), gopurs_runtime.Value{Type: 9, IntVal: 2860581675, UnsafePtr: unsafe.Pointer((&Constructor_Main_Item{1, extra_51_114, (*Constructor_Data_List_Types_Cons[int64])(nil)}))})
 		_ = arrayIntrinsic_arg_134
-		arrayIntrinsic_arg_135 := gopurs_runtime.Apply2(Get_Main_appendItem(), gopurs_runtime.BoxStructPtrSlice([]*Constructor_Main_Item{(*Constructor_Main_Item)(nil), (&Constructor_Main_Item{1, UnboxRec_Main_1861316532(gopurs_runtime.RecordGet(input_2_2, "entry")), (&Constructor_Data_List_Types_Cons[int64]{1, int64(31), (*Constructor_Data_List_Types_Cons[int64])(nil)})})}, 2860581675), gopurs_runtime.Value{Type: 9, IntVal: 2860581675, UnsafePtr: unsafe.Pointer((&Constructor_Main_Item{1, extra_51_115, (*Constructor_Data_List_Types_Cons[int64])(nil)}))})
-		_ = arrayIntrinsic_arg_135
-		__local_var_59_133 := func() []string {
-			arr_val_arrayMap59 := arrayIntrinsic_arg_135
+		__local_var_59_132 := func() []string {
+			arr_val_arrayMap59 := arrayIntrinsic_arg_134
 			_ = arr_val_arrayMap59
 			arr_go_arrayMap59 := gopurs_runtime.ArrayValues(arr_val_arrayMap59)
 			_ = arr_go_arrayMap59
@@ -800,43 +790,43 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 			return res_go_arrayMap59
 		}()
-		message_60_136 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_58_130)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_59_133)).StrVal())
-		arrayEq_arg_138 := __local_var_59_133
+		message_60_135 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_58_129)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_59_132)).StrVal())
+		arrayEq_arg_137 := __local_var_59_132
+		_ = arrayEq_arg_137
+		arrayEq_arg_138 := __local_var_58_129
 		_ = arrayEq_arg_138
-		arrayEq_arg_139 := __local_var_58_130
-		_ = arrayEq_arg_139
-		result_61_137 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_138
-			arrayEq_rightValue := arrayEq_arg_139
-			arrayEq_left_140 := arrayEq_leftValue
-			_ = arrayEq_left_140
-			arrayEq_right_140 := arrayEq_rightValue
-			_ = arrayEq_right_140
-			return slices.Equal(arrayEq_left_140, arrayEq_right_140)
+		result_61_136 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_137
+			arrayEq_rightValue := arrayEq_arg_138
+			arrayEq_left_139 := arrayEq_leftValue
+			_ = arrayEq_left_139
+			arrayEq_right_139 := arrayEq_rightValue
+			_ = arrayEq_right_139
+			return slices.Equal(arrayEq_left_139, arrayEq_right_139)
 			return true
 		}()
-		_ = result_61_137
-		__local_var_62_140 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_60_136))
-		_ = __local_var_62_140
-		var __t143 gopurs_runtime.Value
-		if (result_61_137) != (true) {
-			__t143 = gopurs_runtime.Apply(__local_var_62_140, gopurs_runtime.Value{})
+		_ = result_61_136
+		__local_var_62_139 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_60_135))
+		_ = __local_var_62_139
+		var __t142 gopurs_runtime.Value
+		if (result_61_136) != (true) {
+			__t142 = gopurs_runtime.Apply(__local_var_62_139, gopurs_runtime.Value{})
 		} else {
-			__t143 = Get_Data_Unit_unit()
+			__t142 = Get_Data_Unit_unit()
 		}
-		_unused21_63_142 := __t143
-		_ = _unused21_63_142
-		__ffi_effect_arg_145 := message_60_136
-		__ffi_effect_arg_146 := result_61_137
-		_unused151_63_141 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_145, __ffi_effect_arg_146)
-		_ = _unused151_63_141
-		__local_var_64_147 := []string{"empty"}
-		arrayIntrinsic_arg_149 := Get_Main_describe()
+		_unused21_63_141 := __t142
+		_ = _unused21_63_141
+		__ffi_effect_arg_144 := message_60_135
+		__ffi_effect_arg_145 := result_61_136
+		_unused151_63_140 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_144, __ffi_effect_arg_145)
+		_ = _unused151_63_140
+		__local_var_64_146 := []string{"empty"}
+		arrayIntrinsic_arg_148 := Get_Main_describe()
+		_ = arrayIntrinsic_arg_148
+		arrayIntrinsic_arg_149 := gopurs_runtime.Apply2(Get_Main_appendItem(), gopurs_runtime.BoxStructPtrSlice([]*Constructor_Main_Item{}, 2860581675), gopurs_runtime.Value{Type: 9, IntVal: 2860581675, UnsafePtr: unsafe.Pointer((*Constructor_Main_Item)(nil))})
 		_ = arrayIntrinsic_arg_149
-		arrayIntrinsic_arg_150 := gopurs_runtime.Apply2(Get_Main_appendItem(), gopurs_runtime.BoxStructPtrSlice([]*Constructor_Main_Item{}, 2860581675), gopurs_runtime.Value{Type: 9, IntVal: 2860581675, UnsafePtr: unsafe.Pointer((*Constructor_Main_Item)(nil))})
-		_ = arrayIntrinsic_arg_150
-		__local_var_65_148 := func() []string {
-			arr_val_arrayMap65 := arrayIntrinsic_arg_150
+		__local_var_65_147 := func() []string {
+			arr_val_arrayMap65 := arrayIntrinsic_arg_149
 			_ = arr_val_arrayMap65
 			arr_go_arrayMap65 := gopurs_runtime.ArrayValues(arr_val_arrayMap65)
 			_ = arr_go_arrayMap65
@@ -846,472 +836,472 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 			return res_go_arrayMap65
 		}()
-		message_66_151 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_64_147)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_65_148)).StrVal())
-		arrayEq_arg_153 := __local_var_65_148
+		message_66_150 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_64_146)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_65_147)).StrVal())
+		arrayEq_arg_152 := __local_var_65_147
+		_ = arrayEq_arg_152
+		arrayEq_arg_153 := __local_var_64_146
 		_ = arrayEq_arg_153
-		arrayEq_arg_154 := __local_var_64_147
-		_ = arrayEq_arg_154
-		result_67_152 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_153
-			arrayEq_rightValue := arrayEq_arg_154
-			arrayEq_left_155 := arrayEq_leftValue
-			_ = arrayEq_left_155
-			arrayEq_right_155 := arrayEq_rightValue
-			_ = arrayEq_right_155
-			return slices.Equal(arrayEq_left_155, arrayEq_right_155)
+		result_67_151 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_152
+			arrayEq_rightValue := arrayEq_arg_153
+			arrayEq_left_154 := arrayEq_leftValue
+			_ = arrayEq_left_154
+			arrayEq_right_154 := arrayEq_rightValue
+			_ = arrayEq_right_154
+			return slices.Equal(arrayEq_left_154, arrayEq_right_154)
 			return true
 		}()
-		_ = result_67_152
-		__local_var_68_155 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_66_151))
-		_ = __local_var_68_155
-		var __t158 gopurs_runtime.Value
-		if (result_67_152) != (true) {
-			__t158 = gopurs_runtime.Apply(__local_var_68_155, gopurs_runtime.Value{})
+		_ = result_67_151
+		__local_var_68_154 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_66_150))
+		_ = __local_var_68_154
+		var __t157 gopurs_runtime.Value
+		if (result_67_151) != (true) {
+			__t157 = gopurs_runtime.Apply(__local_var_68_154, gopurs_runtime.Value{})
 		} else {
-			__t158 = Get_Data_Unit_unit()
+			__t157 = Get_Data_Unit_unit()
 		}
-		_unused21_69_157 := __t158
-		_ = _unused21_69_157
-		__ffi_effect_arg_160 := message_66_151
-		__ffi_effect_arg_161 := result_67_152
-		_unused161_69_156 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_160, __ffi_effect_arg_161)
-		_ = _unused161_69_156
-		__ffi_effect_arg_163 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(2)))
-		__ffi_effect_arg_164 := true
-		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_163, __ffi_effect_arg_164)
-		partialRef_71_165 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(Get_Main_appendInt(), gopurs_runtime.RecordGet(input_2_2, "ints")))
-		refRd_st_167 := gopurs_runtime.AsEffectRef(partialRef_71_165)
-		refRd_st_167.Mu.Lock()
-		refRd_val_167 := refRd_st_167.Val
-		refRd_st_167.Mu.Unlock()
-		partial_72_166 := refRd_val_167
-		__local_var_73_168 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5)}
-		__local_var_74_169 := gopurs_runtime.Apply(partial_72_166, gopurs_runtime.Int(int64(5)))
-		message_75_170 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_73_168)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_74_169).StrVal())
-		arrayEq_arg_172 := __local_var_74_169
+		_unused21_69_156 := __t157
+		_ = _unused21_69_156
+		__ffi_effect_arg_159 := message_66_150
+		__ffi_effect_arg_160 := result_67_151
+		_unused161_69_155 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_159, __ffi_effect_arg_160)
+		_ = _unused161_69_155
+		__ffi_effect_arg_162 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(2)))
+		__ffi_effect_arg_163 := true
+		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_162, __ffi_effect_arg_163)
+		partialRef_71_164 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(Get_Main_appendInt(), gopurs_runtime.RecordGet(input_2_2, "ints")))
+		refRd_st_166 := gopurs_runtime.AsEffectRef(partialRef_71_164)
+		refRd_st_166.Mu.Lock()
+		refRd_val_166 := refRd_st_166.Val
+		refRd_st_166.Mu.Unlock()
+		partial_72_165 := refRd_val_166
+		__local_var_73_167 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5)}
+		__local_var_74_168 := gopurs_runtime.Apply(partial_72_165, gopurs_runtime.Int(int64(5)))
+		message_75_169 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_73_167)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_74_168).StrVal())
+		arrayEq_arg_171 := __local_var_74_168
+		_ = arrayEq_arg_171
+		arrayEq_arg_172 := __local_var_73_167
 		_ = arrayEq_arg_172
-		arrayEq_arg_173 := __local_var_73_168
-		_ = arrayEq_arg_173
-		result_76_171 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_172
-			arrayEq_rightValue := arrayEq_arg_173
+		result_76_170 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_171
+			arrayEq_rightValue := arrayEq_arg_172
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_76_171
-		__local_var_77_174 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_75_170))
-		_ = __local_var_77_174
-		var __t177 gopurs_runtime.Value
-		if (result_76_171) != (true) {
-			__t177 = gopurs_runtime.Apply(__local_var_77_174, gopurs_runtime.Value{})
+		_ = result_76_170
+		__local_var_77_173 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_75_169))
+		_ = __local_var_77_173
+		var __t176 gopurs_runtime.Value
+		if (result_76_170) != (true) {
+			__t176 = gopurs_runtime.Apply(__local_var_77_173, gopurs_runtime.Value{})
 		} else {
-			__t177 = Get_Data_Unit_unit()
+			__t176 = Get_Data_Unit_unit()
 		}
-		_unused21_78_176 := __t177
-		_ = _unused21_78_176
-		__ffi_effect_arg_179 := message_75_170
-		__ffi_effect_arg_180 := result_76_171
-		_unused183_78_175 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_179, __ffi_effect_arg_180)
-		_ = _unused183_78_175
-		__local_var_79_181 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(9)}
-		__local_var_80_182 := gopurs_runtime.Apply(partial_72_166, gopurs_runtime.Int(int64(9)))
-		message_81_183 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_79_181)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_80_182).StrVal())
-		arrayEq_arg_185 := __local_var_80_182
+		_unused21_78_175 := __t176
+		_ = _unused21_78_175
+		__ffi_effect_arg_178 := message_75_169
+		__ffi_effect_arg_179 := result_76_170
+		_unused183_78_174 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_178, __ffi_effect_arg_179)
+		_ = _unused183_78_174
+		__local_var_79_180 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(9)}
+		__local_var_80_181 := gopurs_runtime.Apply(partial_72_165, gopurs_runtime.Int(int64(9)))
+		message_81_182 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_79_180)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_80_181).StrVal())
+		arrayEq_arg_184 := __local_var_80_181
+		_ = arrayEq_arg_184
+		arrayEq_arg_185 := __local_var_79_180
 		_ = arrayEq_arg_185
-		arrayEq_arg_186 := __local_var_79_181
-		_ = arrayEq_arg_186
-		result_82_184 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_185
-			arrayEq_rightValue := arrayEq_arg_186
+		result_82_183 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_184
+			arrayEq_rightValue := arrayEq_arg_185
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_82_184
-		__local_var_83_187 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_81_183))
-		_ = __local_var_83_187
-		var __t190 gopurs_runtime.Value
-		if (result_82_184) != (true) {
-			__t190 = gopurs_runtime.Apply(__local_var_83_187, gopurs_runtime.Value{})
+		_ = result_82_183
+		__local_var_83_186 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_81_182))
+		_ = __local_var_83_186
+		var __t189 gopurs_runtime.Value
+		if (result_82_183) != (true) {
+			__t189 = gopurs_runtime.Apply(__local_var_83_186, gopurs_runtime.Value{})
 		} else {
-			__t190 = Get_Data_Unit_unit()
+			__t189 = Get_Data_Unit_unit()
 		}
-		_unused21_84_189 := __t190
-		_ = _unused21_84_189
-		__ffi_effect_arg_192 := message_81_183
-		__ffi_effect_arg_193 := result_82_184
-		_unused189_84_188 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_192, __ffi_effect_arg_193)
-		_ = _unused189_84_188
-		aliasRef_85_194 := gopurs_runtime.NewEffectRef(Get_Data_Array_snoc())
-		refRd_st_196 := gopurs_runtime.AsEffectRef(aliasRef_85_194)
-		refRd_st_196.Mu.Lock()
-		refRd_val_196 := refRd_st_196.Val
-		refRd_st_196.Mu.Unlock()
-		alias_86_195 := refRd_val_196
-		__local_var_87_197 := []string{"", "λ😀", "alias"}
-		__local_var_88_198 := Call_Main_applyAppend__3199238329(alias_86_195, gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(input_2_2, "strings")), "alias")
-		message_89_199 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_87_197)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_88_198)).StrVal())
-		arrayEq_arg_201 := __local_var_88_198
+		_unused21_84_188 := __t189
+		_ = _unused21_84_188
+		__ffi_effect_arg_191 := message_81_182
+		__ffi_effect_arg_192 := result_82_183
+		_unused189_84_187 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_191, __ffi_effect_arg_192)
+		_ = _unused189_84_187
+		aliasRef_85_193 := gopurs_runtime.NewEffectRef(Get_Data_Array_snoc())
+		refRd_st_195 := gopurs_runtime.AsEffectRef(aliasRef_85_193)
+		refRd_st_195.Mu.Lock()
+		refRd_val_195 := refRd_st_195.Val
+		refRd_st_195.Mu.Unlock()
+		alias_86_194 := refRd_val_195
+		__local_var_87_196 := []string{"", "λ😀", "alias"}
+		__local_var_88_197 := Call_Main_applyAppend__3199238329(alias_86_194, gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(input_2_2, "strings")), "alias")
+		message_89_198 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_87_196)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_88_197)).StrVal())
+		arrayEq_arg_200 := __local_var_88_197
+		_ = arrayEq_arg_200
+		arrayEq_arg_201 := __local_var_87_196
 		_ = arrayEq_arg_201
-		arrayEq_arg_202 := __local_var_87_197
-		_ = arrayEq_arg_202
-		result_90_200 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_201
-			arrayEq_rightValue := arrayEq_arg_202
-			arrayEq_left_203 := arrayEq_leftValue
-			_ = arrayEq_left_203
-			arrayEq_right_203 := arrayEq_rightValue
-			_ = arrayEq_right_203
-			return slices.Equal(arrayEq_left_203, arrayEq_right_203)
+		result_90_199 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_200
+			arrayEq_rightValue := arrayEq_arg_201
+			arrayEq_left_202 := arrayEq_leftValue
+			_ = arrayEq_left_202
+			arrayEq_right_202 := arrayEq_rightValue
+			_ = arrayEq_right_202
+			return slices.Equal(arrayEq_left_202, arrayEq_right_202)
 			return true
 		}()
-		_ = result_90_200
-		__local_var_91_203 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_89_199))
-		_ = __local_var_91_203
-		var __t206 gopurs_runtime.Value
-		if (result_90_200) != (true) {
-			__t206 = gopurs_runtime.Apply(__local_var_91_203, gopurs_runtime.Value{})
+		_ = result_90_199
+		__local_var_91_202 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_89_198))
+		_ = __local_var_91_202
+		var __t205 gopurs_runtime.Value
+		if (result_90_199) != (true) {
+			__t205 = gopurs_runtime.Apply(__local_var_91_202, gopurs_runtime.Value{})
 		} else {
-			__t206 = Get_Data_Unit_unit()
+			__t205 = Get_Data_Unit_unit()
 		}
-		_unused21_92_205 := __t206
-		_ = _unused21_92_205
-		__ffi_effect_arg_208 := message_89_199
-		__ffi_effect_arg_209 := result_90_200
-		_unused207_92_204 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_208, __ffi_effect_arg_209)
-		_ = _unused207_92_204
-		__local_var_93_210 := []string{"only"}
-		__local_var_94_211 := Call_Main_applyAppend__3199238329(alias_86_195, []string{}, "only")
-		message_95_212 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_93_210)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_94_211)).StrVal())
-		arrayEq_arg_214 := __local_var_94_211
+		_unused21_92_204 := __t205
+		_ = _unused21_92_204
+		__ffi_effect_arg_207 := message_89_198
+		__ffi_effect_arg_208 := result_90_199
+		_unused207_92_203 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_207, __ffi_effect_arg_208)
+		_ = _unused207_92_203
+		__local_var_93_209 := []string{"only"}
+		__local_var_94_210 := Call_Main_applyAppend__3199238329(alias_86_194, []string{}, "only")
+		message_95_211 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_93_209)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_94_210)).StrVal())
+		arrayEq_arg_213 := __local_var_94_210
+		_ = arrayEq_arg_213
+		arrayEq_arg_214 := __local_var_93_209
 		_ = arrayEq_arg_214
-		arrayEq_arg_215 := __local_var_93_210
-		_ = arrayEq_arg_215
-		result_96_213 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_214
-			arrayEq_rightValue := arrayEq_arg_215
-			arrayEq_left_216 := arrayEq_leftValue
-			_ = arrayEq_left_216
-			arrayEq_right_216 := arrayEq_rightValue
-			_ = arrayEq_right_216
-			return slices.Equal(arrayEq_left_216, arrayEq_right_216)
+		result_96_212 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_213
+			arrayEq_rightValue := arrayEq_arg_214
+			arrayEq_left_215 := arrayEq_leftValue
+			_ = arrayEq_left_215
+			arrayEq_right_215 := arrayEq_rightValue
+			_ = arrayEq_right_215
+			return slices.Equal(arrayEq_left_215, arrayEq_right_215)
 			return true
 		}()
-		_ = result_96_213
-		__local_var_97_216 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_95_212))
-		_ = __local_var_97_216
-		var __t219 gopurs_runtime.Value
-		if (result_96_213) != (true) {
-			__t219 = gopurs_runtime.Apply(__local_var_97_216, gopurs_runtime.Value{})
+		_ = result_96_212
+		__local_var_97_215 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_95_211))
+		_ = __local_var_97_215
+		var __t218 gopurs_runtime.Value
+		if (result_96_212) != (true) {
+			__t218 = gopurs_runtime.Apply(__local_var_97_215, gopurs_runtime.Value{})
 		} else {
-			__t219 = Get_Data_Unit_unit()
+			__t218 = Get_Data_Unit_unit()
 		}
-		_unused21_98_218 := __t219
-		_ = _unused21_98_218
-		__ffi_effect_arg_221 := message_95_212
-		__ffi_effect_arg_222 := result_96_213
-		_unused215_98_217 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_221, __ffi_effect_arg_222)
-		_ = _unused215_98_217
-		firstRef_99_223 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply2(Get_Main_appendInt(), gopurs_runtime.RecordGet(input_2_2, "ints"), gopurs_runtime.Int(int64(5))))
-		refRd_st_225 := gopurs_runtime.AsEffectRef(firstRef_99_223)
-		refRd_st_225.Mu.Lock()
-		refRd_val_225 := refRd_st_225.Val
-		refRd_st_225.Mu.Unlock()
-		first_100_224 := refRd_val_225
-		__local_var_101_226 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5), int64(6)}
-		__local_var_102_227 := gopurs_runtime.Apply2(Get_Main_appendInt(), first_100_224, gopurs_runtime.Int(int64(6)))
-		message_103_228 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_101_226)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_102_227).StrVal())
-		arrayEq_arg_230 := __local_var_102_227
+		_unused21_98_217 := __t218
+		_ = _unused21_98_217
+		__ffi_effect_arg_220 := message_95_211
+		__ffi_effect_arg_221 := result_96_212
+		_unused215_98_216 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_220, __ffi_effect_arg_221)
+		_ = _unused215_98_216
+		firstRef_99_222 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply2(Get_Main_appendInt(), gopurs_runtime.RecordGet(input_2_2, "ints"), gopurs_runtime.Int(int64(5))))
+		refRd_st_224 := gopurs_runtime.AsEffectRef(firstRef_99_222)
+		refRd_st_224.Mu.Lock()
+		refRd_val_224 := refRd_st_224.Val
+		refRd_st_224.Mu.Unlock()
+		first_100_223 := refRd_val_224
+		__local_var_101_225 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5), int64(6)}
+		__local_var_102_226 := gopurs_runtime.Apply2(Get_Main_appendInt(), first_100_223, gopurs_runtime.Int(int64(6)))
+		message_103_227 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_101_225)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_102_226).StrVal())
+		arrayEq_arg_229 := __local_var_102_226
+		_ = arrayEq_arg_229
+		arrayEq_arg_230 := __local_var_101_225
 		_ = arrayEq_arg_230
-		arrayEq_arg_231 := __local_var_101_226
-		_ = arrayEq_arg_231
-		result_104_229 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_230
-			arrayEq_rightValue := arrayEq_arg_231
+		result_104_228 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_229
+			arrayEq_rightValue := arrayEq_arg_230
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_104_229
-		__local_var_105_232 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_103_228))
-		_ = __local_var_105_232
-		var __t235 gopurs_runtime.Value
-		if (result_104_229) != (true) {
-			__t235 = gopurs_runtime.Apply(__local_var_105_232, gopurs_runtime.Value{})
+		_ = result_104_228
+		__local_var_105_231 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_103_227))
+		_ = __local_var_105_231
+		var __t234 gopurs_runtime.Value
+		if (result_104_228) != (true) {
+			__t234 = gopurs_runtime.Apply(__local_var_105_231, gopurs_runtime.Value{})
 		} else {
-			__t235 = Get_Data_Unit_unit()
+			__t234 = Get_Data_Unit_unit()
 		}
-		_unused21_106_234 := __t235
-		_ = _unused21_106_234
-		__ffi_effect_arg_237 := message_103_228
-		__ffi_effect_arg_238 := result_104_229
-		_unused231_106_233 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_237, __ffi_effect_arg_238)
-		_ = _unused231_106_233
-		__local_var_107_239 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5), int64(8)}
-		__local_var_108_240 := gopurs_runtime.Apply2(Get_Main_appendInt(), first_100_224, gopurs_runtime.Int(int64(8)))
-		message_109_241 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_107_239)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_108_240).StrVal())
-		arrayEq_arg_243 := __local_var_108_240
+		_unused21_106_233 := __t234
+		_ = _unused21_106_233
+		__ffi_effect_arg_236 := message_103_227
+		__ffi_effect_arg_237 := result_104_228
+		_unused231_106_232 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_236, __ffi_effect_arg_237)
+		_ = _unused231_106_232
+		__local_var_107_238 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5), int64(8)}
+		__local_var_108_239 := gopurs_runtime.Apply2(Get_Main_appendInt(), first_100_223, gopurs_runtime.Int(int64(8)))
+		message_109_240 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_107_238)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), __local_var_108_239).StrVal())
+		arrayEq_arg_242 := __local_var_108_239
+		_ = arrayEq_arg_242
+		arrayEq_arg_243 := __local_var_107_238
 		_ = arrayEq_arg_243
-		arrayEq_arg_244 := __local_var_107_239
-		_ = arrayEq_arg_244
-		result_110_242 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_243
-			arrayEq_rightValue := arrayEq_arg_244
+		result_110_241 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_242
+			arrayEq_rightValue := arrayEq_arg_243
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_110_242
-		__local_var_111_245 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_109_241))
-		_ = __local_var_111_245
-		var __t248 gopurs_runtime.Value
-		if (result_110_242) != (true) {
-			__t248 = gopurs_runtime.Apply(__local_var_111_245, gopurs_runtime.Value{})
+		_ = result_110_241
+		__local_var_111_244 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_109_240))
+		_ = __local_var_111_244
+		var __t247 gopurs_runtime.Value
+		if (result_110_241) != (true) {
+			__t247 = gopurs_runtime.Apply(__local_var_111_244, gopurs_runtime.Value{})
 		} else {
-			__t248 = Get_Data_Unit_unit()
+			__t247 = Get_Data_Unit_unit()
 		}
-		_unused21_112_247 := __t248
-		_ = _unused21_112_247
-		__ffi_effect_arg_250 := message_109_241
-		__ffi_effect_arg_251 := result_110_242
-		_unused237_112_246 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_250, __ffi_effect_arg_251)
-		_ = _unused237_112_246
-		__local_var_113_252 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5)}
-		message_114_253 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_113_252)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), first_100_224).StrVal())
-		arrayEq_arg_255 := first_100_224
+		_unused21_112_246 := __t247
+		_ = _unused21_112_246
+		__ffi_effect_arg_249 := message_109_240
+		__ffi_effect_arg_250 := result_110_241
+		_unused237_112_245 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_249, __ffi_effect_arg_250)
+		_ = _unused237_112_245
+		__local_var_113_251 := []int64{int64(-2147483648), int64(0), int64(2147483647), int64(5)}
+		message_114_252 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_113_251)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), first_100_223).StrVal())
+		arrayEq_arg_254 := first_100_223
+		_ = arrayEq_arg_254
+		arrayEq_arg_255 := __local_var_113_251
 		_ = arrayEq_arg_255
-		arrayEq_arg_256 := __local_var_113_252
-		_ = arrayEq_arg_256
-		result_115_254 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_255
-			arrayEq_rightValue := arrayEq_arg_256
+		result_115_253 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_254
+			arrayEq_rightValue := arrayEq_arg_255
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_115_254
-		__local_var_116_257 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_114_253))
-		_ = __local_var_116_257
-		var __t260 gopurs_runtime.Value
-		if (result_115_254) != (true) {
-			__t260 = gopurs_runtime.Apply(__local_var_116_257, gopurs_runtime.Value{})
+		_ = result_115_253
+		__local_var_116_256 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_114_252))
+		_ = __local_var_116_256
+		var __t259 gopurs_runtime.Value
+		if (result_115_253) != (true) {
+			__t259 = gopurs_runtime.Apply(__local_var_116_256, gopurs_runtime.Value{})
 		} else {
-			__t260 = Get_Data_Unit_unit()
+			__t259 = Get_Data_Unit_unit()
 		}
-		_unused21_117_259 := __t260
-		_ = _unused21_117_259
-		__ffi_effect_arg_262 := message_114_253
-		__ffi_effect_arg_263 := result_115_254
-		_unused243_117_258 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_262, __ffi_effect_arg_263)
-		_ = _unused243_117_258
-		refRd_st_265 := gopurs_runtime.AsEffectRef(inputsRef_1_0)
-		refRd_st_265.Mu.Lock()
-		refRd_val_265 := refRd_st_265.Val
-		refRd_st_265.Mu.Unlock()
-		preserved_118_264 := refRd_val_265
-		__local_var_119_266 := []int64{int64(-2147483648), int64(0), int64(2147483647)}
-		message_120_267 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_119_266)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.RecordGet(preserved_118_264, "ints")).StrVal())
-		arrayEq_arg_269 := gopurs_runtime.RecordGet(preserved_118_264, "ints")
+		_unused21_117_258 := __t259
+		_ = _unused21_117_258
+		__ffi_effect_arg_261 := message_114_252
+		__ffi_effect_arg_262 := result_115_253
+		_unused243_117_257 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_261, __ffi_effect_arg_262)
+		_ = _unused243_117_257
+		refRd_st_264 := gopurs_runtime.AsEffectRef(inputsRef_1_0)
+		refRd_st_264.Mu.Lock()
+		refRd_val_264 := refRd_st_264.Val
+		refRd_st_264.Mu.Unlock()
+		preserved_118_263 := refRd_val_264
+		__local_var_119_265 := []int64{int64(-2147483648), int64(0), int64(2147483647)}
+		message_120_266 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.IntArray(__local_var_119_265)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.RecordGet(preserved_118_263, "ints")).StrVal())
+		arrayEq_arg_268 := gopurs_runtime.RecordGet(preserved_118_263, "ints")
+		_ = arrayEq_arg_268
+		arrayEq_arg_269 := __local_var_119_265
 		_ = arrayEq_arg_269
-		arrayEq_arg_270 := __local_var_119_266
-		_ = arrayEq_arg_270
-		result_121_268 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_269
-			arrayEq_rightValue := arrayEq_arg_270
+		result_121_267 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_268
+			arrayEq_rightValue := arrayEq_arg_269
 			return gopurs_runtime.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_121_268
-		__local_var_122_271 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_120_267))
-		_ = __local_var_122_271
-		var __t274 gopurs_runtime.Value
-		if (result_121_268) != (true) {
-			__t274 = gopurs_runtime.Apply(__local_var_122_271, gopurs_runtime.Value{})
+		_ = result_121_267
+		__local_var_122_270 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_120_266))
+		_ = __local_var_122_270
+		var __t273 gopurs_runtime.Value
+		if (result_121_267) != (true) {
+			__t273 = gopurs_runtime.Apply(__local_var_122_270, gopurs_runtime.Value{})
 		} else {
-			__t274 = Get_Data_Unit_unit()
+			__t273 = Get_Data_Unit_unit()
 		}
-		_unused21_123_273 := __t274
-		_ = _unused21_123_273
-		__ffi_effect_arg_276 := message_120_267
-		__ffi_effect_arg_277 := result_121_268
-		_unused255_123_272 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_276, __ffi_effect_arg_277)
-		_ = _unused255_123_272
-		__local_var_124_278 := [][]int64{[]int64{}, []int64{int64(1), int64(2)}}
-		_ = __local_var_124_278
-		message_125_279 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl()), func() gopurs_runtime.Value {
-			arr := __local_var_124_278
+		_unused21_123_272 := __t273
+		_ = _unused21_123_272
+		__ffi_effect_arg_275 := message_120_266
+		__ffi_effect_arg_276 := result_121_267
+		_unused255_123_271 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_275, __ffi_effect_arg_276)
+		_ = _unused255_123_271
+		__local_var_124_277 := [][]int64{[]int64{}, []int64{int64(1), int64(2)}}
+		_ = __local_var_124_277
+		message_125_278 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl()), func() gopurs_runtime.Value {
+			arr := __local_var_124_277
 			boxed := make([]gopurs_runtime.Value, len(arr))
 			for i, v := range arr {
 				boxed[i] = gopurs_runtime.IntArray(v)
 			}
 			return gopurs_runtime.Array(boxed)
-		}()).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl()), gopurs_runtime.RecordGet(preserved_118_264, "arrays")).StrVal())
-		result_126_280 := (gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main___cached_dict_5()).V0, gopurs_runtime.RecordGet(preserved_118_264, "arrays"), func() gopurs_runtime.Value {
-			arr := __local_var_124_278
+		}()).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl()), gopurs_runtime.RecordGet(preserved_118_263, "arrays")).StrVal())
+		result_126_279 := (gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main___cached_dict_5()).V0, gopurs_runtime.RecordGet(preserved_118_263, "arrays"), func() gopurs_runtime.Value {
+			arr := __local_var_124_277
 			boxed := make([]gopurs_runtime.Value, len(arr))
 			for i, v := range arr {
 				boxed[i] = gopurs_runtime.IntArray(v)
 			}
 			return gopurs_runtime.Array(boxed)
 		}()).IntVal) != (0)
-		_ = result_126_280
-		__local_var_127_281 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_125_279))
-		_ = __local_var_127_281
-		var __t284 gopurs_runtime.Value
-		if (result_126_280) != (true) {
-			__t284 = gopurs_runtime.Apply(__local_var_127_281, gopurs_runtime.Value{})
+		_ = result_126_279
+		__local_var_127_280 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_125_278))
+		_ = __local_var_127_280
+		var __t283 gopurs_runtime.Value
+		if (result_126_279) != (true) {
+			__t283 = gopurs_runtime.Apply(__local_var_127_280, gopurs_runtime.Value{})
 		} else {
-			__t284 = Get_Data_Unit_unit()
+			__t283 = Get_Data_Unit_unit()
 		}
-		_unused21_128_283 := __t284
-		_ = _unused21_128_283
-		__ffi_effect_arg_286 := message_125_279
-		__ffi_effect_arg_287 := result_126_280
-		_unused265_128_282 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_286, __ffi_effect_arg_287)
-		_ = _unused265_128_282
-		__local_var_129_288 := []string{"", "λ😀"}
-		message_130_289 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_129_288)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.RecordGet(preserved_118_264, "strings")).StrVal())
-		arrayEq_arg_291 := gopurs_runtime.RecordGet(preserved_118_264, "strings")
+		_unused21_128_282 := __t283
+		_ = _unused21_128_282
+		__ffi_effect_arg_285 := message_125_278
+		__ffi_effect_arg_286 := result_126_279
+		_unused265_128_281 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_285, __ffi_effect_arg_286)
+		_ = _unused265_128_281
+		__local_var_129_287 := []string{"", "λ😀"}
+		message_130_288 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_129_287)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.RecordGet(preserved_118_263, "strings")).StrVal())
+		arrayEq_arg_290 := gopurs_runtime.RecordGet(preserved_118_263, "strings")
+		_ = arrayEq_arg_290
+		arrayEq_arg_291 := __local_var_129_287
 		_ = arrayEq_arg_291
-		arrayEq_arg_292 := __local_var_129_288
-		_ = arrayEq_arg_292
-		result_131_290 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_291
-			arrayEq_rightValue := arrayEq_arg_292
+		result_131_289 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_290
+			arrayEq_rightValue := arrayEq_arg_291
 			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
-		_ = result_131_290
-		__local_var_132_293 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_130_289))
-		_ = __local_var_132_293
-		var __t296 gopurs_runtime.Value
-		if (result_131_290) != (true) {
-			__t296 = gopurs_runtime.Apply(__local_var_132_293, gopurs_runtime.Value{})
+		_ = result_131_289
+		__local_var_132_292 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_130_288))
+		_ = __local_var_132_292
+		var __t295 gopurs_runtime.Value
+		if (result_131_289) != (true) {
+			__t295 = gopurs_runtime.Apply(__local_var_132_292, gopurs_runtime.Value{})
 		} else {
-			__t296 = Get_Data_Unit_unit()
+			__t295 = Get_Data_Unit_unit()
 		}
-		_unused21_133_295 := __t296
-		_ = _unused21_133_295
-		__ffi_effect_arg_298 := message_130_289
-		__ffi_effect_arg_299 := result_131_290
-		_unused273_133_294 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_298, __ffi_effect_arg_299)
-		_ = _unused273_133_294
-		shared_134_300 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(10)))
-		_ = shared_134_300
-		other_135_301 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(20)))
-		cellsRef_136_302 := gopurs_runtime.NewEffectRef(gopurs_runtime.BoxTypedSlice([]struct {
+		_unused21_133_294 := __t295
+		_ = _unused21_133_294
+		__ffi_effect_arg_297 := message_130_288
+		__ffi_effect_arg_298 := result_131_289
+		_unused273_133_293 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_297, __ffi_effect_arg_298)
+		_ = _unused273_133_293
+		shared_134_299 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(10)))
+		_ = shared_134_299
+		other_135_300 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(20)))
+		cellsRef_136_301 := gopurs_runtime.NewEffectRef(gopurs_runtime.BoxTypedSlice([]struct {
 			P_cell  gopurs_runtime.Value
 			P_label string
 		}{struct {
 			P_cell  gopurs_runtime.Value
 			P_label string
-		}{shared_134_300, "shared"}}, BoxRec_Main_3141075777))
-		refRd_st_304 := gopurs_runtime.AsEffectRef(cellsRef_136_302)
-		refRd_st_304.Mu.Lock()
-		refRd_val_304 := refRd_st_304.Val
-		refRd_st_304.Mu.Unlock()
-		cells_137_303 := refRd_val_304
-		result_138_306 := gopurs_runtime.STArrayThaw(cells_137_303)
-		_unused8_139_307 := gopurs_runtime.STArrayPushTyped[GRec_Main_3141075777](result_138_306, GRec_Main_3141075777{other_135_301, "other"}, func(_stElem GRec_Main_3141075777) gopurs_runtime.Value {
+		}{shared_134_299, "shared"}}, BoxRec_Main_3141075777))
+		refRd_st_303 := gopurs_runtime.AsEffectRef(cellsRef_136_301)
+		refRd_st_303.Mu.Lock()
+		refRd_val_303 := refRd_st_303.Val
+		refRd_st_303.Mu.Unlock()
+		cells_137_302 := refRd_val_303
+		result_138_305 := gopurs_runtime.STArrayThaw(cells_137_302)
+		_unused8_139_306 := gopurs_runtime.STArrayPushTyped[GRec_Main_3141075777](result_138_305, GRec_Main_3141075777{other_135_300, "other"}, func(_stElem GRec_Main_3141075777) gopurs_runtime.Value {
 			return BoxRec_Main_3141075777(_stElem)
 		})
-		_ = _unused8_139_307
-		__local_var_138_305 := gopurs_runtime.STArrayUnsafeFreeze(result_138_306)
-		_ = __local_var_138_305
-		var __t320 gopurs_runtime.Value
+		_ = _unused8_139_306
+		__local_var_138_304 := gopurs_runtime.STArrayUnsafeFreeze(result_138_305)
+		_ = __local_var_138_304
+		var __t319 gopurs_runtime.Value
 		{
-			if (int64(gopurs_runtime.ArrayLength(__local_var_138_305))) == (int64(2)) {
-				refWr_st_310 := gopurs_runtime.AsEffectRef(gopurs_runtime.RecordGet(gopurs_runtime.ArrayAccess(__local_var_138_305, 0), "cell"))
-				refWr_st_310.Mu.Lock()
-				refWr_st_310.Val = gopurs_runtime.Int(int64(41))
-				refWr_st_310.Mu.Unlock()
-				__t320 = gopurs_runtime.Apply3(Get_Effect_Ref_write(), gopurs_runtime.Int(int64(42)), gopurs_runtime.RecordGet(gopurs_runtime.ArrayAccess(__local_var_138_305, 1), "cell"), gopurs_runtime.Value{})
-				goto end_branch_320
+			if (int64(gopurs_runtime.ArrayLength(__local_var_138_304))) == (int64(2)) {
+				refWr_st_309 := gopurs_runtime.AsEffectRef(gopurs_runtime.RecordGet(gopurs_runtime.ArrayAccess(__local_var_138_304, 0), "cell"))
+				refWr_st_309.Mu.Lock()
+				refWr_st_309.Val = gopurs_runtime.Int(int64(41))
+				refWr_st_309.Mu.Unlock()
+				__t319 = gopurs_runtime.Apply3(Get_Effect_Ref_write(), gopurs_runtime.Int(int64(42)), gopurs_runtime.RecordGet(gopurs_runtime.ArrayAccess(__local_var_138_304, 1), "cell"), gopurs_runtime.Value{})
+				goto end_branch_319
 			}
 		}
 		{
-			__local_var_139_311 := int64(gopurs_runtime.ArrayLength(__local_var_138_305))
-			message_140_312 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_139_311))
-			result_141_313 := (__local_var_139_311) == (int64(2))
-			_ = result_141_313
-			__local_var_142_314 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_140_312))
-			_ = __local_var_142_314
-			var __t316 gopurs_runtime.Value
-			if (result_141_313) != (true) {
-				__t316 = gopurs_runtime.Apply(__local_var_142_314, gopurs_runtime.Value{})
+			__local_var_139_310 := int64(gopurs_runtime.ArrayLength(__local_var_138_304))
+			message_140_311 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_139_310))
+			result_141_312 := (__local_var_139_310) == (int64(2))
+			_ = result_141_312
+			__local_var_142_313 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_140_311))
+			_ = __local_var_142_313
+			var __t315 gopurs_runtime.Value
+			if (result_141_312) != (true) {
+				__t315 = gopurs_runtime.Apply(__local_var_142_313, gopurs_runtime.Value{})
 			} else {
-				__t316 = Get_Data_Unit_unit()
+				__t315 = Get_Data_Unit_unit()
 			}
-			_unused21_143_315 := __t316
-			_ = _unused21_143_315
-			__ffi_effect_arg_318 := message_140_312
-			__ffi_effect_arg_319 := result_141_313
-			__t320 = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_318, __ffi_effect_arg_319)
+			_unused21_143_314 := __t315
+			_ = _unused21_143_314
+			__ffi_effect_arg_317 := message_140_311
+			__ffi_effect_arg_318 := result_141_312
+			__t319 = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_317, __ffi_effect_arg_318)
 		}
-	end_branch_320:
-		_unused310_139_308 := __t320
-		_ = _unused310_139_308
-		refRd_st_322 := gopurs_runtime.AsEffectRef(shared_134_300)
-		refRd_st_322.Mu.Lock()
-		refRd_val_322 := refRd_st_322.Val
-		refRd_st_322.Mu.Unlock()
-		sharedValue_140_321 := refRd_val_322
-		refRd_st_324 := gopurs_runtime.AsEffectRef(other_135_301)
-		refRd_st_324.Mu.Lock()
-		refRd_val_324 := refRd_st_324.Val
-		refRd_st_324.Mu.Unlock()
-		otherValue_141_323 := refRd_val_324
-		_ = otherValue_141_323
-		message_142_325 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(41)), "\x0aActual:   ", Data_Show_ShowIntImpl(sharedValue_140_321.IntVal))
-		result_143_326 := (sharedValue_140_321.IntVal) == (int64(41))
-		_ = result_143_326
-		__local_var_144_327 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_142_325))
-		_ = __local_var_144_327
-		var __t330 gopurs_runtime.Value
-		if (result_143_326) != (true) {
-			__t330 = gopurs_runtime.Apply(__local_var_144_327, gopurs_runtime.Value{})
+	end_branch_319:
+		_unused310_139_307 := __t319
+		_ = _unused310_139_307
+		refRd_st_321 := gopurs_runtime.AsEffectRef(shared_134_299)
+		refRd_st_321.Mu.Lock()
+		refRd_val_321 := refRd_st_321.Val
+		refRd_st_321.Mu.Unlock()
+		sharedValue_140_320 := refRd_val_321
+		refRd_st_323 := gopurs_runtime.AsEffectRef(other_135_300)
+		refRd_st_323.Mu.Lock()
+		refRd_val_323 := refRd_st_323.Val
+		refRd_st_323.Mu.Unlock()
+		otherValue_141_322 := refRd_val_323
+		_ = otherValue_141_322
+		message_142_324 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(41)), "\x0aActual:   ", Data_Show_ShowIntImpl(sharedValue_140_320.IntVal))
+		result_143_325 := (sharedValue_140_320.IntVal) == (int64(41))
+		_ = result_143_325
+		__local_var_144_326 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_142_324))
+		_ = __local_var_144_326
+		var __t329 gopurs_runtime.Value
+		if (result_143_325) != (true) {
+			__t329 = gopurs_runtime.Apply(__local_var_144_326, gopurs_runtime.Value{})
 		} else {
-			__t330 = Get_Data_Unit_unit()
+			__t329 = Get_Data_Unit_unit()
 		}
-		_unused21_145_329 := __t330
-		_ = _unused21_145_329
-		__ffi_effect_arg_332 := message_142_325
-		__ffi_effect_arg_333 := result_143_326
-		_unused323_145_328 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_332, __ffi_effect_arg_333)
-		_ = _unused323_145_328
-		message_146_334 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(42)), "\x0aActual:   ", Data_Show_ShowIntImpl(otherValue_141_323.IntVal))
-		result_147_335 := (otherValue_141_323.IntVal) == (int64(42))
-		_ = result_147_335
-		__local_var_148_336 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_146_334))
-		_ = __local_var_148_336
-		var __t339 gopurs_runtime.Value
-		if (result_147_335) != (true) {
-			__t339 = gopurs_runtime.Apply(__local_var_148_336, gopurs_runtime.Value{})
+		_unused21_145_328 := __t329
+		_ = _unused21_145_328
+		__ffi_effect_arg_331 := message_142_324
+		__ffi_effect_arg_332 := result_143_325
+		_unused323_145_327 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_331, __ffi_effect_arg_332)
+		_ = _unused323_145_327
+		message_146_333 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(42)), "\x0aActual:   ", Data_Show_ShowIntImpl(otherValue_141_322.IntVal))
+		result_147_334 := (otherValue_141_322.IntVal) == (int64(42))
+		_ = result_147_334
+		__local_var_148_335 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_146_333))
+		_ = __local_var_148_335
+		var __t338 gopurs_runtime.Value
+		if (result_147_334) != (true) {
+			__t338 = gopurs_runtime.Apply(__local_var_148_335, gopurs_runtime.Value{})
 		} else {
-			__t339 = Get_Data_Unit_unit()
+			__t338 = Get_Data_Unit_unit()
 		}
-		_unused21_149_338 := __t339
-		_ = _unused21_149_338
-		__ffi_effect_arg_341 := message_146_334
-		__ffi_effect_arg_342 := result_147_335
-		_unused328_149_337 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_341, __ffi_effect_arg_342)
-		_ = _unused328_149_337
-		__local_var_150_343 := int64(gopurs_runtime.ArrayLength(cells_137_303))
-		message_151_344 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_150_343))
-		result_152_345 := (__local_var_150_343) == (int64(1))
-		_ = result_152_345
-		__local_var_153_346 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_151_344))
-		_ = __local_var_153_346
-		var __t349 gopurs_runtime.Value
-		if (result_152_345) != (true) {
-			__t349 = gopurs_runtime.Apply(__local_var_153_346, gopurs_runtime.Value{})
+		_unused21_149_337 := __t338
+		_ = _unused21_149_337
+		__ffi_effect_arg_340 := message_146_333
+		__ffi_effect_arg_341 := result_147_334
+		_unused328_149_336 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_340, __ffi_effect_arg_341)
+		_ = _unused328_149_336
+		__local_var_150_342 := int64(gopurs_runtime.ArrayLength(cells_137_302))
+		message_151_343 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_150_342))
+		result_152_344 := (__local_var_150_342) == (int64(1))
+		_ = result_152_344
+		__local_var_153_345 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_151_343))
+		_ = __local_var_153_345
+		var __t348 gopurs_runtime.Value
+		if (result_152_344) != (true) {
+			__t348 = gopurs_runtime.Apply(__local_var_153_345, gopurs_runtime.Value{})
 		} else {
-			__t349 = Get_Data_Unit_unit()
+			__t348 = Get_Data_Unit_unit()
 		}
-		_unused21_154_348 := __t349
-		_ = _unused21_154_348
-		__ffi_effect_arg_351 := message_151_344
-		__ffi_effect_arg_352 := result_152_345
-		_unused334_154_347 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_351, __ffi_effect_arg_352)
-		_ = _unused334_154_347
-		__ffi_effect_arg_354 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_354)
+		_unused21_154_347 := __t348
+		_ = _unused21_154_347
+		__ffi_effect_arg_350 := message_151_343
+		__ffi_effect_arg_351 := result_152_344
+		_unused334_154_346 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_350, __ffi_effect_arg_351)
+		_ = _unused334_154_346
+		__ffi_effect_arg_353 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_353)
 	})
 }
 

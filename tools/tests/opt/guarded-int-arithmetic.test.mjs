@@ -61,11 +61,14 @@ test("guarded multiplication uses proved small factors without assuming opaque I
     ])
       assert.ok(guarded(left, right) instanceof Just);
   }
-  const expression = printGoExpr(guarded(weight, local(1)).value0.expr);
-  assert.match(expression, /guardedRight/);
-  assert.match(expression, /<< \(52\)/);
-  assert.match(expression, /int64\(int32\(\(guardedLeft\) \* \(guardedRight\)\)\)/);
-  assert.match(expression, /gopurs_runtime\.IntMulSlow\(guardedLeft, guardedRight\)/);
+  const expressionRight = printGoExpr(guarded(weight, local(1)).value0.expr);
+  assert.match(expressionRight, /gopurs_runtime\.IntMulGuardedRight\(/);
+  assert.match(expressionRight, /<< \(52\)/);
+  const expressionLeft = printGoExpr(guarded(local(1), weight).value0.expr);
+  assert.match(expressionLeft, /gopurs_runtime\.IntMulGuardedLeft\(/);
+  assert.match(expressionLeft, /<< \(52\)/);
+  assert.match(runtimeGoCode, /func IntMulGuardedRight\([\s\S]*int64\(int32\(a \* b\)\)[\s\S]*IntMulSlow\(a, b\)/);
+  assert.match(runtimeGoCode, /func IntMulGuardedLeft\([\s\S]*int64\(int32\(a \* b\)\)[\s\S]*IntMulSlow\(a, b\)/);
   const normalized = operation(S.OpIntBitOr.value, local(1), int(0));
   assert.ok(bounded(weight, normalized) instanceof Just, "a fully proved product needs no dynamic guard");
   assert.equal(bounded(weight, local(1)), Nothing.value);

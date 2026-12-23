@@ -504,26 +504,8 @@ func Call_Main_derived_Profunctor_24(dict_0_0 gopurs_runtime.Value) gopurs_runti
 				__adt_pack_0.F0.V1 = &__adt_pack_0.F1
 				return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer(&__adt_pack_0.F0)}
 			case 1063363133:
-				arrayIntrinsic_arg_4 := func(_dollar_v2_4 GRec_Main_4130603904) GRec_Main_4130603904 {
-					return GRec_Main_4130603904{gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dict_0_0, "dimap"), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_5, "a")))
-					}), func(_dollar_v5_5 struct {
-						P_a gopurs_runtime.Value
-					}) gopurs_runtime.Value {
-						return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.Apply(_dollar_f_1, _dollar_v5_5.P_a))
-					}), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Apply(_dollar_g_2, gopurs_runtime.RecordGet(_dollar_v5_5, "b")))
-					}), func(_dollar_v5_5 struct {
-						P_b gopurs_runtime.Value
-					}) gopurs_runtime.Value {
-						return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Apply(_dollar_g_2, _dollar_v5_5.P_b))
-					}), _dollar_v2_4.P_x)}
-				}
-				_ = arrayIntrinsic_arg_4
-				arrayIntrinsic_arg_5 := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V0.P_nested
-				_ = arrayIntrinsic_arg_5
 				return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, GRec_Main_2452553212{func() []GRec_Main_4130603904 {
-					arr_val_arrayMap5 := arrayIntrinsic_arg_5
+					arr_val_arrayMap5 := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_3.UnsafePtr).V0.P_nested
 					_ = arr_val_arrayMap5
 					arr_go_arrayMap5 := arr_val_arrayMap5
 					_ = arr_go_arrayMap5
@@ -531,7 +513,20 @@ func Call_Main_derived_Profunctor_24(dict_0_0 gopurs_runtime.Value) gopurs_runti
 						P_x gopurs_runtime.Value
 					}, len(arr_go_arrayMap5))
 					for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-						res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_4(v_arrayMap5)
+						_ = v_arrayMap5
+						res_go_arrayMap5[i_arrayMap5] = GRec_Main_4130603904{gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dict_0_0, "dimap"), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.Apply(_dollar_f_1, gopurs_runtime.RecordGet(_dollar_v5_5, "a")))
+						}), func(_dollar_v5_5 struct {
+							P_a gopurs_runtime.Value
+						}) gopurs_runtime.Value {
+							return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.Apply(_dollar_f_1, _dollar_v5_5.P_a))
+						}), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar_v5_5 gopurs_runtime.Value) gopurs_runtime.Value {
+							return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Apply(_dollar_g_2, gopurs_runtime.RecordGet(_dollar_v5_5, "b")))
+						}), func(_dollar_v5_5 struct {
+							P_b gopurs_runtime.Value
+						}) gopurs_runtime.Value {
+							return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Apply(_dollar_g_2, _dollar_v5_5.P_b))
+						}), v_arrayMap5.P_x)}
 					}
 					return res_go_arrayMap5
 				}()}}))}
@@ -592,17 +587,8 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			__adt_pack_0.F0.V1 = &__adt_pack_0.F1
 			return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer(&__adt_pack_0.F0)}
 		case 1063363133:
-			arrayIntrinsic_arg_3 := func(_dollar_v2_1 GRec_Main_4130603904) GRec_Main_4130603904 {
-				__fcap_2 := _dollar_v2_1.P_x
-				return GRec_Main_4130603904{gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-					return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(gopurs_runtime.Apply(__fcap_2, gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_2, "a"), "value"))), "b").IntVal)))
-				})}
-			}
-			_ = arrayIntrinsic_arg_3
-			arrayIntrinsic_arg_4 := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0.P_nested
-			_ = arrayIntrinsic_arg_4
 			return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, GRec_Main_2452553212{func() []GRec_Main_4130603904 {
-				arr_val_arrayMap3 := arrayIntrinsic_arg_4
+				arr_val_arrayMap3 := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0.P_nested
 				_ = arr_val_arrayMap3
 				arr_go_arrayMap3 := arr_val_arrayMap3
 				_ = arr_go_arrayMap3
@@ -610,7 +596,11 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 					P_x gopurs_runtime.Value
 				}, len(arr_go_arrayMap3))
 				for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
-					res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_3(v_arrayMap3)
+					_ = v_arrayMap3
+					__fcap_3 := v_arrayMap3.P_x
+					res_go_arrayMap3[i_arrayMap3] = GRec_Main_4130603904{gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
+						return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(gopurs_runtime.Apply(__fcap_3, gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_3, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_2, "a"), "value"))), "b").IntVal)))
+					})}
 				}
 				return res_go_arrayMap3
 			}()}}))}

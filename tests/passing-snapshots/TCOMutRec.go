@@ -941,12 +941,7 @@ func Call_Main_ntco1(y0_0 int64) int64 {
 				__eta_loc_0_4 := __eta_loc_0_4_loop
 				_ = __eta_loc_0_4
 				{
-					if (x_2) > (int32(func(guardedLeft int64, guardedRight int64) int64 {
-						if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-							return int64(int32((guardedLeft) * (guardedRight)))
-						}
-						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(int64(10), y0_0))) {
+					if (x_2) > (int32(gopurs_runtime.IntMulGuardedRight(int64(10), y0_0, (int64(1))<<(49)))) {
 						return int64((x_2) + (__eta_loc_0_4))
 					}
 				}
@@ -967,12 +962,7 @@ func Call_Main_ntco1(y0_0 int64) int64 {
 				var __eta_loc_0_4 int64 = __eta_loc_0_4_loop
 				_ = __eta_loc_0_4
 				{
-					if (x_2) > (func(guardedLeft int64, guardedRight int64) int64 {
-						if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-							return int64(int32((guardedLeft) * (guardedRight)))
-						}
-						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(int64(10), y0_0)) {
+					if (x_2) > (gopurs_runtime.IntMulGuardedRight(int64(10), y0_0, (int64(1))<<(49))) {
 						return gopurs_runtime.IntAdd(x_2, __eta_loc_0_4)
 					}
 				}

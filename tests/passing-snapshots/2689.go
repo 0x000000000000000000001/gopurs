@@ -197,7 +197,38 @@ func Call_Main_count(p_0 gopurs_runtime.Value) gopurs_runtime.Value {
 				}
 			end_branch_3:
 				_dollar_clause0_2_loop = __t3
-				_dollar_clause1_3_loop = gopurs_runtime.ArrayValues(gopurs_runtime.UncurriedApp3(Get_Data_Array_sliceImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(len(_dollar_clause1_3))), gopurs_runtime.Array(_dollar_clause1_3)))
+				_dollar_clause1_3_loop = func() []gopurs_runtime.Value {
+					sliceNat_src_4 := _dollar_clause1_3
+					sliceNat_n_4 := len(sliceNat_src_4)
+					sliceNat_s_4 := int(int64(1))
+					_ = sliceNat_s_4
+					sliceNat_e_4 := int(int64(len(_dollar_clause1_3)))
+					_ = sliceNat_e_4
+					if sliceNat_s_4 < 0 {
+						sliceNat_s_4 = sliceNat_n_4 + sliceNat_s_4
+					}
+					if sliceNat_e_4 < 0 {
+						sliceNat_e_4 = sliceNat_n_4 + sliceNat_e_4
+					}
+					if sliceNat_s_4 < 0 {
+						sliceNat_s_4 = 0
+					}
+					if sliceNat_e_4 < 0 {
+						sliceNat_e_4 = 0
+					}
+					if sliceNat_s_4 > sliceNat_n_4 {
+						sliceNat_s_4 = sliceNat_n_4
+					}
+					if sliceNat_e_4 > sliceNat_n_4 {
+						sliceNat_e_4 = sliceNat_n_4
+					}
+					if sliceNat_s_4 >= sliceNat_e_4 {
+						return []gopurs_runtime.Value{}
+					}
+					sliceNat_out_4 := make([]gopurs_runtime.Value, sliceNat_e_4-sliceNat_s_4)
+					copy(sliceNat_out_4, sliceNat_src_4[sliceNat_s_4:sliceNat_e_4])
+					return sliceNat_out_4
+				}()
 				continue count_prime___1086705844_1_0_2
 			}
 		}
@@ -243,7 +274,38 @@ count_prime__1_0_3:
 			}
 		end_branch_3:
 			_dollar_clause0_2_loop = __t3
-			_dollar_clause1_3_loop = gopurs_runtime.UnboxIntArray(gopurs_runtime.UncurriedApp3(Get_Data_Array_sliceImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(len(_dollar_clause1_3))), gopurs_runtime.IntArray(_dollar_clause1_3)))
+			_dollar_clause1_3_loop = func() []int64 {
+				sliceNat_src_4 := _dollar_clause1_3
+				sliceNat_n_4 := len(sliceNat_src_4)
+				sliceNat_s_4 := int(int64(1))
+				_ = sliceNat_s_4
+				sliceNat_e_4 := int(int64(len(_dollar_clause1_3)))
+				_ = sliceNat_e_4
+				if sliceNat_s_4 < 0 {
+					sliceNat_s_4 = sliceNat_n_4 + sliceNat_s_4
+				}
+				if sliceNat_e_4 < 0 {
+					sliceNat_e_4 = sliceNat_n_4 + sliceNat_e_4
+				}
+				if sliceNat_s_4 < 0 {
+					sliceNat_s_4 = 0
+				}
+				if sliceNat_e_4 < 0 {
+					sliceNat_e_4 = 0
+				}
+				if sliceNat_s_4 > sliceNat_n_4 {
+					sliceNat_s_4 = sliceNat_n_4
+				}
+				if sliceNat_e_4 > sliceNat_n_4 {
+					sliceNat_e_4 = sliceNat_n_4
+				}
+				if sliceNat_s_4 >= sliceNat_e_4 {
+					return []int64{}
+				}
+				sliceNat_out_4 := make([]int64, sliceNat_e_4-sliceNat_s_4)
+				copy(sliceNat_out_4, sliceNat_src_4[sliceNat_s_4:sliceNat_e_4])
+				return sliceNat_out_4
+			}()
 			continue count_prime__1_0_3
 		}
 	}

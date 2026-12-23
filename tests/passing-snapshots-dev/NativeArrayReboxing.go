@@ -66,10 +66,20 @@ func Get_Main_main() gopurs_runtime.Value {
 			arr_val_arrayMap5 := arrayIntrinsic_arg_5
 			_ = arr_val_arrayMap5
 			arr_go_arrayMap5 := arr_val_arrayMap5
-			_ = arr_go_arrayMap5
 			res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
-			for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-				res_go_arrayMap5[i_arrayMap5] = Call_Main_describe(v_arrayMap5)
+			if (len(arr_go_arrayMap5)) >= (6896) {
+				gopurs_runtime.ParForRanges(len(arr_go_arrayMap5), 6896, "map", func(__par_lo_6 int64, __par_hi_6 int64) int64 {
+					for i_arrayMap5 := __par_lo_6; i_arrayMap5 < __par_hi_6; i_arrayMap5++ {
+						v_arrayMap5 := (arr_go_arrayMap5)[i_arrayMap5]
+						_ = v_arrayMap5
+						res_go_arrayMap5[i_arrayMap5] = Call_Main_describe(v_arrayMap5)
+					}
+					return 0
+				})
+			} else {
+				for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+					res_go_arrayMap5[i_arrayMap5] = Call_Main_describe(v_arrayMap5)
+				}
 			}
 			return res_go_arrayMap5
 		}()), gopurs_runtime.StringArray([]string{"x:typed:42"})), gopurs_runtime.Value{})

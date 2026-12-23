@@ -113,12 +113,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 			return gopurs_runtime.RecordGet(_rec, "f")
 		}((*Constructor_Main_Test2[gopurs_runtime.Value])(__local_var_3_7.UnsafePtr).V0), gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_4, "a"), "value").IntVal, int64(2)))
+			return gopurs_runtime.Int(gopurs_runtime.IntMulGuardedLeft(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_4, "a"), "value").IntVal, int64(2), (int64(1))<<(52)))
 		})).IntVal) == (int64(16)))), gopurs_runtime.Value{})
 		_ = _unused40_3_6
 		__ffi_effect_arg_9 := "Done"
@@ -141,27 +136,23 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		if _dollar_m_0.Type == 9 && _dollar_m_0.IntVal == 3720114489 {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3720114489, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test1[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar_arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Apply((*Constructor_Main_Test1[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0, gopurs_runtime.Func(func(_dollar_arg1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-					arrayIntrinsic_arg_0 := func(n_3 int64) gopurs_runtime.Value {
-						return gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(gopurs_runtime.IntAdd(n_3, int64(1))))
-					}
-					_ = arrayIntrinsic_arg_0
-					arrayIntrinsic_arg_1 := _dollar_arg1_2
-					_ = arrayIntrinsic_arg_1
 					return gopurs_runtime.Apply(_dollar_arg0_1, gopurs_runtime.Array(func() []gopurs_runtime.Value {
-						arr_val_arrayMap6 := arrayIntrinsic_arg_1
+						arr_val_arrayMap6 := _dollar_arg1_2
 						_ = arr_val_arrayMap6
 						var res_go_arrayMap6 []gopurs_runtime.Value
 						if arr_go_arrayMap6_i32, arr_go_arrayMap6_ok32 := gopurs_runtime.BorrowInt32Slice(arr_val_arrayMap6); arr_go_arrayMap6_ok32 {
 							res_go_arrayMap6 = make([]gopurs_runtime.Value, len(arr_go_arrayMap6_i32))
 							for i_arrayMap6, v_arrayMap6_i32 := range arr_go_arrayMap6_i32 {
 								v_arrayMap6 := int64(v_arrayMap6_i32)
-								res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+								_ = v_arrayMap6
+								res_go_arrayMap6[i_arrayMap6] = gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(gopurs_runtime.IntAdd(v_arrayMap6, int64(1))))
 							}
 						} else {
 							if arr_go_arrayMap6_i64, arr_go_arrayMap6_ok64 := gopurs_runtime.BorrowInt64Slice(arr_val_arrayMap6); arr_go_arrayMap6_ok64 {
 								res_go_arrayMap6 = make([]gopurs_runtime.Value, len(arr_go_arrayMap6_i64))
 								for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6_i64 {
-									res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+									_ = v_arrayMap6
+									res_go_arrayMap6[i_arrayMap6] = gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(gopurs_runtime.IntAdd(v_arrayMap6, int64(1))))
 								}
 							} else {
 								arr_go_arrayMap6_box := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
@@ -169,7 +160,8 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 								res_go_arrayMap6 = make([]gopurs_runtime.Value, len(arr_go_arrayMap6_box))
 								for i_arrayMap6, v_arrayMap6_box := range arr_go_arrayMap6_box {
 									v_arrayMap6 := v_arrayMap6_box.IntVal
-									res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_0(v_arrayMap6)
+									_ = v_arrayMap6
+									res_go_arrayMap6[i_arrayMap6] = gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(gopurs_runtime.IntAdd(v_arrayMap6, int64(1))))
 								}
 							}
 						}
@@ -181,9 +173,9 @@ func Call_Main_adapt(_dollar_m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	}
 	{
 		if _dollar_m_0.Type == 9 && _dollar_m_0.IntVal == 2375191994 {
-			__local_var_1_2 := (*Constructor_Main_Test2[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0
+			__local_var_1_1 := (*Constructor_Main_Test2[gopurs_runtime.Value])(_dollar_m_0.UnsafePtr).V0
 			return gopurs_runtime.Value{Type: 9, IntVal: 2375191994, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test2[gopurs_runtime.Value]{1, gopurs_runtime.RecordDict1("f", gopurs_runtime.Func(func(_dollar_arg1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Apply(gopurs_runtime.RecordGet(__local_var_1_2, "f"), gopurs_runtime.Func(func(_dollar_arg2_3 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Apply(gopurs_runtime.RecordGet(__local_var_1_1, "f"), gopurs_runtime.Func(func(_dollar_arg2_3 gopurs_runtime.Value) gopurs_runtime.Value {
 					return gopurs_runtime.Apply(_dollar_arg1_2, gopurs_runtime.RecordDict1("a", gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(_dollar_arg2_3, "a").IntVal, int64(1))))))
 				}))
 			}))}))}

@@ -730,12 +730,7 @@ func Call_Main_tco4(__eta_0_3 int64) int64 {
 
 func Call_Main___gopurs_localrec_6(__cap_0 int64, x_2 int64) gopurs_runtime.Value {
 	{
-		if (x_2) > (func(guardedLeft int64, guardedRight int64) int64 {
-			if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
-				return int64(int32((guardedLeft) * (guardedRight)))
-			}
-			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-		}(int64(10), __cap_0)) {
+		if (x_2) > (gopurs_runtime.IntMulGuardedRight(int64(10), __cap_0, (int64(1))<<(49))) {
 			return gopurs_runtime.IntAddFunc(x_2)
 		}
 	}
