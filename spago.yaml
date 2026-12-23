@@ -44,4 +44,6 @@ workspace:
       git: https://github.com/0x000000000000000000001/gopurs-unsafe-coerce.git
       ref: b84659c1e21d274e7c18c4d1a09e687c914abb36
     purwgsl-kernel:
-      path: "../../purwgsl-router/kernel"
+      git: https://github.com/0x000000000000000000001/purwgsl.git
+      ref: 02e55039379c109329509d0278dc1efb75f8a677
+      subdir: kernel

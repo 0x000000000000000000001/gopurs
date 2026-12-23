@@ -134,7 +134,11 @@ test("gopurs Phase 13.1 general passes: native slice, native updateAt, O(1) CAF 
   // 1) CAF Array Int index must NOT call UnboxIntArray (uses eager native CAF slice or O(1) ArrayAccess)
   const lutBody = fnSnippet(goCode, "Call_Main_readLut");
   assert.doesNotMatch(lutBody, /UnboxIntArray/, "readLut must not copy Array Int via UnboxIntArray");
-  assert.match(lutBody, /Get_Main_lut___nat\(\)|ArrayAccess/, "readLut should use direct native CAF slice or O(1) ArrayAccess");
+  assert.match(
+    lutBody,
+    /Get_Main_lut___nat\(\)|ArrayAccess/,
+    "readLut should use direct native CAF slice or O(1) ArrayAccess",
+  );
 
   // 2) Native slice must NOT call Get_Data_Array_sliceImpl on native slices
   for (const fn of ["Call_Main_sliceInts", "Call_Main_sliceNums", "Call_Main_sliceStrs", "Call_Main_sliceRecs"]) {
@@ -152,7 +156,11 @@ test("gopurs Phase 13.1 general passes: native slice, native updateAt, O(1) CAF 
 
   // 4) Nested range Array.bind must NOT call Data_Array_rangeImpl and must pre-allocate capacity
   const gridBody = fnSnippet(goCode, "Call_Main_nestedGrid");
-  assert.doesNotMatch(gridBody, /Data_Array_rangeImpl|Get_Data_Array_rangeImpl/, "nestedGrid must eliminate Array.range allocations");
+  assert.doesNotMatch(
+    gridBody,
+    /Data_Array_rangeImpl|Get_Data_Array_rangeImpl/,
+    "nestedGrid must eliminate Array.range allocations",
+  );
   assert.match(gridBody, /\(int\(ab_len_\d+\)\) \* \(3\)/, "nestedGrid should pre-allocate outerLen * 3 capacity");
 
   const binPath = join(fx.directory, "app");

@@ -415,7 +415,13 @@ test("Phase 18 gopurs: ST loops, ST.run AutoPar + unsafeThaw guard, unboxed Floa
   assert.match(fnSnippet(goCode, "Call_Main_parF32Map"), /ParForRanges\(/, "parF32Map should emit ParForRanges");
 
   // Pass 18-C assertions: ForkJoinRec emitted for Int, Record, and branching ADT recursion
-  for (const fn of ["Call_Main_fjIntTree", "Call_Main_fjRecTree", "Call_Main_buildBinTree", "Call_Main_zipBinTree", "Call_Main_sumBinTree"]) {
+  for (const fn of [
+    "Call_Main_fjIntTree",
+    "Call_Main_fjRecTree",
+    "Call_Main_buildBinTree",
+    "Call_Main_zipBinTree",
+    "Call_Main_sumBinTree",
+  ]) {
     assert.ok(goCode.includes(`func ${fn}___fj_par(`), `expected ForkJoinRec ___fj_par for ${fn}`);
     assert.ok(goCode.includes(`func ${fn}___fj_seq`), `expected ForkJoinRec ___fj_seq for ${fn}`);
   }
@@ -455,7 +461,11 @@ test("Phase 18 gopurs: ST loops, ST.run AutoPar + unsafeThaw guard, unboxed Floa
     env: { ...env, CGO_ENABLED: "0", GOOS: "linux", GOARCH: "amd64" },
     encoding: "utf8",
   });
-  assert.equal(goBuildLinux.status, 0, `linux/amd64 cross-build failed:\n${goBuildLinux.stdout}\n${goBuildLinux.stderr}`);
+  assert.equal(
+    goBuildLinux.status,
+    0,
+    `linux/amd64 cross-build failed:\n${goBuildLinux.stdout}\n${goBuildLinux.stderr}`,
+  );
 
   // 2) Shallow depth guard silence (depth = 12 < 15 must emit ZERO [gopurs-route] lines)
   const shallowPath = join(ws, "ShallowGuard.purs");
@@ -476,7 +486,11 @@ test("Phase 18 gopurs: ST loops, ST.run AutoPar + unsafeThaw guard, unboxed Floa
     env,
     encoding: "utf8",
   });
-  assert.equal(buildShallow.status, 0, `shallow go build -race failed:\n${buildShallow.stdout}\n${buildShallow.stderr}`);
+  assert.equal(
+    buildShallow.status,
+    0,
+    `shallow go build -race failed:\n${buildShallow.stdout}\n${buildShallow.stderr}`,
+  );
 
   const runShallow = spawnSync(shallowBin, [], {
     env: { ...env, GOPURS_ROUTE_TRACE: "1" },

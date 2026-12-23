@@ -133,11 +133,7 @@ function buildLibB() {
     expr(
       new S.Abs(
         [new Tuple(new Just("x"), 0)],
-        binI(
-          S.OpAdd.value,
-          call(mvar("LibA", "stepA", new C.Func([iTy], iTy)), [loc(iTy, "x", 0)], iTy),
-          litI(5),
-        ),
+        binI(S.OpAdd.value, call(mvar("LibA", "stepA", new C.Func([iTy], iTy)), [loc(iTy, "x", 0)], iTy), litI(5)),
       ),
     ),
   );
@@ -228,26 +224,47 @@ test("Phase 8 gopurs: 2-hop cross-module PureWorkerInfo propagation, Wire roundt
 
   const outB = CodeGen.translateWithFunctions(mkMeta(outA.functions))(buildLibB());
   const infoB = Map.lookup(ordString)("LibB.stepB")(outB.functions);
-  assert.ok(infoB instanceof Just && infoB.value0.pureWorker instanceof Just, "LibB.stepB transitively inherits pureWorker from LibA.stepA");
+  assert.ok(
+    infoB instanceof Just && infoB.value0.pureWorker instanceof Just,
+    "LibB.stepB transitively inherits pureWorker from LibA.stepA",
+  );
 
   const combined = Map.union(ordString)(outB.functions)(outA.functions);
   const outMain = CodeGen.translateWithFunctions(mkMeta(combined))(buildMain());
   assert.match(outMain.code, /gopurs_runtime\.ParForRanges\(/, "2-hop cross-module map emits ParForRanges");
-  assert.match(outMain.code, /gopurs_runtime\.ParFoldInt64\(/, "2-hop cross-module associative chain foldl emits ParFoldInt64");
-  assert.equal((outMain.code.match(/ParFoldInt64/g) || []).length, 1, "floatFold stays sequential (only 1 ParFoldInt64)");
+  assert.match(
+    outMain.code,
+    /gopurs_runtime\.ParFoldInt64\(/,
+    "2-hop cross-module associative chain foldl emits ParFoldInt64",
+  );
+  assert.equal(
+    (outMain.code.match(/ParFoldInt64/g) || []).length,
+    1,
+    "floatFold stays sequential (only 1 ParFoldInt64)",
+  );
 
   // 2) Impure LibA.stepA -> LibB.stepB loses pureWorker -> Main falls back to 1c
   const outAImp = CodeGen.translateWithFunctions(mkMeta(Map.empty))(buildLibA(true));
   const infoAImp = Map.lookup(ordString)("LibA.stepA")(outAImp.functions);
-  assert.ok(infoAImp instanceof Just && infoAImp.value0.pureWorker === Nothing.value, "impure LibA.stepA has pureWorker=Nothing");
+  assert.ok(
+    infoAImp instanceof Just && infoAImp.value0.pureWorker === Nothing.value,
+    "impure LibA.stepA has pureWorker=Nothing",
+  );
 
   const outBImp = CodeGen.translateWithFunctions(mkMeta(outAImp.functions))(buildLibB());
   const infoBImp = Map.lookup(ordString)("LibB.stepB")(outBImp.functions);
-  assert.ok(infoBImp instanceof Just && infoBImp.value0.pureWorker === Nothing.value, "LibB.stepB loses pureWorker when LibA.stepA is impure");
+  assert.ok(
+    infoBImp instanceof Just && infoBImp.value0.pureWorker === Nothing.value,
+    "LibB.stepB loses pureWorker when LibA.stepA is impure",
+  );
 
   const combinedImp = Map.union(ordString)(outBImp.functions)(outAImp.functions);
   const outMainImp = CodeGen.translateWithFunctions(mkMeta(combinedImp))(buildMain());
-  assert.doesNotMatch(outMainImp.code, /ParForRanges|ParFoldInt64/, "Main drops to 1c when upstream LibA.stepA becomes impure");
+  assert.doesNotMatch(
+    outMainImp.code,
+    /ParForRanges|ParFoldInt64/,
+    "Main drops to 1c when upstream LibA.stepA becomes impure",
+  );
 
   // 3) --explain-routing toggle has zero side effects when disabled and can be enabled cleanly
   assert.equal(ExplainRouting.isExplainRoutingEnabled(), false);

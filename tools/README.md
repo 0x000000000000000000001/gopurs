@@ -47,6 +47,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `ci/fixture-environment.mjs` | export and import the CI fixture environment |
 | `ci/gates.mjs` | single source for the quick release-quality test list |
 | `ci/policy.mjs` | select the CI scope |
+| `ci/private-corpus-gate.mjs` | dispatch, await or verify the confidential private-corpus commit status gate |
 | `ci/receipt.mjs` | validate qualification receipts |
 | `ci/release-draft.mjs` | prepare GitHub release drafts |
 | `ci/release-finalized.mjs` | finalize a release |

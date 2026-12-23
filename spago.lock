@@ -769,7 +769,9 @@
         "ref": "619de3145f23e171a0723da2a13bd67f2120a3e7"
       },
       "purwgsl-kernel": {
-        "path": "../../purwgsl-router/kernel"
+        "git": "https://github.com/0x000000000000000000001/purwgsl.git",
+        "ref": "02e55039379c109329509d0278dc1efb75f8a677",
+        "subdir": "kernel"
       },
       "st": {
         "git": "https://github.com/0x000000000000000000001/gopurs-st.git",
@@ -1655,8 +1657,10 @@
       ]
     },
     "purwgsl-kernel": {
-      "type": "local",
-      "path": "../../purwgsl-router/kernel",
+      "type": "git",
+      "url": "https://github.com/0x000000000000000000001/purwgsl.git",
+      "rev": "02e55039379c109329509d0278dc1efb75f8a677",
+      "subdir": "kernel",
       "dependencies": [
         "arrays",
         "backend-optimizer",

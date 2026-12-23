@@ -10,7 +10,18 @@ PROFILE_FLAG="${GOPURS_BOOTSTRAP_PROFILE:-}"
 WORK="${GOPURS_SELFHOST_WORK:-/tmp/gopurs-selfhosted-bootstrap}"
 PBO_DIR="${GOPURS_PBO_DIR:-$(cd "$ROOT/../../purescript-backend-optimizer" && pwd)}"
 MU_DIR="${GOPURS_MU_DIR:-$(cd "$ROOT/../../mu" && pwd)}"
-PURWGSL_KERNEL_DIR="${GOPURS_PURWGSL_KERNEL_DIR:-$(cd "$ROOT/../../purwgsl-router/kernel" && pwd)}"
+PURWGSL_KERNEL_DIR="${GOPURS_PURWGSL_KERNEL_DIR:-}"
+if [[ -z "$PURWGSL_KERNEL_DIR" ]]; then
+  for cand in "$ROOT"/.spago/p/purwgsl-kernel/*/kernel "$ROOT/../../purwgsl/kernel"; do
+    if [[ -f "$cand/spago.yaml" ]]; then
+      PURWGSL_KERNEL_DIR="$cand"
+      break
+    fi
+  done
+fi
+if [[ -n "$PURWGSL_KERNEL_DIR" && -d "$PURWGSL_KERNEL_DIR" ]]; then
+  PURWGSL_KERNEL_DIR="$(cd "$PURWGSL_KERNEL_DIR" && pwd)"
+fi
 LIB_ROOT="${GOPURS_LIBRARY_ROOT:-$(cd "$ROOT/.." && pwd)}"
 SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
 GOCACHE="${GOCACHE:-/tmp/mu-gocache}"
@@ -35,6 +46,10 @@ done
 
 if [[ ! -x "$SEED_BIN" ]]; then
   echo "Error: seed binary not executable: $SEED_BIN" >&2
+  exit 1
+fi
+if [[ ! -f "$PURWGSL_KERNEL_DIR/spago.yaml" ]]; then
+  echo "Error: purwgsl-kernel checkout not found: $PURWGSL_KERNEL_DIR" >&2
   exit 1
 fi
 

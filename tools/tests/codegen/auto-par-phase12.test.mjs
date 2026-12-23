@@ -204,7 +204,12 @@ test("Phase 12.1A gopurs: zero-alloc map(range), RO caps, zipWith, Control.Paral
   const goCode = readFileSync(join(fx.directory, "output/purescript/Main.go"), "utf8");
 
   // Zero-alloc map (range): MUST emit ParForRanges and MUST NOT allocate Data_Array.Range
-  for (const fn of ["Call_Main_rangeMapAsc", "Call_Main_rangeMapDesc", "Call_Main_rangeMapIdx", "Call_Main_rangeStencil"]) {
+  for (const fn of [
+    "Call_Main_rangeMapAsc",
+    "Call_Main_rangeMapDesc",
+    "Call_Main_rangeMapIdx",
+    "Call_Main_rangeStencil",
+  ]) {
     const body = fnSnippet(goCode, fn);
     assert.match(body, /ParForRanges\(/, `${fn} should emit ParForRanges`);
     assert.doesNotMatch(body, /Data_Array_range|Call_Data_Array_range/, `${fn} must not allocate Array.range`);
@@ -218,9 +223,21 @@ test("Phase 12.1A gopurs: zero-alloc map(range), RO caps, zipWith, Control.Paral
   assert.doesNotMatch(fnSnippet(goCode, "Call_Main_lightZipInt"), /ParForRanges\(/, "lightZipInt must stay sequential");
 
   // Pure Control.Parallel lowering vs effectful Aff untouched
-  assert.match(fnSnippet(goCode, "Call_Main_pureParTraverse"), /ParAffThunk\(/, "pureParTraverse should use ParAffThunk");
-  assert.match(fnSnippet(goCode, "Call_Main_pureParTraverse"), /ParForRanges\(/, "pureParTraverse should parallelize array map");
-  assert.match(fnSnippet(goCode, "Call_Main_pureForkJoin2"), /ParJoin2Values\(/, "pureForkJoin2 should use ParJoin2Values");
+  assert.match(
+    fnSnippet(goCode, "Call_Main_pureParTraverse"),
+    /ParAffThunk\(/,
+    "pureParTraverse should use ParAffThunk",
+  );
+  assert.match(
+    fnSnippet(goCode, "Call_Main_pureParTraverse"),
+    /ParForRanges\(/,
+    "pureParTraverse should parallelize array map",
+  );
+  assert.match(
+    fnSnippet(goCode, "Call_Main_pureForkJoin2"),
+    /ParJoin2Values\(/,
+    "pureForkJoin2 should use ParJoin2Values",
+  );
   assert.match(fnSnippet(goCode, "Call_Main_pureForkJoin4"), /ParJoinN\(/, "pureForkJoin4 should use ParJoinN");
   assert.doesNotMatch(
     fnSnippet(goCode, "Call_Main_effectfulForkJoin2"),

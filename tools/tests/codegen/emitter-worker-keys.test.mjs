@@ -345,7 +345,7 @@ test("emission keys cover referenced worker signatures and absences without unre
   const helperInfo = {
     arrayFold: Nothing.value,
     codePointFold: Nothing.value,
-  pureWorker: Nothing.value,
+    pureWorker: Nothing.value,
     reference: worker("Data_Argonaut_Decode_Internal_Record", "Call_Data_Argonaut_Decode_Internal_Record_borrowObject"),
     fArgs: [G.TypeValue.value, G.TypeValue.value],
     fRet: G.TypeValue.value,

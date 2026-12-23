@@ -25,11 +25,14 @@ const args = process.argv.slice(2);
 let compiler = join(root, "bin/gopurs-native");
 let workspace = "";
 let keepWorkspace = true;
+let verifyBuild = false;
 
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg === "--help" || arg === "-h") {
-    console.log("Usage: node tools/build/emit-go-probe-output.mjs [--compiler <path>] [--workspace <dir>]");
+    console.log(
+      "Usage: node tools/build/emit-go-probe-output.mjs [--compiler <path>] [--workspace <dir>] [--verify-build]",
+    );
     process.exit(0);
   } else if (arg === "--compiler" && args[i + 1]) {
     compiler = resolve(args[++i]);
@@ -37,6 +40,8 @@ for (let i = 0; i < args.length; i++) {
     workspace = resolve(args[++i]);
   } else if (arg === "--keep-workspace") {
     keepWorkspace = true;
+  } else if (arg === "--verify-build") {
+    verifyBuild = true;
   } else {
     throw new Error(`Unknown or incomplete option: ${arg}`);
   }
@@ -113,6 +118,27 @@ if (dependencyPorts.length) {
 
 if (!existsSync(join(output, "purescript"))) {
   throw new Error(`Expected emitted Go packages under ${join(output, "purescript")}`);
+}
+
+if (verifyBuild) {
+  const probeBinary = join(workspace, "gopurs-self-probe");
+  const goEnv = {
+    ...process.env,
+    GOWORK: "off",
+    GOTOOLCHAIN: "local",
+  };
+  console.log("Verifying full Go build of self-compiled compiler corpus...");
+  execFileSync("go", ["build", "-trimpath", "-ldflags=-s -w", "-o", probeBinary, "./main"], {
+    cwd: output,
+    env: goEnv,
+    stdio: "inherit",
+  });
+  execFileSync(probeBinary, ["--version"], {
+    cwd: workspace,
+    env: goEnv,
+    stdio: "inherit",
+  });
+  rmSync(probeBinary, { force: true });
 }
 
 if (!keepWorkspace) {

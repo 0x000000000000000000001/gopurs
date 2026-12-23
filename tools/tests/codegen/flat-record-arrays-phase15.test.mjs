@@ -10,7 +10,8 @@ import { emitTypedCorefn } from "../../harness/test-mu.mjs";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const compilerBundle = process.env.GOPURS_TEST_BUNDLE || join(root, "bin/gopurs.js");
 
-const phase15Source = `-- @dependencies: arrays console effect foldable-traversable integers maybe newtype numbers prelude strings
+const phase15Source =
+  `-- @dependencies: arrays console effect foldable-traversable integers maybe newtype numbers prelude strings
 module Main where
 
 import Prelude
@@ -130,7 +131,11 @@ updateSmall idx v xs =
   let
     cur = fromMaybe zeroSmall (xs !! idx)
     ref = fromMaybe zeroSmall (constRecs !! (idx .&. 3))
-    merged = { hi: (cur.hi ` + "`xor`" + ` v.hi) + ref.hi, lo: (cur.lo ` + "`xor`" + ` v.lo) + ref.lo }
+    merged = { hi: (cur.hi ` +
+  "`xor`" +
+  ` v.hi) + ref.hi, lo: (cur.lo ` +
+  "`xor`" +
+  ` v.lo) + ref.lo }
   in
     fromMaybe xs (Array.updateAt idx merged xs)
 
@@ -147,7 +152,9 @@ updateBool idx v xs = fromMaybe xs (Array.updateAt idx v xs)
 pointwiseSmall :: Int -> Array SmallRec -> Array SmallRec
 pointwiseSmall k xs = Array.mapWithIndex (\\i r ->
   let off = fromMaybe 0 (constInts !! (i .&. 7))
-  in { hi: r.hi ` + "`xor`" + ` (k + off), lo: r.lo + i + 1 }) xs
+  in { hi: r.hi ` +
+  "`xor`" +
+  ` (k + off), lo: r.lo + i + 1 }) xs
 
 pointwiseNum :: Array Number -> Array Number
 pointwiseNum xs = map (\\x -> if Number.isNaN x then x else x * 1.0) xs
@@ -173,7 +180,9 @@ stencilMid step xs =
   let n = Array.length xs
   in Array.mapWithIndex (\\i m ->
     let
-      nxt = fromMaybe zeroMid (xs !! ((i + 1) ` + "`mod`" + ` (if n > 0 then n else 1)))
+      nxt = fromMaybe zeroMid (xs !! ((i + 1) ` +
+  "`mod`" +
+  ` (if n > 0 then n else 1)))
       w = fromMaybe 0.125 (constNums !! ((i + step) .&. 7))
     in
       { active: m.active /= nxt.active
@@ -187,9 +196,13 @@ constBindSmall :: Int -> Array SmallRec -> Array SmallRec
 constBindSmall r xs = do
   i <- Array.range 0 15
   let cur = fromMaybe zeroSmall (xs !! i)
-  let prv = fromMaybe zeroSmall (xs !! ((i + 15) ` + "`mod`" + ` 16))
+  let prv = fromMaybe zeroSmall (xs !! ((i + 15) ` +
+  "`mod`" +
+  ` 16))
   let off = fromMaybe 1 (constInts !! ((i + r) .&. 7))
-  pure { hi: cur.hi + prv.lo + off, lo: cur.lo ` + "`xor`" + ` (cur.hi + r) }
+  pure { hi: cur.hi + prv.lo + off, lo: cur.lo ` +
+  "`xor`" +
+  ` (cur.hi + r) }
 
 -- Pass 15C Shape 4a: composed pipeline chain
 roundSmall :: Int -> Array SmallRec -> Array SmallRec
@@ -362,19 +375,34 @@ test("Phase 15 gopurs: constant CAFs, native concat/replicate, inline map/bind, 
     assert.match(goCode, new RegExp(`func Get_${caf}___nat\\(\\)`), `${caf} should emit native companion`);
   }
   const cafBody = fnSnippet(goCode, "Call_Main_readConstCafs");
-  assert.doesNotMatch(cafBody, /ArrayAccess|BorrowFloatArray|BorrowStringArray|TryUnboxTypedSlice|UnboxRec_/,
-    "readConstCafs should index native CAF slices directly without runtime unboxing");
+  assert.doesNotMatch(
+    cafBody,
+    /ArrayAccess|BorrowFloatArray|BorrowStringArray|TryUnboxTypedSlice|UnboxRec_/,
+    "readConstCafs should index native CAF slices directly without runtime unboxing",
+  );
 
   // 15B: n-ary concatArray stays native, Let-peeled arrayBind avoids 1-elem slice, inline map avoids closure var, partialWorker avoids r.Apply
-  for (const fn of ["Call_Main_concatChainInt", "Call_Main_concatChainNum", "Call_Main_concatChainStr", "Call_Main_concatChainBool", "Call_Main_concatChainRec"]) {
+  for (const fn of [
+    "Call_Main_concatChainInt",
+    "Call_Main_concatChainNum",
+    "Call_Main_concatChainStr",
+    "Call_Main_concatChainBool",
+    "Call_Main_concatChainRec",
+  ]) {
     const body = fnSnippet(goCode, fn);
     assert.doesNotMatch(body, /ConcatArrayPair/, `${fn} must stay native without ConcatArrayPair`);
     assert.match(body, /concatNat_out_/, `${fn} should use single native concat output slice`);
   }
-  assert.doesNotMatch(fnSnippet(goCode, "Call_Main_constBindSmall"), /inner_val_ab_/,
-    "constBindSmall must peel Let bindings around singleton pure without 1-element slice alloc");
-  assert.doesNotMatch(fnSnippet(goCode, "Call_Main_pointwiseSmall"), /arrayIntrinsic_arg_\d+ := func\(/,
-    "pointwiseSmall must inline direct mapWithIndex lambda without closure var");
+  assert.doesNotMatch(
+    fnSnippet(goCode, "Call_Main_constBindSmall"),
+    /inner_val_ab_/,
+    "constBindSmall must peel Let bindings around singleton pure without 1-element slice alloc",
+  );
+  assert.doesNotMatch(
+    fnSnippet(goCode, "Call_Main_pointwiseSmall"),
+    /arrayIntrinsic_arg_\d+ := func\(/,
+    "pointwiseSmall must inline direct mapWithIndex lambda without closure var",
+  );
   const partialBody = fnSnippet(goCode, "Call_Main_mapPartialInt");
   assert.match(partialBody, /Call_Main_scaleShift\(/, "mapPartialInt should call scaleShift directly");
   assert.doesNotMatch(partialBody, /gopurs_runtime\.Apply\(/, "mapPartialInt must not use boxed Apply");
@@ -390,10 +418,16 @@ test("Phase 15 gopurs: constant CAFs, native concat/replicate, inline map/bind, 
   ]) {
     assert.match(goCode, new RegExp(`func ${ownFn}\\(`), `expected owned companion ${ownFn}`);
   }
-  assert.match(fnSnippet(goCode, "Call_Main_foldRoundsSmall"), /Call_Main_roundSmall__own\(/,
-    "foldRoundsSmall should invoke roundSmall__own after defensive clone");
-  assert.match(fnSnippet(goCode, "Call_Main_runTwoSliceTco"), /Call_Main_runTwoSliceStep__own\(/,
-    "runTwoSliceTco should invoke runTwoSliceStep__own after defensive clone");
+  assert.match(
+    fnSnippet(goCode, "Call_Main_foldRoundsSmall"),
+    /Call_Main_roundSmall__own\(/,
+    "foldRoundsSmall should invoke roundSmall__own after defensive clone",
+  );
+  assert.match(
+    fnSnippet(goCode, "Call_Main_runTwoSliceTco"),
+    /Call_Main_runTwoSliceStep__own\(/,
+    "runTwoSliceTco should invoke runTwoSliceStep__own after defensive clone",
+  );
 
   // Build and run monolithic binary with -race (both parallel and GOPURS_NO_AUTO_PAR=1)
   const binMono = join(fx.directory, "app_mono_race");
@@ -446,7 +480,11 @@ test("Phase 15 gopurs: constant CAFs, native concat/replicate, inline map/bind, 
     env: splitEnv,
     encoding: "utf8",
   });
-  assert.equal(goBuildSplit.status, 0, `go build -race (split) failed:\n${goBuildSplit.stdout}\n${goBuildSplit.stderr}`);
+  assert.equal(
+    goBuildSplit.status,
+    0,
+    `go build -race (split) failed:\n${goBuildSplit.stdout}\n${goBuildSplit.stderr}`,
+  );
 
   const runSplit = spawnSync(binSplit, [], { env: splitEnv, encoding: "utf8" });
   assert.equal(runSplit.status, 0, `split -race run failed:\n${runSplit.stderr}`);

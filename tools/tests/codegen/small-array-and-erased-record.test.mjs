@@ -178,9 +178,17 @@ test("gopurs Phase 14.2 general passes: IntMulGuarded helpers, stack [N]T lit in
 
   // 3) preserveErasedNativeArray: mapWithIndex over Array Record must NOT spuriously BoxTypedSlice
   const mapPairsBody = fnSnippet(goCode, "Call_Main_mapPairsIdx");
-  assert.doesNotMatch(mapPairsBody, /BoxTypedSlice/, "mapPairsIdx must preserve typed record slice without BoxTypedSlice");
+  assert.doesNotMatch(
+    mapPairsBody,
+    /BoxTypedSlice/,
+    "mapPairsIdx must preserve typed record slice without BoxTypedSlice",
+  );
   const mapRichBody = fnSnippet(goCode, "Call_Main_mapRichIdx");
-  assert.doesNotMatch(mapRichBody, /BoxTypedSlice/, "mapRichIdx must preserve typed record slice without BoxTypedSlice");
+  assert.doesNotMatch(
+    mapRichBody,
+    /BoxTypedSlice/,
+    "mapRichIdx must preserve typed record slice without BoxTypedSlice",
+  );
 
   // 4) Build and execute with -race detector
   const binPath = join(fx.directory, "app");
@@ -195,10 +203,10 @@ test("gopurs Phase 14.2 general passes: IntMulGuarded helpers, stack [N]T lit in
   assert.equal(run.status, 0, `run failed:\n${run.stderr}`);
 
   // Compute exact expected 32-bit Int sums for mulOverflow and heavyMap in JS using Math.imul and |0
-  const i32 = n => n | 0;
+  const i32 = (n) => n | 0;
   const mulOvf1 = i32(Math.imul(50000, 100000) + Math.imul(30000, -200000));
   const mulOvf2 = i32(Math.imul(2147483647, 100000) + Math.imul(-2147483648, -200000));
-  const heavy = x => {
+  const heavy = (x) => {
     const a = i32(Math.imul(x, 3) + 7);
     const b = i32(Math.imul(a, 5) + x);
     const c = i32(Math.imul(b, 7) + a);

@@ -155,7 +155,7 @@ jobs:
           npm run build:native | tee "$RUNNER_TEMP/native-bootstrap.log"
           rm -rf "$RUNNER_TEMP/gopurs-rust-build"
           nix develop --profile "$RUNNER_TEMP/gopurs-dev-profile" --no-update-lock-file --command \
-            node tools/build/emit-go-probe-output.mjs --workspace "$RUNNER_TEMP/go-probe-workspace" | tee -a "$RUNNER_TEMP/native-bootstrap.log"
+            node tools/build/emit-go-probe-output.mjs --workspace "$RUNNER_TEMP/go-probe-workspace" --verify-build | tee -a "$RUNNER_TEMP/native-bootstrap.log"
           bootstrap_workspace=$(sed -n 's/^Native bootstrap workspace: //p' "$RUNNER_TEMP/native-bootstrap.log")
           test -n "$bootstrap_workspace"
           test -d "$bootstrap_workspace/output/purescript"
@@ -442,6 +442,46 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  private-corpus-gate:
+    name: private corpus validation (linux-amd64)
+    needs: [plan, build]
+    if: >-
+      needs.plan.outputs.build == 'true' &&
+      needs.build.result == 'success' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRIVATE_CORPUS_TOKEN: ${{ secrets.PRIVATE_CORPUS_TOKEN }}
+      PRIVATE_CORPUS_REPO: ${{ secrets.PRIVATE_CORPUS_REPO }}
+      REQUIRE_PRIVATE_CORPUS: ${{ vars.REQUIRE_PRIVATE_CORPUS }}
+      GOPURS_RELEASE_FULL: ${{ startsWith(github.ref, 'refs/tags/') || inputs.full == true }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && github.ref || '' }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.8.0
+      - name: Dispatch and await sanitized private corpus validation
+        run: |
+          args=(--mode dispatch --backend gopurs --asset-pattern 'gopurs-*-linux-amd64')
+          if [[ "$GOPURS_RELEASE_FULL" == "true" ]]; then
+            args+=(--artifact-prefix candidate-linux-amd64)
+          else
+            args+=(--artifact release-linux-amd64)
+          fi
+          node tools/ci/private-corpus-gate.mjs "${args[@]}"
+
   fixtures:
     name: fixtures (${{ matrix.target }}, shard ${{ matrix.shard }})
     if: needs.plan.result == 'success' && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/') || inputs.full == true)
@@ -654,8 +694,8 @@ jobs:
 
   draft-release:
     name: Prepare the GitHub release for review
-    if: needs.finalize.result == 'success' && startsWith(github.ref, 'refs/tags/')
-    needs: finalize
+    if: needs.finalize.result == 'success' && needs.private-corpus-gate.result == 'success' && startsWith(github.ref, 'refs/tags/')
+    needs: [finalize, private-corpus-gate]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

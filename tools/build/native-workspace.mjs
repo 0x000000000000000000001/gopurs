@@ -90,18 +90,48 @@ function resolveMu(root, { required = hasDependency(root, "mu") } = {}) {
   throw new Error("Missing mu compiler package; run npm ci or set GOPURS_MU_DIR to a checkout");
 }
 
+function resolvePurwgslKernel(root, { required = hasDependency(root, "purwgsl-kernel") } = {}) {
+  const configured = process.env.GOPURS_PURWGSL_KERNEL_DIR;
+  if (configured) {
+    const directory = resolve(configured);
+    if (!existsSync(join(directory, "spago.yaml"))) {
+      throw new Error(`GOPURS_PURWGSL_KERNEL_DIR does not contain spago.yaml: ${directory}`);
+    }
+    return directory;
+  }
+  try {
+    const lock = readJson(join(root, "spago.lock"));
+    const entry = lock.packages?.["purwgsl-kernel"];
+    if (entry?.type === "local" && entry.path) {
+      const local = resolve(root, entry.path);
+      if (existsSync(join(local, "spago.yaml"))) return local;
+    }
+    if (entry?.type === "git" && entry.rev) {
+      const base = join(root, ".spago/p/purwgsl-kernel", entry.rev);
+      const fetched = entry.subdir ? join(base, entry.subdir) : base;
+      if (existsSync(join(fetched, "spago.yaml"))) return fetched;
+    }
+  } catch {
+    // Fall through to sibling discovery or error below.
+  }
+  const sibling = resolve(root, "../../purwgsl/kernel");
+  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
+  if (!required) return null;
+  throw new Error("Missing purwgsl-kernel package; check out purwgsl or set GOPURS_PURWGSL_KERNEL_DIR");
+}
+
 // Keep the JavaScript dependencies from the source manifest, replacing only
-// PBO and mu. Native library overrides belong to the separate TAST workspace.
+// PBO, mu, and purwgsl-kernel. Native library overrides belong to the separate TAST workspace.
 export function nodeWorkspaceConfig(root) {
   const lines = readFileSync(join(root, "spago.yaml"), "utf8").split(/\r?\n/);
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
   const muDir = resolveMu(root);
-  const purwgslKernelDir = resolve(process.env.GOPURS_PURWGSL_KERNEL_DIR || join(root, "../../purwgsl-router/kernel"));
+  const purwgslKernelDir = resolvePurwgslKernel(root);
   const override = [
     `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
     ...(muDir ? [`    mu:\n      path: ${JSON.stringify(muDir)}`] : []),
-    ...(existsSync(join(purwgslKernelDir, "spago.yaml")) ? [`    purwgsl-kernel:\n      path: ${JSON.stringify(purwgslKernelDir)}`] : []),
+    ...(purwgslKernelDir ? [`    purwgsl-kernel:\n      path: ${JSON.stringify(purwgslKernelDir)}`] : []),
   ].join("\n");
   const result = [];
   let skipOverride = false;
@@ -165,11 +195,11 @@ export function prepareNativeGoLibraries(root, workspace, { libraryRoot = proces
 export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
-  const purwgslKernelDir = resolve(process.env.GOPURS_PURWGSL_KERNEL_DIR || join(root, "../../purwgsl-router/kernel"));
+  const purwgslKernelDir = resolvePurwgslKernel(root);
   const packages = new Map([
     ["backend-optimizer", optimizer],
     ...(muDir ? [["mu", muDir]] : []),
-    ...(existsSync(join(purwgslKernelDir, "spago.yaml")) ? [["purwgsl-kernel", purwgslKernelDir]] : []),
+    ...(purwgslKernelDir ? [["purwgsl-kernel", purwgslKernelDir]] : []),
   ]);
   const family = "gopurs-";
   const libraries = resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));
