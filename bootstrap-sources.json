@@ -117,7 +117,7 @@
     },
     "node-fs": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-fs.git",
-      "rev": "a3832fbad51f12ff1b70809d49da738c005ef5bf"
+      "rev": "bc5b64ec8276fa006af9743fd0ec4dc85228fbc4"
     },
     "node-http": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-http.git",

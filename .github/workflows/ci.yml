@@ -474,7 +474,12 @@ jobs:
           node-version: 24.8.0
       - name: Dispatch and await sanitized private corpus validation
         run: |
-          args=(--mode dispatch --backend gopurs --asset-pattern 'gopurs-*-linux-amd64')
+          args=(
+            --mode dispatch
+            --backend gopurs
+            --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+            --asset-pattern 'gopurs-*-linux-amd64'
+          )
           if [[ "$GOPURS_RELEASE_FULL" == "true" ]]; then
             args+=(--artifact-prefix candidate-linux-amd64)
           else

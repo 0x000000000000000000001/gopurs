@@ -128,7 +128,7 @@ workspace:
       ref: 10da6278b9f4a4b6e61b817367d69b90a40224f7
     node-fs:
       git: https://github.com/0x000000000000000000001/gopurs-node-fs.git
-      ref: a3832fbad51f12ff1b70809d49da738c005ef5bf
+      ref: bc5b64ec8276fa006af9743fd0ec4dc85228fbc4
     node-http:
       git: https://github.com/0x000000000000000000001/gopurs-node-http.git
       ref: 4b0b14e72282d30c48a13e6c618b0b788b9dfef8
@@ -236,7 +236,7 @@ workspace:
 | `lazy` | [gopurs-lazy](https://github.com/0x000000000000000000001/gopurs-lazy) | `0e2bd49eb84e` |
 | `node-buffer` | [gopurs-node-buffer](https://github.com/0x000000000000000000001/gopurs-node-buffer) | `bc74e0a16c0a` |
 | `node-event-emitter` | [gopurs-node-event-emitter](https://github.com/0x000000000000000000001/gopurs-node-event-emitter) | `10da6278b9f4` |
-| `node-fs` | [gopurs-node-fs](https://github.com/0x000000000000000000001/gopurs-node-fs) | `a3832fbad51f` |
+| `node-fs` | [gopurs-node-fs](https://github.com/0x000000000000000000001/gopurs-node-fs) | `bc5b64ec8276` |
 | `node-http` | [gopurs-node-http](https://github.com/0x000000000000000000001/gopurs-node-http) | `4b0b14e72282` |
 | `node-net` | [gopurs-node-net](https://github.com/0x000000000000000000001/gopurs-node-net) | `96ee9ce679b6` |
 | `node-path` | [gopurs-node-path](https://github.com/0x000000000000000000001/gopurs-node-path) | `bc938a7bc812` |
