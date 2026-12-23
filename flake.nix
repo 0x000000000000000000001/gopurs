@@ -60,6 +60,7 @@
             name = "gopurs-application";
             packages = [
               self.packages.${system}.gopurs
+              self.packages.${system}.purs-official
               pkgs.spago-bin.spago-1_0_3
               toolchains.nodejs
               toolchains.go
@@ -67,12 +68,13 @@
             ];
             GOTOOLCHAIN = "local";
             shellHook = ''
-              echo "gopurs application: autonomous gopurs (embedded mu), Go 1.27.5, Node 24.8.0, Spago 1.0.3"
+              echo "gopurs application: autonomous gopurs (embedded mu), Go 1.27.5, Node 24.8.0, Spago 1.0.3, stock purs 0.15.16"
             '';
           };
           default = pkgs.mkShell {
             name = "gopurs";
             packages = [
+              self.packages.${system}.purs-official
               pkgs.spago-bin.spago-1_0_3
               pkgs.purs-tidy
               pkgs.purescript-language-server

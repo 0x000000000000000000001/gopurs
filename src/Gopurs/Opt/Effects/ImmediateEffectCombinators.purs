@@ -158,7 +158,7 @@ emitWith executeNested translate context nextId expression = do
           valRes = translate (pureContext context) (actThunk.nextId + 1) valExpr
           valName = "__eff_vl_" <> show valRes.nextId
           valBoxed = boxGoExpr context.codegenStateRef context.modNameStr valRes.expr valRes.exprType
-          runStmt = StmtLeaf (GoMutate "_" (executeIfOpaque action (GoVar actName)))
+          runStmt = StmtLeaf (GoMutate "_" (applyBoxed (GoVar actName) [ unitValue ]))
         in
           Just
             { stmts: actThunk.stmts <> StmtLeaf (GoAssign actName actBoxed) <> valRes.stmts <> StmtLeaf (GoAssign valName valBoxed) <> runStmt
@@ -285,7 +285,7 @@ emitWith executeNested translate context nextId expression = do
               cBox = boxGoExpr context.codegenStateRef context.modNameStr rC.expr rC.exprType
             in
               { pre: rC.stmts <> StmtLeaf (GoAssign cVar cBox)
-              , condRes: { stmts: StmtEmpty, expr: executeIfOpaque condArg (GoVar cVar), exprType: TypeValue, nextId: rC.nextId + 1 }
+              , condRes: { stmts: StmtEmpty, expr: applyBoxed (GoVar cVar) [ unitValue ], exprType: TypeValue, nextId: rC.nextId + 1 }
               }
         condBool = coerceGoExpr context.codegenStateRef context.modNameStr condPrep.condRes.expr condPrep.condRes.exprType TypeBool
         bodyPrep =
@@ -298,7 +298,7 @@ emitWith executeNested translate context nextId expression = do
               bBox = boxGoExpr context.codegenStateRef context.modNameStr rB.expr rB.exprType
             in
               { pre: rB.stmts <> StmtLeaf (GoAssign bVar bBox)
-              , bodyRes: { stmts: StmtEmpty, expr: executeIfOpaque bodyArg (GoVar bVar), exprType: TypeValue, nextId: rB.nextId + 1 }
+              , bodyRes: { stmts: StmtEmpty, expr: applyBoxed (GoVar bVar) [ unitValue ], exprType: TypeValue, nextId: rB.nextId + 1 }
               }
         loopBody =
           flattenStmts condPrep.condRes.stmts
@@ -325,7 +325,7 @@ emitWith executeNested translate context nextId expression = do
               bBox = boxGoExpr context.codegenStateRef context.modNameStr rB.expr rB.exprType
             in
               { pre: rB.stmts <> StmtLeaf (GoAssign bVar bBox)
-              , bodyRes: { stmts: StmtEmpty, expr: executeIfOpaque bodyArg (GoVar bVar), exprType: TypeValue, nextId: rB.nextId + 1 }
+              , bodyRes: { stmts: StmtEmpty, expr: applyBoxed (GoVar bVar) [ unitValue ], exprType: TypeValue, nextId: rB.nextId + 1 }
               }
         doneBool = coerceGoExpr context.codegenStateRef context.modNameStr bodyPrep.bodyRes.expr bodyPrep.bodyRes.exprType TypeBool
         loopBody =
@@ -442,7 +442,7 @@ emitApplyPair executeNested translate context nextId keepFirst actA actB =
       resA = executeAction executeNested translate context (thunkB.nextId + 1) actA
       aName = "__eff_apA_" <> show resA.nextId
       aBoxed = boxGoExpr context.codegenStateRef context.modNameStr resA.expr resA.exprType
-      runB = executeIfOpaque actB (GoVar bThunkName)
+      runB = applyBoxed (GoVar bThunkName) [ unitValue ]
     in
       if keepFirst then
         Just

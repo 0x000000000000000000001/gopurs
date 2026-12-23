@@ -1,5 +1,5 @@
 // Handwritten FFI for Gopurs.Frontend.MuHost; keep in sync with MuHost.purs.
-use purust_core::{Func1, Func2, Value};
+use purust_core::{Func1, Func2, RawString, Value};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1508,28 +1508,59 @@ pub fn joinInts(sep: &str, xs: &[i64]) -> String {
     out
 }
 
-pub fn escapeJsonString(s: &str) -> String {
-    let bytes = s.as_bytes();
-    if !bytes.iter().any(|&c| c < 0x20 || c == b'"' || c == b'\\') {
-        return s.to_owned();
+pub fn escapeJsonString(s: &RawString) -> String {
+    let raw = s.as_str();
+    let bytes = raw.as_bytes();
+    if raw.is_ascii() && !bytes.iter().any(|&c| c < 0x20 || c == b'"' || c == b'\\') {
+        return raw.to_owned();
     }
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(s.len() + 8);
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let b = c as u8;
+    let units: Vec<u16> = raw.chars().map(purust_core::purust_char_to_code_unit).collect();
+    let mut out = String::with_capacity(raw.len() + 8);
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i];
+        match u {
+            0x22 => out.push_str("\\\""),
+            0x5c => out.push_str("\\\\"),
+            0x0a => out.push_str("\\n"),
+            0x0d => out.push_str("\\r"),
+            0x09 => out.push_str("\\t"),
+            0x00..=0x1f => {
                 out.push_str("\\u00");
-                out.push(HEX[(b >> 4) as usize] as char);
-                out.push(HEX[(b & 0x0f) as usize] as char);
+                out.push(HEX[((u >> 4) & 0xf) as usize] as char);
+                out.push(HEX[(u & 0xf) as usize] as char);
             }
-            c => out.push(c),
+            0xd800..=0xdbff => {
+                if i + 1 < units.len() && (0xdc00..=0xdfff).contains(&units[i + 1]) {
+                    let lo = units[i + 1];
+                    let cp = 0x10000 + (((u as u32) - 0xd800) << 10) + ((lo as u32) - 0xdc00);
+                    if let Some(ch) = char::from_u32(cp) {
+                        out.push(ch);
+                    }
+                    i += 2;
+                    continue;
+                }
+                out.push_str("\\u");
+                out.push(HEX[((u >> 12) & 0xf) as usize] as char);
+                out.push(HEX[((u >> 8) & 0xf) as usize] as char);
+                out.push(HEX[((u >> 4) & 0xf) as usize] as char);
+                out.push(HEX[(u & 0xf) as usize] as char);
+            }
+            0xdc00..=0xdfff => {
+                out.push_str("\\u");
+                out.push(HEX[((u >> 12) & 0xf) as usize] as char);
+                out.push(HEX[((u >> 8) & 0xf) as usize] as char);
+                out.push(HEX[((u >> 4) & 0xf) as usize] as char);
+                out.push(HEX[(u & 0xf) as usize] as char);
+            }
+            _ => {
+                if let Some(ch) = char::from_u32(u as u32) {
+                    out.push(ch);
+                }
+            }
         }
+        i += 1;
     }
     out
 }

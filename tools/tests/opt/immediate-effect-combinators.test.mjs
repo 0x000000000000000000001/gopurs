@@ -129,6 +129,16 @@ const translate = (ctx) => (id) => (expression) => {
       nextId: id + 1,
     };
   }
+  if (node instanceof S.Let) {
+    assert.equal(ctx.options.inEffectBlock, false, "non-repeatable/non-inert Let effect must translate as a thunk");
+    const label = node.value2.value1.value0.value0;
+    return {
+      stmts: new StmtLeaf(Go.rawGo(`trace = append(trace, "let-setup:${label}")`)),
+      expr: Go.rawGo(`mkAction("${label}")`),
+      exprType: Go.TypeValue.value,
+      nextId: id + 1,
+    };
+  }
   throw new Error(`Unexpected node in test translator: ${node.constructor.name}`);
 };
 
@@ -327,4 +337,34 @@ func TestEffectCombinatorsDirect(t *testing.T) {
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("Let-wrapped Effect/ST actions evaluated in pure context are always invoked as thunks", () => {
+  const letEffect = (label) => e(new S.Let(new Just("setup"), 1, str(label), pureInt(1)));
+
+  const stWhile = renderImmediate(
+    app(qvar("Control.Monad.ST.Internal", "while"), [letEffect("wcond"), letEffect("wbody")]),
+  );
+  assert.match(
+    stWhile,
+    /for \{[\s\S]*gopurs_runtime\.Apply\(stWhile_c_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*_ = gopurs_runtime\.Apply\(stWhile_b_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*\}/,
+  );
+
+  const stUntil = renderImmediate(app(qvar("Control.Monad.ST.Internal", "until"), [letEffect("ubody")]));
+  assert.match(stUntil, /gopurs_runtime\.Apply\(stUntil_b_\d+, gopurs_runtime\.Value\{\}\)/);
+
+  const voidLeftLet = renderImmediate(
+    app(qvar("Data.Functor", "voidLeft"), [dictFunctorEff, letEffect("vl"), str("val:keep")]),
+  );
+  assert.match(voidLeftLet, /gopurs_runtime\.Apply\(__eff_vla_\d+, gopurs_runtime\.Value\{\}\)/);
+
+  const applyFirstLetB = renderImmediate(
+    app(qvar("Control.Apply", "applyFirst"), [dictApplyEff, defer(pushEff("a")), letEffect("apb")]),
+  );
+  assert.match(applyFirstLetB, /gopurs_runtime\.Apply\(__eff_apB_\d+, gopurs_runtime\.Value\{\}\)/);
+
+  const applySecondLetB = renderImmediate(
+    app(qvar("Control.Apply", "applySecond"), [dictApplyEff, defer(pushEff("a")), letEffect("apb2")]),
+  );
+  assert.match(applySecondLetB, /gopurs_runtime\.Apply\(__eff_apB_\d+, gopurs_runtime\.Value\{\}\)/);
 });

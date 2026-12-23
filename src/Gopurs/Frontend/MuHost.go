@@ -1303,7 +1303,7 @@ func EscapeJsonString(s string) string {
 	needsEscape := false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if c < 0x20 || c == '"' || c == '\\' {
+		if c < 0x20 || c == '"' || c == '\\' || (c == 0xED && i+2 < len(s) && s[i+1] >= 0xA0 && s[i+1] <= 0xBF && s[i+2] >= 0x80 && s[i+2] <= 0xBF) {
 			needsEscape = true
 			break
 		}
@@ -1332,6 +1332,14 @@ func EscapeJsonString(s string) string {
 				b.WriteString(`\u00`)
 				b.WriteByte(hexChars[c>>4])
 				b.WriteByte(hexChars[c&0x0f])
+			} else if c == 0xED && i+2 < len(s) && s[i+1] >= 0xA0 && s[i+1] <= 0xBF && s[i+2] >= 0x80 && s[i+2] <= 0xBF {
+				cp := (uint32(c&0x0f) << 12) | (uint32(s[i+1]&0x3f) << 6) | uint32(s[i+2]&0x3f)
+				b.WriteString(`\u`)
+				b.WriteByte(hexChars[(cp>>12)&0x0f])
+				b.WriteByte(hexChars[(cp>>8)&0x0f])
+				b.WriteByte(hexChars[(cp>>4)&0x0f])
+				b.WriteByte(hexChars[cp&0x0f])
+				i += 2
 			} else {
 				b.WriteByte(c)
 			}

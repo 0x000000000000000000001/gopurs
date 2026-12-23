@@ -60,7 +60,8 @@ From your application directory, use the checkout path instead:
 nix develop /path/to/gopurs#application
 ```
 
-This shell provides `gopurs` (with embedded `mu`), Spago `1.0.3`, Node.js
+This shell provides `gopurs` (with embedded `mu`), Spago `1.0.3`, stock
+`purs` `0.15.16` (for Spago metadata commands such as `spago fetch`), Node.js
 `24.8.0`, Go `1.27.5` and Git, and sets `GOTOOLCHAIN=local`. Follow the
 [quickstart](quickstart.md) to configure the application and its Go library
 ports. The default `nix develop` shell also provides editor servers, formatters
@@ -74,11 +75,12 @@ Enter the compiler development shell with:
 nix develop
 ```
 
-The shell provides Go `1.27.5`, Node `24.8.0`, Spago `1.0.3`, `purs-tidy`,
-`purescript-language-server`, `esbuild`, `gopls`, Git, Python 3 and
-`nixpkgs-fmt`. It exports `GOPURS_OFFICIAL_PURS` pointing at prebuilt upstream
-PureScript `0.15.16` (used for building the JavaScript host bundle and running
-JavaScript semantic oracle tests) and disables automatic Go toolchain downloads
+The shell provides Go `1.27.5`, Node `24.8.0`, Spago `1.0.3`, stock `purs`
+`0.15.16`, `purs-tidy`, `purescript-language-server`, `esbuild`, `gopls`, Git,
+Python 3 and `nixpkgs-fmt`. It puts stock PureScript `0.15.16` on `PATH` (for
+`spago fetch` and editor tooling), exports `GOPURS_OFFICIAL_PURS` pointing at
+that same binary (for building the JavaScript host bundle and running
+JavaScript semantic oracle tests), and disables automatic Go toolchain downloads
 with `GOTOOLCHAIN=local`.
 
 The compiler's own JavaScript host build uses upstream PureScript `0.15.16` and
