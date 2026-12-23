@@ -8,7 +8,7 @@ already uses gopurs and you are changing compiler versions, see
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.7.0`.
+`gopurs@1.8.0`.
 <!-- gopurs:source-version:end -->
 
 ## From a JavaScript project
@@ -74,7 +74,7 @@ Install the standalone native binary (only Go `1.27+` is needed alongside it):
 
 <!-- gopurs:install:start -->
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.7.0 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.8.0 sh
 gopurs --version
 ```
 <!-- gopurs:install:end -->
@@ -87,7 +87,7 @@ application reaches inside the `workspace` section of `spago.yaml` (see the
 `extraPackages` block):
 
 <!-- gopurs:libraries:start -->
-These revisions come from the [source manifest for `v1.7.0`](https://github.com/0x000000000000000000001/gopurs/blob/v1.7.0/bootstrap-sources.json).
+These revisions come from the [source manifest for `v1.8.0`](https://github.com/0x000000000000000000001/gopurs/blob/v1.8.0/bootstrap-sources.json).
 
 ```yaml
   extraPackages:

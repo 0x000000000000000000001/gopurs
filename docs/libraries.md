@@ -8,7 +8,7 @@
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.7.0`.
+`gopurs@1.8.0`.
 <!-- gopurs:source-version:end -->
 
 ## How to wire libraries in your project
@@ -38,7 +38,7 @@ Clone the needed `gopurs-*` repositories beside your project and point `workspac
 ## Available `gopurs-*` ports
 
 <!-- gopurs:libraries-catalog:start -->
-Pinned revisions for `v1.7.0` from [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/v1.7.0/bootstrap-sources.json) (52 ports):
+Pinned revisions for `v1.8.0` from [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/v1.8.0/bootstrap-sources.json) (52 ports):
 
 <details>
 <summary>Copy-pasteable <code>workspace.extraPackages</code> snippet (all 52 ports)</summary>

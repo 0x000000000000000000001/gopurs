@@ -6,6 +6,39 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0]
+
+Minor release on top of `1.7.0` introducing automatic 3-tier adaptive CPU/GPU execution routing (`AutoPar`, `AutoGpu`, `ForkJoinRec`, `ParParallel`), zero-allocation owned array and constant CAF pipelines, codegen and optimizer soundness fixes for recursive direct-effect workers, closure hoisting, and uncurried abstractions inside workers, plus strengthened CI verification.
+
+### Adaptive Parallelism & GPU Routing
+
+- **3-tier CPU/GPU routing (`Gopurs.Intrinsics.ArrayIntrinsics.{AutoPar,AutoGpu,ExplainRouting}`, `Gopurs.Runtime.Gpu`, `runtime/array_par.go`):**
+  - Automatically parallelize eligible pure `Data.Array` maps, folds, `ST.run` array loops, and pure `Control.Parallel` `Aff` array traversals (`Gopurs.Intrinsics.ParParallel`) across Go goroutines with `go test -race` safety.
+  - Plan eligible Tier-3 WGSL compute kernels via pinned `purwgsl-kernel` (`02e55039379c`, `subdir: kernel`) with zero-CGo runtime dispatch, `--no-gpu` zero-overhead opt-out, `--explain-routing` diagnostics, and automatic CPU fallback.
+  - Lower pure divide-and-conquer self-recursive workers to bounded-depth goroutine fork-join (`Gopurs.Opt.Calls.ForkJoinRec`) and support native unboxed `Float32` storage for dense numeric pipelines.
+
+### Array, Record & Compiler Optimizations
+
+- **Zero-allocation array pipelines and constant CAFs (`Gopurs.Opt.Linear.OwnedArrayPipelines`, `Gopurs.Opt.Linear.ConstArrayCafs`):**
+  - Reuse uniquely owned slices in place (`__own` companions and local fresh-buffer `updateAt`) while preserving persistent semantics under aliasing.
+  - Emit on-demand native typed companions (`___nat`) for same-module constant array and record CAFs, and eliminate intermediate `GoSpineArg` wrapper allocations in `Gopurs.Codegen.CallAnalysis`.
+
+### Codegen & Optimizer Correctness Fixes
+
+- **Recursive direct-effect workers (`Gopurs.Codegen.BindingExprs.Recursive`):**
+  - Keep `Call_` bindings and pre-declared local `Exec_local_` variables in scope when recursive `Effect`/`ST` workers make non-immediate recursive calls inside callback or thunk branches (`tools/tests/codegen/direct-effect-recursive-non-immediate.test.mjs`).
+- **Closure capture analysis (`Gopurs.Opt.Calls.ClosureCoalesce.Hoist`):**
+  - Track `GoRef (LocalReference _)` references in closure capture and non-escaping analyses so hoisted scalar-capture closures never drop referenced local worker variables.
+- **Uncurried abstractions inside workers (`Gopurs.Codegen.FunctionExprs`, `Gopurs.Codegen.BindingExprs`):**
+  - Restrict top-level `Call_<mod>_<name>` lifting of `UncurriedAbs` (`mkFn2`..`mkFn10`) to true zero-capture top-level bindings (`depth == 0`, empty `bound`, not already in `moduleFunctions`), and reset `depth` and `tcoIdent` in partial constructor/worker inlining (`tools/tests/codegen/uncurried-abs-in-worker.test.mjs`).
+
+### CI, Packaging & Ecosystem Pins
+
+- **Frontend (`mu` `619de3145f23e171a0723da2a13bd67f2120a3e7`) & Optimizer (`purescript-backend-optimizer` `b3244b25810a4cb96c377eae5949c5d946c5518f`).**
+- **Rust bootstrap host (`purust` `v1.0.0`, `bd66c3adb56bbb83d39f763486b4efef34285a8c`) & WGSL kernel library (`purwgsl-kernel`, `02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).**
+- **CI guardrails (`.github/workflows/{ci,publish}.yml`, `tools/build/emit-go-probe-output.mjs`, `tools/ci/private-corpus-gate.mjs`):**
+  - Verify a full `go build ./main` + `--version` on the 614-module self-compiled compiler corpus in CI (`--verify-build`), add optional sanitized external validation gating ahead of draft release and publication, and align `polypurs` benchmark guardrails and `docs/internals/module-map.md` (297/297 modules).
+
 ## [1.7.0]
 
 Minor release on top of `1.6.0` transitioning the shipped standalone `gopurs` native compiler binary to the Rust-compiled host (built with `purust` and linked in-process with the Go `c-archive` helpers), adding persistent array/HAMT map and string rope/builder runtime optimizations, saturated `ArrayConcat` and `ArrayEquality` codegen intrinsics, CoW/hardlink compiler binary digest caching, updated `mu` and `purescript-backend-optimizer` pins, and 3-platform Rust-hosted CI qualification.
