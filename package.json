@@ -131,7 +131,7 @@
     "test:race": "node --test tools/tests/runtime/concurrency-race.test.mjs",
     "test:identity": "node --test tools/tests/harness/check-output-identity.test.mjs",
     "check:identity": "node tools/checks/check-output-identity.mjs",
-    "check:conventions": "node tools/checks/check-conventions.mjs",
+    "check:conventions": "node tools/checks/check-conventions.mjs --source-only",
     "check:bench-guard": "node tools/ci/benchmark-guard.mjs",
     "prepare": "npm run build",
     "docs:sync": "node tools/checks/sync-docs.mjs --write",

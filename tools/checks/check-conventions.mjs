@@ -21,6 +21,16 @@ const DEFAULT_MAX_FUNCTION_LINES = 120;
 const GENERATED_FFI_STEMS = new Set(["src/Gopurs/Runtime/Source"]);
 const IGNORED_DIRS = new Set(["node_modules", ".spago", "output", "output-test", ".git", "target", ".gopurs-cache"]);
 
+// Upstream test fixtures that intentionally embed U+2014 as UTF-8 test payloads,
+// C2SP Rekor signed-note delimiters, or self-tests asserting em-dash rejection.
+const EM_DASH_ALLOWED_TEST_FIXTURES = new Set([
+  "runtime/persistent_map_and_array_test.go",
+  "tools/tests/harness/check-docs.test.mjs",
+  "tools/tests/harness/release-npm-provenance.test.mjs",
+  "tools/tests/harness/release-prepare-readme.test.mjs",
+  "tools/tests/opt/string-split-fold.test.mjs",
+]);
+
 const SKIP_KEYWORDS = new Set([
   "module",
   "import",
@@ -99,26 +109,183 @@ function lineCount(source) {
   return source.endsWith("\n") ? lines.length - 1 : lines.length;
 }
 
-function moduleNameOf(source) {
-  return source.match(/^module\s+([\w.]+)/m)?.[1] ?? "<unknown>";
+const OPERATOR_SYMBOL_CHARS = new Set("!#$%&*+./<=>?@\\^|~:-".split(""));
+
+// PureScript-aware lexical line scanner tracking nested `{- ... -}` block
+// comments, `--` line comments, triple-quoted `"""..."""` multiline strings,
+// double-quoted strings (including backslash line gaps), and char literals.
+function scanPureScriptLines(source) {
+  const rawLines = source.split("\n");
+  const scanned = [];
+  let blockCommentDepth = 0;
+  let inTripleString = false;
+  let inStringGap = false;
+
+  for (let index = 0; index < rawLines.length; index += 1) {
+    const line = rawLines[index];
+    const startedInBlockComment = blockCommentDepth > 0;
+    const startedInTripleString = inTripleString;
+    const startedInStringGap = inStringGap;
+    let code = "";
+    let i = 0;
+
+    if (inStringGap) {
+      while (i < line.length && (line[i] === " " || line[i] === "\t")) i += 1;
+      if (i < line.length && line[i] === "\\") {
+        i += 1;
+        inStringGap = false;
+        // Continue scanning the rest of the double-quoted string on this line.
+        while (i < line.length) {
+          if (line[i] === "\\") {
+            if (line.slice(i + 1).trim() === "") {
+              inStringGap = true;
+              i = line.length;
+              break;
+            }
+            i += 2;
+            continue;
+          }
+          if (line[i] === '"') {
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+      } else {
+        inStringGap = false;
+      }
+    }
+
+    while (i < line.length) {
+      if (blockCommentDepth > 0) {
+        if (line[i] === "{" && line[i + 1] === "-") {
+          blockCommentDepth += 1;
+          i += 2;
+          continue;
+        }
+        if (line[i] === "-" && line[i + 1] === "}") {
+          blockCommentDepth -= 1;
+          i += 2;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+
+      if (inTripleString) {
+        if (line[i] === '"' && line[i + 1] === '"' && line[i + 2] === '"') {
+          let run = 3;
+          while (i + run < line.length && line[i + run] === '"' && run < 5) run += 1;
+          i += run;
+          inTripleString = false;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+
+      // Start of nested block comment `{-`
+      if (line[i] === "{" && line[i + 1] === "-") {
+        blockCommentDepth = 1;
+        code += "  ";
+        i += 2;
+        continue;
+      }
+
+      // Line comment `--` (not part of an operator symbol like `-->` or `<--`)
+      if (line[i] === "-" && line[i + 1] === "-") {
+        const prev = i > 0 ? line[i - 1] : "";
+        const next = i + 2 < line.length ? line[i + 2] : "";
+        if (!OPERATOR_SYMBOL_CHARS.has(prev) && !OPERATOR_SYMBOL_CHARS.has(next)) {
+          break;
+        }
+      }
+
+      // Triple-quoted multiline string `"""..."""`
+      if (line[i] === '"' && line[i + 1] === '"' && line[i + 2] === '"') {
+        inTripleString = true;
+        code += '""';
+        i += 3;
+        continue;
+      }
+
+      // Regular double-quoted string `"..."` (with `\` escapes and line gaps)
+      if (line[i] === '"') {
+        code += '""';
+        i += 1;
+        while (i < line.length) {
+          if (line[i] === "\\") {
+            if (line.slice(i + 1).trim() === "") {
+              inStringGap = true;
+              i = line.length;
+              break;
+            }
+            i += 2;
+            continue;
+          }
+          if (line[i] === '"') {
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+
+      // Character literal (only when `'` is not an identifier prime suffix like `go'`)
+      if (line[i] === "'" && (i === 0 || !/[A-Za-z0-9_']/.test(line[i - 1]))) {
+        const charMatch = line.slice(i).match(/^'(?:\\(?:x[0-9a-fA-F]{1,6}|.)|[^'\\])'/);
+        if (charMatch) {
+          code += "''";
+          i += charMatch[0].length;
+          continue;
+        }
+      }
+
+      code += line[i];
+      i += 1;
+    }
+
+    scanned.push({
+      raw: line,
+      code,
+      startedInBlockComment,
+      startedInTripleString,
+      startedInStringGap,
+    });
+  }
+  return scanned;
 }
 
-function importsOf(source) {
-  return [...source.matchAll(/^import\s+([\w.]+)/gm)].map((match) => ({
-    name: match[1],
-    line: source.slice(0, match.index).split("\n").length,
-  }));
+function moduleNameOf(scannedLines) {
+  for (const line of scannedLines) {
+    if (line.startedInTripleString || line.startedInStringGap) continue;
+    const match = line.code.match(/^module\s+([\w.]+)/);
+    if (match) return match[1];
+  }
+  return "<unknown>";
 }
 
-function hasForeignImport(source) {
-  return /^foreign\s+import\s+(?!data\b)/m.test(source);
+function importsOf(scannedLines) {
+  const found = [];
+  for (let i = 0; i < scannedLines.length; i += 1) {
+    const line = scannedLines[i];
+    if (line.startedInTripleString || line.startedInStringGap) continue;
+    const match = line.code.match(/^import\s+([\w.]+)/);
+    if (match) found.push({ name: match[1], line: i + 1 });
+  }
+  return found;
 }
 
-function declarationsOf(source) {
-  const lines = source.split("\n");
+function hasForeignImport(scannedLines) {
+  return scannedLines.some(
+    (line) => !line.startedInTripleString && !line.startedInStringGap && /^foreign\s+import\s+(?!data\b)/.test(line.code),
+  );
+}
+
+function declarationsOf(scannedLines) {
   const found = [];
   let current = null;
-  let blockComment = false;
 
   const close = () => {
     if (current === null) return;
@@ -130,36 +297,39 @@ function declarationsOf(source) {
     current = null;
   };
 
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const trimmed = line.trim();
+  for (let index = 0; index < scannedLines.length; index += 1) {
+    const { raw, code, startedInBlockComment, startedInTripleString, startedInStringGap } = scannedLines[index];
 
-    if (blockComment) {
-      if (line.includes("-}")) blockComment = false;
-      continue;
-    }
-    if (trimmed === "") continue;
-    if (line.trimStart().startsWith("{-") && !line.includes("-}")) {
-      blockComment = true;
-      if (!/^\s/.test(line)) close();
-      continue;
-    }
-    if (/^\s/.test(line)) {
+    if (startedInTripleString || startedInStringGap) {
       if (current !== null) current.lastContent = index + 1;
       continue;
     }
-    if (line.startsWith("--") || line.startsWith("|")) {
+
+    const trimmed = code.trim();
+    if (trimmed === "") {
+      if (!startedInBlockComment && (raw.startsWith("--") || raw.startsWith("{-"))) {
+        close();
+      }
+      continue;
+    }
+
+    if (/^\s/.test(code)) {
+      if (current !== null) current.lastContent = index + 1;
+      continue;
+    }
+
+    if (code.startsWith("|")) {
       close();
       continue;
     }
 
-    const keyword = line.match(/^([a-z]+)/)?.[1];
+    const keyword = code.match(/^([a-z]+)/)?.[1];
     if (keyword && SKIP_KEYWORDS.has(keyword)) {
       close();
       continue;
     }
 
-    const nameMatch = line.match(/^([A-Za-z_][\w']*|\([^)]*\))/);
+    const nameMatch = code.match(/^([A-Za-z_][\w']*|\([^)]*\))/);
     if (!nameMatch) {
       close();
       continue;
@@ -257,11 +427,12 @@ export function checkConventions({ root = DEFAULT_ROOT, updateBaseline = false, 
   for (const file of pursFiles) {
     const source = readFileSync(file, "utf8");
     const relPath = rel(file);
-    const modName = moduleNameOf(source);
+    const scanned = scanPureScriptLines(source);
+    const modName = moduleNameOf(scanned);
     const size = lineCount(source);
-    const decls = declarationsOf(source);
-    const imports = importsOf(source);
-    modules.push({ rel: relPath, source, modName, size, decls, imports });
+    const decls = declarationsOf(scanned);
+    const imports = importsOf(scanned);
+    modules.push({ rel: relPath, source, scanned, modName, size, decls, imports });
 
     if (size > moduleLimit) {
       const allowed = baselineModules[relPath];
@@ -326,10 +497,12 @@ export function checkConventions({ root = DEFAULT_ROOT, updateBaseline = false, 
   };
   const foreignStems = new Set();
   for (const mod of modules) {
-    if (!hasForeignImport(mod.source)) continue;
+    if (!hasForeignImport(mod.scanned)) continue;
     const stem = mod.rel.slice(0, -".purs".length);
     foreignStems.add(stem);
-    if (sourceOnly && GENERATED_FFI_STEMS.has(stem)) continue;
+    const anyGeneratedPresent =
+      companions.js.has(`${stem}.js`) || companions.go.has(`${stem}.go`) || companions.rs.has(`${stem}.rs`);
+    if (sourceOnly && GENERATED_FFI_STEMS.has(stem) && !anyGeneratedPresent) continue;
     for (const ext of ["js", "go", "rs"]) {
       if (!companions[ext].has(`${stem}.${ext}`)) {
         reportError(mod.rel, 1, "ffi-parity", `missing ${ext.toUpperCase()} host companion ${stem}.${ext}`);
@@ -350,16 +523,20 @@ export function checkConventions({ root = DEFAULT_ROOT, updateBaseline = false, 
     }
   }
 
-  // 7. Zero em-dashes in source code, core runtime, non-test tools, and docs
+  // 7. Zero em-dashes in source code, runtime (including tests), tools (including
+  // tests), docs, and root markdown reports/scripts.
+  const rootDocsAndScripts = readdirSync(repoRoot, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && (entry.name.endsWith(".md") || entry.name.endsWith(".sh")))
+    .map((entry) => join(repoRoot, entry.name))
+    .sort((a, b) => a.localeCompare(b));
+
   const emDashFiles = [
     ...walk(srcRoot, { extensions: [".purs", ".js", ".go", ".rs"] }),
-    ...walk(join(repoRoot, "runtime"), { extensions: [".go"] }).filter((f) => !f.endsWith("_test.go")),
-    ...walk(toolsRoot, { extensions: [".mjs", ".go", ".sh", ".md"] }).filter((f) => !rel(f).startsWith("tools/tests/")),
+    ...walk(join(repoRoot, "runtime"), { extensions: [".go"] }),
+    ...walk(toolsRoot, { extensions: [".mjs", ".go", ".sh", ".md"] }),
     ...walk(join(repoRoot, "docs"), { extensions: [".md"] }),
-    ...["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"]
-      .map((name) => join(repoRoot, name))
-      .filter(existsSync),
-  ].filter((f) => !lstatSync(f).isSymbolicLink());
+    ...rootDocsAndScripts,
+  ].filter((f) => !lstatSync(f).isSymbolicLink() && !EM_DASH_ALLOWED_TEST_FIXTURES.has(rel(f)));
 
   for (const file of emDashFiles) {
     const source = readFileSync(file, "utf8");

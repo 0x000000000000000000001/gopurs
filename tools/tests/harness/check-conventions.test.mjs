@@ -83,3 +83,104 @@ test("check-conventions catches module size, function size, FFI parity, layer, s
     assert.ok(rules.has(expected), `expected rule ${expected} in ${JSON.stringify(result.errors)}`);
   }
 });
+
+test("check-conventions tracks triple-quoted strings, nested block comments, report/test em-dashes, and --source-only", (t) => {
+  const { dir, put } = makeMiniRepo(t);
+
+  // 1. Triple-quoted multiline string with col-0 embedded code (exceeds function limit 10,
+  // and contains col-0 `import Main` and `foreign import` that must NOT trigger false errors).
+  const tripleBody = [
+    "module Gopurs.Runtime.Embedded where",
+    "",
+    "embeddedCode :: String",
+    "embeddedCode =",
+    '  """package embedded',
+    "import Main",
+    "foreign import notReal :: Int -> Int",
+    ...Array.from({ length: 10 }, (_, i) => `func helper${i}() {}`),
+    '"""',
+    "",
+  ].join("\n");
+  put("src/Gopurs/Runtime/Embedded.purs", tripleBody);
+
+  // 2. Nested block comments containing `foreign import` and `import Main` must be ignored.
+  put(
+    "src/Gopurs/Ast/NestedComment.purs",
+    [
+      "module Gopurs.Ast.NestedComment where",
+      "{- outer comment",
+      "  {- inner nested comment -}",
+      "  foreign import phantom :: Int -> Int",
+      "  import Main",
+      "-}",
+      "ok :: Int",
+      "ok = 1",
+      "",
+    ].join("\n"),
+  );
+
+  // 3. Em-dashes in root reports, root shell scripts, tools/tests/, and runtime/*_test.go
+  put("SUMMARY.md", "# Summary\n\nBad em-dash \u2014 in report.\n");
+  put("CACHE_RACE_REPORT.md", "# Report\n\nBad em-dash \u2014 here.\n");
+  put("bench.sh", "#!/usr/bin/env bash\n# Bad em-dash \u2014 in script\n");
+  put("tools/tests/sample.test.mjs", "// Bad em-dash \u2014 in test\n");
+  put("runtime/sample_test.go", "package gopurs_runtime\n// Bad em-dash \u2014 in runtime test\n");
+
+  // 4. Fresh-clone generated Runtime/Source.purs with no generated companions
+  put(
+    "src/Gopurs/Runtime/Source.purs",
+    "module Gopurs.Runtime.Source where\nforeign import runtimeGoCode :: String\n",
+  );
+
+  const resSourceOnly = checkConventions({ root: dir, sourceOnly: true });
+  // Must detect oversized embeddedCode (13 lines > limit 10)
+  assert.ok(
+    resSourceOnly.errors.some(
+      (e) => e.file === "src/Gopurs/Runtime/Embedded.purs" && e.rule === "function-size" && e.message.includes("embeddedCode"),
+    ),
+    `expected function-size error for triple-quoted embeddedCode, got ${JSON.stringify(resSourceOnly.errors)}`,
+  );
+  // Must NOT report false ffi-parity or layer-import for triple-quoted or nested-commented code
+  assert.equal(
+    resSourceOnly.errors.filter((e) => e.file === "src/Gopurs/Runtime/Embedded.purs" && e.rule !== "function-size").length,
+    0,
+    `unexpected false positives in Embedded.purs: ${JSON.stringify(resSourceOnly.errors)}`,
+  );
+  assert.equal(
+    resSourceOnly.errors.filter((e) => e.file === "src/Gopurs/Ast/NestedComment.purs").length,
+    0,
+    `unexpected false positives in NestedComment.purs: ${JSON.stringify(resSourceOnly.errors)}`,
+  );
+  // Must NOT report ffi-parity for unbuilt Runtime/Source.purs under --source-only
+  assert.equal(
+    resSourceOnly.errors.filter((e) => e.file === "src/Gopurs/Runtime/Source.purs").length,
+    0,
+    `--source-only should defer absent generated Runtime/Source companions: ${JSON.stringify(resSourceOnly.errors)}`,
+  );
+  // Must catch em-dashes in all 5 newly covered locations
+  const emDashFiles = new Set(resSourceOnly.errors.filter((e) => e.rule === "em-dash").map((e) => e.file));
+  for (const expectedFile of [
+    "SUMMARY.md",
+    "CACHE_RACE_REPORT.md",
+    "bench.sh",
+    "tools/tests/sample.test.mjs",
+    "runtime/sample_test.go",
+  ]) {
+    assert.ok(emDashFiles.has(expectedFile), `expected em-dash error for ${expectedFile}, got ${[...emDashFiles]}`);
+  }
+
+  // Without --source-only, missing Runtime/Source.{js,go,rs} MUST be flagged.
+  const resFull = checkConventions({ root: dir, sourceOnly: false });
+  assert.equal(
+    resFull.errors.filter((e) => e.file === "src/Gopurs/Runtime/Source.purs" && e.rule === "ffi-parity").length,
+    3,
+  );
+
+  // Even with --source-only, partial generation (e.g. only .js present) MUST be flagged.
+  put("src/Gopurs/Runtime/Source.js", 'export const runtimeGoCode = "";\n');
+  const resPartial = checkConventions({ root: dir, sourceOnly: true });
+  assert.equal(
+    resPartial.errors.filter((e) => e.file === "src/Gopurs/Runtime/Source.purs" && e.rule === "ffi-parity").length,
+    2,
+  );
+});

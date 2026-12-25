@@ -127,6 +127,7 @@
     "src/Gopurs/Opt/Linear/STArrayLoops/SliceParams/Analysis.purs::validateBody": 163,
     "src/Gopurs/Opt/Loops/AffineLoops.purs::planProgression": 155,
     "src/Gopurs/Opt/Loops/LetRecProductUnbox.purs::emitFlattenedCall": 179,
-    "src/Gopurs/Opt/Loops/ValueArrayLoops.purs::buildCompanions": 164
+    "src/Gopurs/Opt/Loops/ValueArrayLoops.purs::buildCompanions": 164,
+    "src/Gopurs/Runtime/Gpu.purs::gpuDarwinGoCode": 406
   }
 }
