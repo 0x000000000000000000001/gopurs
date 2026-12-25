@@ -9,6 +9,8 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
+  copyFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -17,8 +19,10 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   utimesSync,
   writeFileSync,
@@ -86,7 +90,7 @@ function createRng(seed) {
   };
 }
 
-function resolveLibraryRoot(explicit) {
+export function resolveLibraryRoot(explicit) {
   const candidates = [explicit, process.env.GOPURS_LIBRARY_ROOT, dirname(ROOT), resolve(ROOT, "../../gopurs")].filter(
     Boolean,
   );
@@ -101,22 +105,232 @@ function resolveLibraryRoot(explicit) {
   );
 }
 
-function resolveCompiler(explicit, host) {
-  if (explicit) return resolve(explicit);
-  if (process.env.GOPURS_TEST_COMPILER) return resolve(process.env.GOPURS_TEST_COMPILER);
+function walkFilesSorted(dir, relPrefix = "", out = []) {
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const abs = join(dir, entry.name);
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) walkFilesSorted(abs, rel, out);
+    else if (entry.isFile()) out.push({ abs, rel });
+  }
+  return out;
+}
+
+function findToolBinary(name, extraCandidates = []) {
+  for (const cand of [
+    join(ROOT, "node_modules/.bin", name),
+    ...extraCandidates,
+    `/opt/homebrew/bin/${name}`,
+    `/usr/local/bin/${name}`,
+  ]) {
+    if (cand && existsSync(cand)) return cand;
+  }
+  const which = spawnSync("which", [name], { encoding: "utf8" });
+  if (which.status === 0 && which.stdout.trim()) return which.stdout.trim();
+  return null;
+}
+
+function pursSourcesMatchReference(refSrcDir) {
+  if (!existsSync(refSrcDir)) return false;
+  const localPurs = walkFilesSorted(join(ROOT, "src")).filter((f) => f.rel.endsWith(".purs"));
+  const refPurs = walkFilesSorted(refSrcDir).filter((f) => f.rel.endsWith(".purs"));
+  if (localPurs.length !== refPurs.length) return false;
+  for (let i = 0; i < localPurs.length; i += 1) {
+    if (localPurs[i].rel !== refPurs[i].rel) return false;
+    const a = readFileSync(localPurs[i].abs);
+    const b = readFileSync(refPurs[i].abs);
+    if (!a.equals(b)) return false;
+  }
+  return true;
+}
+
+let cachedWorktreeCompiler = null;
+
+function ensureWorktreeJsCompiler() {
+  if (cachedWorktreeCompiler && existsSync(cachedWorktreeCompiler.compiler)) {
+    return cachedWorktreeCompiler;
+  }
+  // Keep generated embedded runtime companions in sync with worktree runtime/*.go.
+  const embedRes = spawnSync(process.execPath, [join(ROOT, "tools/build/embed-runtime.mjs")], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (embedRes.status !== 0) {
+    throw new Error(`embed-runtime.mjs failed:\n${embedRes.stdout}\n${embedRes.stderr}`);
+  }
+
+  const hash = createHash("sha256");
+  hash.update("worktree-js-compiler-v1\n");
+  for (const file of walkFilesSorted(join(ROOT, "src"))) {
+    if (!file.rel.endsWith(".purs") && !file.rel.endsWith(".js")) continue;
+    const data = readFileSync(file.abs);
+    hash.update(`src/${file.rel}:${data.length}\n`).update(data);
+  }
+  for (const rel of ["package.json", "spago.lock", "bin/gopurs"]) {
+    const abs = join(ROOT, rel);
+    if (existsSync(abs)) {
+      const data = readFileSync(abs);
+      hash.update(`${rel}:${data.length}\n`).update(data);
+    }
+  }
+  const digestKey = hash.digest("hex").slice(0, 16);
+  const targetDir = join(tmpdir(), `gopurs-worktree-js-v2-${digestKey}`);
+  const launcher = join(targetDir, "bin/gopurs");
+  const bundleDest = join(targetDir, "bin/gopurs.js");
+
+  if (!existsSync(bundleDest) || !existsSync(launcher)) {
+    const siblingGopurs = resolve(ROOT, "../../gopurs/gopurs");
+    const esbuild = findToolBinary("esbuild", [join(siblingGopurs, "node_modules/.bin/esbuild")]);
+    if (!esbuild) {
+      throw new Error(
+        "Cannot build worktree JS compiler: esbuild not found. Run `npm run build` or pass --compiler <path>.",
+      );
+    }
+
+    const staging = mkdtempSync(join(tmpdir(), `.gopurs-wt-js-stage-`));
+    try {
+      const binDir = join(staging, "bin");
+      mkdirSync(binDir, { recursive: true });
+      const bundle = join(binDir, "gopurs.js");
+      const refOutput = join(siblingGopurs, "output");
+      const refSrc = join(siblingGopurs, "src");
+
+      if (existsSync(join(refOutput, "Main/index.js")) && pursSourcesMatchReference(refSrc)) {
+        // Fast low-disk path (~0.4s, ~7 MB): overlay worktree .js FFI files onto
+        // read-only precompiled JS modules and bundle with --preserve-symlinks.
+        const overlayOut = join(staging, "output");
+        mkdirSync(overlayOut, { recursive: true });
+        const ffiJsByMod = new Map();
+        for (const f of walkFilesSorted(join(ROOT, "src"))) {
+          if (f.rel.endsWith(".js")) {
+            ffiJsByMod.set(f.rel.slice(0, -3).replaceAll("/", "."), f.abs);
+          }
+        }
+        for (const ent of readdirSync(refOutput, { withFileTypes: true })) {
+          if (!ent.isDirectory()) continue;
+          const mod = ent.name;
+          const refModDir = join(refOutput, mod);
+          const wtFfi = ffiJsByMod.get(mod);
+          if (wtFfi && existsSync(join(refModDir, "index.js"))) {
+            const modDir = join(overlayOut, mod);
+            mkdirSync(modDir, { recursive: true });
+            symlinkSync(join(refModDir, "index.js"), join(modDir, "index.js"));
+            symlinkSync(wtFfi, join(modDir, "foreign.js"));
+          } else {
+            symlinkSync(refModDir, join(overlayOut, mod));
+          }
+        }
+        const entry = join(staging, "entry.mjs");
+        writeFileSync(entry, `import { main } from ${JSON.stringify(join(overlayOut, "Main/index.js"))};\nmain();\n`);
+        const esb = spawnSync(
+          esbuild,
+          [entry, "--bundle", "--preserve-symlinks", "--platform=node", "--format=esm", "--minify", `--outfile=${bundle}`],
+          { encoding: "utf8", timeout: 120_000 },
+        );
+        if (esb.status !== 0) {
+          throw new Error(`esbuild worktree bundle failed:\n${esb.stdout}\n${esb.stderr}`);
+        }
+        rmSync(overlayOut, { recursive: true, force: true });
+        rmSync(entry, { force: true });
+      } else {
+        // Full PureScript JS compile fallback when worktree .purs files changed or
+        // no read-only reference output/ is available.
+        const purs = findToolBinary("purs", [join(siblingGopurs, "node_modules/.bin/purs")]);
+        if (!purs) {
+          throw new Error("Cannot build worktree JS compiler: `purs` not found. Run `npm run build` first.");
+        }
+        const spagoCache = existsSync(join(ROOT, ".spago/p"))
+          ? join(ROOT, ".spago")
+          : join(siblingGopurs, ".spago");
+        const lock = JSON.parse(readFileSync(join(ROOT, "spago.lock"), "utf8"));
+        const globs = [join(ROOT, "src/**/*.purs")];
+        for (const [name, entry] of Object.entries(lock.packages ?? {})) {
+          let dir = null;
+          if (entry.type === "registry") dir = join(spagoCache, "p", `${name}-${entry.version}`);
+          else if (entry.type === "git") {
+            dir = entry.subdir
+              ? join(spagoCache, "p", name, entry.rev, entry.subdir)
+              : join(spagoCache, "p", name, entry.rev);
+          }
+          if (dir && existsSync(join(dir, "src"))) globs.push(join(dir, "src/**/*.purs"));
+        }
+        const outDir = join(staging, "output");
+        const comp = spawnSync(purs, ["compile", "--codegen", "js", "--output", outDir, ...globs], {
+          cwd: ROOT,
+          encoding: "utf8",
+          timeout: 180_000,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        if (comp.status !== 0) {
+          throw new Error(`purs compile failed:\n${comp.stdout}\n${comp.stderr}`);
+        }
+        const entry = join(staging, "entry.mjs");
+        writeFileSync(entry, `import { main } from ${JSON.stringify(join(outDir, "Main/index.js"))};\nmain();\n`);
+        const esb = spawnSync(
+          esbuild,
+          [entry, "--bundle", "--platform=node", "--format=esm", "--minify", `--outfile=${bundle}`],
+          { encoding: "utf8", timeout: 120_000 },
+        );
+        if (esb.status !== 0) {
+          throw new Error(`esbuild bundle failed:\n${esb.stdout}\n${esb.stderr}`);
+        }
+        rmSync(outDir, { recursive: true, force: true });
+        rmSync(entry, { force: true });
+      }
+
+      copyFileSync(join(ROOT, "bin/gopurs"), join(binDir, "gopurs"));
+      chmodSync(join(binDir, "gopurs"), 0o755);
+      const toolsDir = join(staging, "tools");
+      mkdirSync(toolsDir, { recursive: true });
+      writeFileSync(
+        join(toolsDir, "build-cache.mjs"),
+        `import { readFileSync } from "node:fs";\n` +
+          `import { resolveBuildCacheHelper, exchange } from ${JSON.stringify(join(ROOT, "tools/build-cache.mjs"))};\n` +
+          `process.stdout.write((process.argv[2] === "--helper" ? resolveBuildCacheHelper() : exchange(readFileSync(0, "utf8"))) + "\\n");\n`,
+      );
+      writeFileSync(
+        join(toolsDir, "go-packages.mjs"),
+        `import { resolveGoPackagesHelper } from ${JSON.stringify(join(ROOT, "tools/go-packages.mjs"))};\n` +
+          `process.stdout.write(resolveGoPackagesHelper() + "\\n");\n`,
+      );
+      for (const asset of ["ffi-runner.mjs", "ffi_gen.wasm", "wasm_exec.js"]) {
+        symlinkSync(join(ROOT, "tools", asset), join(toolsDir, asset));
+      }
+      writeFileSync(join(staging, "package.json"), '{"type":"module"}\n');
+
+      try {
+        renameSync(staging, targetDir);
+      } catch {
+        if (!existsSync(bundleDest)) throw new Error(`Failed to install scratch worktree compiler at ${targetDir}`);
+      }
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
+  }
+
+  cachedWorktreeCompiler = { compiler: launcher, host: "js", source: "worktree-scratch-js" };
+  return cachedWorktreeCompiler;
+}
+
+export function resolveCompiler(explicit, host) {
+  if (explicit) return { compiler: resolve(explicit), host: host ?? "native", source: "explicit" };
+  if (process.env.GOPURS_TEST_COMPILER) {
+    return { compiler: resolve(process.env.GOPURS_TEST_COMPILER), host: host ?? "native", source: "env" };
+  }
   const localNative = join(ROOT, "bin/gopurs-native");
   const localJs = join(ROOT, "bin/gopurs.js");
-  if (host === "js" && existsSync(localJs)) return join(ROOT, "bin/gopurs");
-  if (host !== "js" && existsSync(localNative)) return join(ROOT, "bin/gopurs");
-  const siblingBase = resolve(ROOT, "../../gopurs/gopurs/bin");
-  if (host === "js" && existsSync(join(siblingBase, "gopurs.js"))) {
-    return join(siblingBase, "gopurs");
+  if (host === "js" && existsSync(localJs)) {
+    return { compiler: join(ROOT, "bin/gopurs"), host: "js", source: "local-js" };
   }
-  if (existsSync(join(siblingBase, "gopurs-native"))) {
-    return join(siblingBase, "gopurs-native");
+  if (host !== "js" && existsSync(localNative)) {
+    return { compiler: join(ROOT, "bin/gopurs"), host: "native", source: "local-native" };
   }
-  if (existsSync(localJs)) return join(ROOT, "bin/gopurs");
-  throw new Error("Could not find gopurs compiler binary. Pass --compiler <path> or build gopurs first.");
+  if (existsSync(localJs)) {
+    return { compiler: join(ROOT, "bin/gopurs"), host: "js", source: "local-js" };
+  }
+  // Never silently fall back to an external unpatched binary; build this
+  // worktree's own JS compiler + live tools/build-cache into a scratch /tmp dir.
+  return ensureWorktreeJsCompiler();
 }
 
 // ============================================================================
@@ -127,7 +341,7 @@ function cloneState(state) {
   return JSON.parse(JSON.stringify(state));
 }
 
-function initialProjectState(seed, profileMode = "mixed", entryName = "Main", allowOverlay = true) {
+export function initialProjectState(seed, profileMode = "mixed", entryName = "Main", allowOverlay = true) {
   const startDev = profileMode === "dev";
   const startPackages = profileMode === "mono" ? false : true;
   return {
@@ -172,12 +386,14 @@ function initialProjectState(seed, profileMode = "mixed", entryName = "Main", al
     orphanInstanceBias: 4,
     // Polymorphic demand set (alters specialization of Poly & Relay without changing their TAST!)
     polyDemands: ["int", "bool"], // subset of ["int", "bool", "str", "num", "shape", "packet"]
-    // Foreign FFI variants (body constant, typed vs boxed Go return ABI, co-located vs --ffi dir)
+    // Foreign FFI variants (body constant, typed vs boxed Go return ABI, co-located vs relative/absolute --ffi dir)
     ffiMul: 3,
-    ffiAdd: 1,
+    ffiAdd: 11,
     ffiLabelPrefix: "fx:",
     ffiBoxedReturn: false, // false -> int64, true -> any
-    ffiLocation: "src", // src | ffiDir
+    ffiLocation: "src", // src | ffiDirRel | ffiDirAbsNested
+    // Edge-case literals for binary cache round-tripping (non-ASCII/surrogates + IEEE-754 -0.0, NaN, +/-Inf)
+    edgeLiteralVariant: 0, // 0..3
     // Re-export style in Facade
     facadeWildcardReexport: true,
     // Dynamic modules (added, edited, renamed, removed)
@@ -192,8 +408,9 @@ function initialProjectState(seed, profileMode = "mixed", entryName = "Main", al
       rewriteLimit: 10000, // 10000 | 250
       force: false,
     },
-    // Metadata for same-mtime edit test on the most recently edited file
+    // Metadata for same-mtime edit test and compile-error injection + recovery
     preserveMtimeFiles: [],
+    compileErrorInject: null,
   };
 }
 
@@ -342,10 +559,48 @@ function inlineComment(directive, name) {
   return "";
 }
 
+function edgeLiteralSpec(variant) {
+  switch (variant) {
+    case 0:
+      return {
+        textLiteral: '"café 日本語 🚀 λ"',
+        negZeroExpr: "-0.0",
+        posInfExpr: "1.0 / 0.0",
+        negInfExpr: "-1.0 / 0.0",
+        nanExpr: "0.0 / 0.0",
+      };
+    case 1:
+      return {
+        textLiteral: '"astral:😀𐐷\\t\\"q\\"\\\\s"',
+        negZeroExpr: "0.0 * -1.0",
+        posInfExpr: "2.5 / 0.0",
+        negInfExpr: "-2.5 / 0.0",
+        nanExpr: "(1.0 / 0.0) - (1.0 / 0.0)",
+      };
+    case 2:
+      return {
+        textLiteral: '"surrogate:\\xD800:\\xDC00:λΩ"',
+        negZeroExpr: "-0.0",
+        posInfExpr: "1.0 / 0.0",
+        negInfExpr: "1.0 / -0.0",
+        nanExpr: "0.0 / 0.0",
+      };
+    default:
+      return {
+        textLiteral: '"αβγ\\x0000nul\\nline2 🦀"',
+        negZeroExpr: "-0.0",
+        posInfExpr: "4.0 / 0.0",
+        negInfExpr: "-4.0 / 0.0",
+        nanExpr: "0.0 / -0.0",
+      };
+  }
+}
+
 function renderProject(state) {
   const shape = shapeSpec(state.shapeVariant);
   const packet = packetSpec(state.packetVariant);
   const tag = tagSpec(state.tagVariant);
+  const edge = edgeLiteralSpec(state.edgeLiteralVariant ?? 0);
 
   const srcFiles = {};
   const ffiDirFiles = {};
@@ -358,12 +613,16 @@ function renderProject(state) {
     "  , labelNative",
     "  , truncNum",
     "  , intToNum",
+    "  , floatBits",
+    "  , utf8Hex",
     "  ) where",
     "",
     "foreign import mixNative :: Int -> Int -> Int",
     "foreign import labelNative :: String -> String",
     "foreign import truncNum :: Number -> Int",
     "foreign import intToNum :: Int -> Number",
+    "foreign import floatBits :: Number -> String",
+    "foreign import utf8Hex :: String -> String",
     "",
   ].join("\n");
 
@@ -372,6 +631,13 @@ function renderProject(state) {
     : `func MixNative(a int64, b int64) int64 {\n\treturn a*${state.ffiMul} + b + ${state.ffiAdd}\n}`;
   const foreignGo = [
     `// ${state.comments.Foreign}`,
+    "package fuzz",
+    "",
+    "import (",
+    '\t"fmt"',
+    '\t"math"',
+    ")",
+    "",
     mixGoSig,
     `func LabelNative(s string) string {`,
     `\treturn ${JSON.stringify(state.ffiLabelPrefix)} + s`,
@@ -382,6 +648,15 @@ function renderProject(state) {
     `func IntToNum(x int64) float64 {`,
     `\treturn float64(x)`,
     `}`,
+    `func FloatBits(x float64) string {`,
+    `\tif math.IsNaN(x) {`,
+    `\t\treturn "NaN"`,
+    `\t}`,
+    `\treturn fmt.Sprintf("%016x", math.Float64bits(x))`,
+    `}`,
+    `func Utf8Hex(s string) string {`,
+    `\treturn fmt.Sprintf("%x", []byte(s))`,
+    `}`,
     "",
   ].join("\n");
 
@@ -390,11 +665,20 @@ function renderProject(state) {
     `export const labelNative = (s) => ${JSON.stringify(state.ffiLabelPrefix)} + s;`,
     `export const truncNum = (x) => x | 0;`,
     `export const intToNum = (x) => x;`,
+    `export const floatBits = (x) => {`,
+    `  if (Number.isNaN(x)) return "NaN";`,
+    `  const buf = new ArrayBuffer(8);`,
+    `  new DataView(buf).setFloat64(0, x, false);`,
+    `  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");`,
+    `};`,
+    `export const utf8Hex = (s) => Buffer.from(s, "utf8").toString("hex");`,
     "",
   ].join("\n");
 
-  if (state.ffiLocation === "ffiDir") {
+  if (state.ffiLocation === "ffiDirRel") {
     ffiDirFiles["Fuzz.Foreign.go"] = foreignGo;
+  } else if (state.ffiLocation === "ffiDirAbsNested") {
+    ffiDirFiles["Fuzz/Foreign.go"] = foreignGo;
   } else {
     srcFiles["Fuzz/Foreign.go"] = foreignGo;
   }
@@ -415,10 +699,11 @@ function renderProject(state) {
     "  , packetLeft",
     "  , mkTag",
     "  , unTag",
+    "  , edgeDigest",
     "  ) where",
     "",
     "import Prelude",
-    "import Fuzz.Foreign (intToNum, truncNum)",
+    "import Fuzz.Foreign (floatBits, intToNum, truncNum, utf8Hex)",
     "",
     shape.decl,
     "",
@@ -453,6 +738,9 @@ function renderProject(state) {
     "",
     "unTag :: Tag -> Int",
     `unTag t = ${tag.un}`,
+    "",
+    "edgeDigest :: String",
+    `edgeDigest = utf8Hex ${edge.textLiteral} <> "|" <> floatBits (${edge.negZeroExpr}) <> "|" <> floatBits (${edge.posInfExpr}) <> "|" <> floatBits (${edge.negInfExpr}) <> "|" <> floatBits (${edge.nanExpr})`,
     "",
   ].join("\n");
 
@@ -734,12 +1022,13 @@ function renderProject(state) {
     "import Prelude",
     "import Effect (Effect)",
     "import Effect.Console (log, logShow)",
-    "import Fuzz.Types (mkPacket, mkShapeA, mkTag, scorePacket, shapeScore, unTag)",
+    "import Fuzz.Types (edgeDigest, mkPacket, mkShapeA, mkTag, scorePacket, shapeScore, unTag)",
     "import Fuzz.Foreign (labelNative, mixNative)",
     "",
     "main :: Effect Unit",
     "main = do",
     '  log (labelNative "alt")',
+    "  log edgeDigest",
     "  logShow (mixNative (scorePacket (mkPacket 4)) (shapeScore (mkShapeA 4)))",
     "  logShow (unTag (mkTag 4))",
     "",
@@ -780,6 +1069,7 @@ function renderProject(state) {
     "import Effect (Effect)",
     "import Effect.Console (log, logShow)",
     "import Fuzz.Facade (facadeSummary, mkPacket, mkShapeA, mkShapeB, mkTag, rightLabel, scorePacket, unTag)",
+    "import Fuzz.Types (edgeDigest)",
     "import Fuzz.Orphan",
     "import Fuzz.Foreign (truncNum)",
     "import Fuzz.Relay (relayId, relayMetric, relayPairFirst)",
@@ -788,6 +1078,7 @@ function renderProject(state) {
     "main :: Effect Unit",
     "main = do",
     '  log (rightLabel "main")',
+    "  log edgeDigest",
     "  logShow (facadeSummary 5)",
     "  logShow (relayMetric (mkShapeA 5) + relayMetric (mkTag 5))",
     `  logShow (${polySum})`,
@@ -824,6 +1115,8 @@ const EDIT_OPERATORS = [
   "ffi_body_edit",
   "ffi_abi_edit",
   "ffi_relocate",
+  "edge_literals_edit",
+  "compile_error_recovery",
   "reexport_mode_edit",
   "module_add",
   "module_rename",
@@ -837,12 +1130,41 @@ const EDIT_OPERATORS = [
   "revert_checkpoint",
 ];
 
+function pickSameLengthInt(rng, current) {
+  const digits = String(current).length;
+  const lo = digits <= 1 ? 1 : 10 ** (digits - 1);
+  const hi = 10 ** digits - 1;
+  const count = hi - lo + 1;
+  if (count <= 1) return current;
+  let next = lo + rng.int(count - 1);
+  if (next >= current) next += 1;
+  return next;
+}
+
+function mutateSameLengthComment(rng, current, rev) {
+  const len = Math.max(4, Buffer.byteLength(current, "utf8"));
+  const raw = `c${rev}-${rng.int(100000)}`;
+  let next = raw.length >= len ? raw.slice(0, len) : raw.padEnd(len, "x");
+  if (next === current) {
+    const last = next[next.length - 1] === "z" ? "y" : "z";
+    next = next.slice(0, -1) + last;
+  }
+  return next;
+}
+
+function ffiRelPathForLocation(ffiLocation) {
+  if (ffiLocation === "ffiDirRel") return "ffi:Fuzz.Foreign.go";
+  if (ffiLocation === "ffiDirAbsNested") return "ffi:Fuzz/Foreign.go";
+  return "Fuzz/Foreign.go";
+}
+
 function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay = true) {
   state.rev += 1;
   state.preserveMtimeFiles = [];
+  state.compileErrorInject = null;
   state.flags.force = false;
 
-  // Weighted selection so structural, semantic, module-graph, and flag edits all occur densely.
+  // Weighted selection so structural, semantic, module-graph, error-recovery, and flag edits all occur densely.
   const candidates = [
     "noop_rebuild",
     "comment_only",
@@ -851,6 +1173,7 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
     "private_body",
     "exported_body",
     "exported_body",
+    "exported_body_same_mtime",
     "exported_body_same_mtime",
     "inline_directive",
     "signature_change",
@@ -868,6 +1191,10 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
     "ffi_body_edit",
     "ffi_abi_edit",
     "ffi_relocate",
+    "ffi_relocate",
+    "edge_literals_edit",
+    "compile_error_recovery",
+    "compile_error_recovery",
     "reexport_mode_edit",
     ...(state.dynModules.length < 3 ? ["module_add"] : []),
     ...(state.dynModules.length > 0 ? ["module_rename"] : []),
@@ -897,7 +1224,11 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
     case "comment_only":
     case "comment_only_same_mtime": {
       const target = rng.pick(Object.keys(state.comments));
-      state.comments[target] = `comment rev=${state.rev} r=${rng.int(10000)}`;
+      if (op === "comment_only_same_mtime") {
+        state.comments[target] = mutateSameLengthComment(rng, state.comments[target], state.rev);
+      } else {
+        state.comments[target] = `comment rev=${state.rev} r=${rng.int(10000)}`;
+      }
       const entryName = state.entryName ?? "Main";
       const file =
         target === "Main" ? `${entryName}.purs` : target === "AltMain" ? "AltMain.purs" : `Fuzz/${target}.purs`;
@@ -917,23 +1248,24 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
     case "exported_body_same_mtime": {
       const targets = ["Types", "Left", "Right", "Facade", ...state.dynModules.map((d) => `Dyn:${d.name}`)];
       const target = rng.pick(targets);
+      const sameLen = op === "exported_body_same_mtime";
       if (target === "Types") {
-        state.typesExportedMul = 1 + rng.int(5);
-        if (op === "exported_body_same_mtime") state.preserveMtimeFiles.push("Fuzz/Types.purs");
+        state.typesExportedMul = sameLen ? pickSameLengthInt(rng, state.typesExportedMul) : 1 + rng.int(9);
+        if (sameLen) state.preserveMtimeFiles.push("Fuzz/Types.purs");
       } else if (target === "Left") {
-        state.leftExportedBias = 1 + rng.int(25);
-        if (op === "exported_body_same_mtime") state.preserveMtimeFiles.push("Fuzz/Left.purs");
+        state.leftExportedBias = sameLen ? pickSameLengthInt(rng, state.leftExportedBias) : 1 + rng.int(25);
+        if (sameLen) state.preserveMtimeFiles.push("Fuzz/Left.purs");
       } else if (target === "Right") {
-        state.rightExportedBias = 1 + rng.int(25);
-        if (op === "exported_body_same_mtime") state.preserveMtimeFiles.push("Fuzz/Right.purs");
+        state.rightExportedBias = sameLen ? pickSameLengthInt(rng, state.rightExportedBias) : 1 + rng.int(25);
+        if (sameLen) state.preserveMtimeFiles.push("Fuzz/Right.purs");
       } else if (target === "Facade") {
-        state.facadeOffset = 1 + rng.int(30);
-        if (op === "exported_body_same_mtime") state.preserveMtimeFiles.push("Fuzz/Facade.purs");
+        state.facadeOffset = sameLen ? pickSameLengthInt(rng, state.facadeOffset) : 1 + rng.int(30);
+        if (sameLen) state.preserveMtimeFiles.push("Fuzz/Facade.purs");
       } else {
         const name = target.slice(4);
         const dyn = state.dynModules.find((d) => d.name === name);
-        dyn.bias = 1 + rng.int(40);
-        if (op === "exported_body_same_mtime") state.preserveMtimeFiles.push(`Fuzz/${dyn.name}.purs`);
+        dyn.bias = sameLen ? pickSameLengthInt(rng, dyn.bias) : 1 + rng.int(40);
+        if (sameLen) state.preserveMtimeFiles.push(`Fuzz/${dyn.name}.purs`);
       }
       detail = target;
       break;
@@ -1004,12 +1336,15 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
       break;
     }
     case "ffi_body_edit": {
-      state.ffiMul = 1 + rng.int(6);
-      state.ffiAdd = rng.int(20);
-      state.ffiLabelPrefix = `fx${state.rev}:`;
-      const preserve = rng.bool(0.4);
+      const preserve = rng.bool(0.5);
       if (preserve) {
-        state.preserveMtimeFiles.push(state.ffiLocation === "ffiDir" ? "ffi:Fuzz.Foreign.go" : "Fuzz/Foreign.go");
+        // Keep exact byte length in Foreign.go so same-mtime + same-size invalidation is truly exercised.
+        state.ffiAdd = pickSameLengthInt(rng, state.ffiAdd);
+        state.preserveMtimeFiles.push(ffiRelPathForLocation(state.ffiLocation));
+      } else {
+        state.ffiMul = 1 + rng.int(6);
+        state.ffiAdd = 10 + rng.int(80);
+        state.ffiLabelPrefix = `fx${state.rev}:`;
       }
       detail = `mul=${state.ffiMul},add=${state.ffiAdd}${preserve ? ",same-mtime" : ""}`;
       break;
@@ -1020,8 +1355,32 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
       break;
     }
     case "ffi_relocate": {
-      state.ffiLocation = state.ffiLocation === "src" ? "ffiDir" : "src";
+      state.ffiLocation = rng.pickDifferent(["src", "ffiDirRel", "ffiDirAbsNested"], state.ffiLocation);
       detail = `Foreign.go->${state.ffiLocation}`;
+      break;
+    }
+    case "edge_literals_edit": {
+      state.edgeLiteralVariant = rng.pickDifferent([0, 1, 2, 3], state.edgeLiteralVariant ?? 0);
+      detail = `edge=v${state.edgeLiteralVariant}`;
+      break;
+    }
+    case "compile_error_recovery": {
+      // Only target modules reachable from the active --main entry (AltMain only
+      // imports Fuzz.Types and Fuzz.Foreign, whereas Main reaches Left/Right too).
+      const errorKinds = [
+        { kind: "type_error", file: "Fuzz/Types.purs" },
+        { kind: "syntax_error", file: "Fuzz/Types.purs" },
+        { kind: "missing_import", file: "Fuzz/Types.purs" },
+        ...(state.flags.mainEntry !== "AltMain"
+          ? [
+              { kind: "type_error", file: "Fuzz/Left.purs" },
+              { kind: "missing_import", file: "Fuzz/Right.purs" },
+            ]
+          : []),
+      ];
+      state.compileErrorInject = rng.pick(errorKinds);
+      state.facadeOffset = 1 + rng.int(30);
+      detail = `${state.compileErrorInject.kind}(${state.compileErrorInject.file})`;
       break;
     }
     case "reexport_mode_edit": {
@@ -1101,6 +1460,7 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
       Object.assign(state, snap);
       state.rev = rev;
       state.preserveMtimeFiles = [];
+      state.compileErrorInject = null;
       // Preserve current flags half the time to test restoring old sources under a new profile.
       if (rng.bool()) state.flags = currentFlags;
       if (!allowOverlay) state.flags.goPackageOverlay = false;
@@ -1116,7 +1476,25 @@ function applyEdit(state, rng, checkpoints, profileMode = "mixed", allowOverlay 
 // Filesystem Sync, SHA-256 Tree Identity & Compilation Oracles
 // ============================================================================
 
-function syncDirectoryFiles(targetDir, desiredFiles, preserveMtimeSet = new Set()) {
+function pruneEmptySubdirs(rootDir) {
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const child = join(dir, entry.name);
+      walk(child);
+      if (readdirSync(child).length === 0) {
+        rmSync(child, { recursive: true, force: true });
+      }
+    }
+  };
+  if (existsSync(rootDir)) walk(rootDir);
+}
+
+// Quantize non-preserved file writes to a fixed whole-second timestamp 60s in
+// the past so that every subsequent `*_same_mtime` edit preserves exact
+// nanosecond mtimeNs (avoiding APFS sub-ms rounding on utimesSync) and sits
+// outside any 2s coarse-granularity window.
+export function syncDirectoryFiles(targetDir, desiredFiles, preserveMtimeSet = new Set()) {
   mkdirSync(targetDir, { recursive: true });
   const existing = new Set();
   const walkExisting = (dir, prefix = "") => {
@@ -1129,27 +1507,64 @@ function syncDirectoryFiles(targetDir, desiredFiles, preserveMtimeSet = new Set(
   };
   walkExisting(targetDir);
 
+  let removedAny = false;
   for (const rel of existing) {
     if (!(rel in desiredFiles)) {
       unlinkSync(join(targetDir, rel));
+      removedAny = true;
     }
   }
+  if (removedAny) pruneEmptySubdirs(targetDir);
 
+  const baselineSec = Math.floor(Date.now() / 1000) - 60;
   for (const [rel, content] of Object.entries(desiredFiles)) {
     const abs = join(targetDir, rel);
     mkdirSync(dirname(abs), { recursive: true });
     if (existsSync(abs)) {
       const prev = readFileSync(abs, "utf8");
       if (prev === content) continue;
-      const oldStat = preserveMtimeSet.has(rel) ? statSync(abs) : null;
-      writeFileSync(abs, content, "utf8");
-      if (oldStat) {
-        utimesSync(abs, oldStat.atime, oldStat.mtime);
+      if (preserveMtimeSet.has(rel)) {
+        const oldBig = statSync(abs, { bigint: true });
+        if (Buffer.byteLength(prev, "utf8") !== Buffer.byteLength(content, "utf8")) {
+          throw new Error(
+            `same-mtime edit on ${rel} changed byte length (${Buffer.byteLength(prev, "utf8")} -> ${Buffer.byteLength(content, "utf8")})`,
+          );
+        }
+        writeFileSync(abs, content, "utf8");
+        const atimeSec = Number(oldBig.atimeNs) / 1e9;
+        const mtimeSec = Number(oldBig.mtimeNs) / 1e9;
+        utimesSync(abs, atimeSec, mtimeSec);
+        const newBig = statSync(abs, { bigint: true });
+        if (newBig.mtimeNs !== oldBig.mtimeNs || newBig.size !== oldBig.size) {
+          throw new Error(
+            `same-mtime edit on ${rel} did not preserve exact nanosecond mtime/size: ` +
+              `mtimeNs ${oldBig.mtimeNs} -> ${newBig.mtimeNs}, size ${oldBig.size} -> ${newBig.size}`,
+          );
+        }
+      } else {
+        writeFileSync(abs, content, "utf8");
+        utimesSync(abs, baselineSec, baselineSec);
       }
     } else {
       writeFileSync(abs, content, "utf8");
+      utimesSync(abs, baselineSec, baselineSec);
     }
   }
+}
+
+function applyCompileErrorInjection(srcFiles, inject) {
+  const broken = { ...srcFiles };
+  const target = inject.file;
+  const base = broken[target];
+  if (!base) return broken;
+  if (inject.kind === "type_error") {
+    broken[target] = `${base}\nfuzzInjectedTypeError :: Int\nfuzzInjectedTypeError = "not-an-int"\n`;
+  } else if (inject.kind === "syntax_error") {
+    broken[target] = `${base}\nfuzzInjectedSyntaxError = case 1 of\n`;
+  } else {
+    broken[target] = base.replace("import Prelude\n", "import Prelude\nimport Fuzz.DoesNotExist (missingSym)\n");
+  }
+  return broken;
 }
 
 function sha256File(path) {
@@ -1231,8 +1646,10 @@ function buildStep(compiler, libRoot, projectDir, outDir, state, opts) {
   if (state.flags.mainEntry) {
     args.push("--main", state.flags.mainEntry);
   }
-  if (state.ffiLocation === "ffiDir") {
+  if (state.ffiLocation === "ffiDirRel") {
     args.push("--ffi", "ffi");
+  } else if (state.ffiLocation === "ffiDirAbsNested") {
+    args.push("--ffi", resolve(projectDir, "ffi"));
   }
   if (state.flags.force) {
     args.push("--force");
@@ -1326,7 +1743,7 @@ function summarizeFileDiff(cleanPath, incPath) {
   return out.join("\n");
 }
 
-function replaySequence(compiler, libRoot, states, opts) {
+export function replaySequence(compiler, libRoot, states, opts) {
   const workspace = mkdtempSync(join(tmpdir(), "gopurs-cache-fuzz-replay-"));
   try {
     const projectDir = join(workspace, "project");
@@ -1342,6 +1759,16 @@ function replaySequence(compiler, libRoot, states, opts) {
       const { srcFiles, ffiDirFiles } = renderProject(state);
       const srcPreserve = new Set(state.preserveMtimeFiles.filter((f) => !f.startsWith("ffi:")));
       const ffiPreserve = new Set(state.preserveMtimeFiles.filter((f) => f.startsWith("ffi:")).map((f) => f.slice(4)));
+
+      if (state.compileErrorInject) {
+        syncDirectoryFiles(srcDir, applyCompileErrorInjection(srcFiles, state.compileErrorInject));
+        syncDirectoryFiles(ffiDir, ffiDirFiles);
+        const errRes = buildStep(compiler, libRoot, projectDir, incOut, state, opts);
+        if (errRes.status === 0) {
+          return { failed: true, stepIndex: i, reason: "injected compile error unexpectedly succeeded" };
+        }
+      }
+
       syncDirectoryFiles(srcDir, srcFiles, srcPreserve);
       syncDirectoryFiles(ffiDir, ffiDirFiles, ffiPreserve);
 
@@ -1358,17 +1785,30 @@ function replaySequence(compiler, libRoot, states, opts) {
           return { failed: true, stepIndex: i, reason: `clean build failed (${cleanRes.status})`, cleanRes };
         }
         const diffs = diffOutputTrees(snapshotOutputTree(cleanOut), snapshotOutputTree(incOut));
+        let overlayActive = false;
         if (diffs.length > 0) {
-          return { failed: true, stepIndex: i, reason: "sha256-mismatch", diffs };
+          const overlayCheck = verifyOverlayStep(cleanOut, incOut, diffs, state);
+          if (overlayCheck && typeof overlayCheck === "object" && overlayCheck.ok) {
+            overlayActive = true;
+          } else {
+            return {
+              failed: true,
+              stepIndex: i,
+              reason: "sha256-mismatch",
+              diffs,
+              overlayError: typeof overlayCheck === "string" ? overlayCheck : null,
+            };
+          }
         }
         const incStdout = executeGeneratedGo(incOut, state.flags.mainEntry, state.entryName, opts);
         const cleanStdout = executeGeneratedGo(cleanOut, state.flags.mainEntry, state.entryName, opts);
         if (incStdout !== cleanStdout) {
           return { failed: true, stepIndex: i, reason: "runtime-mismatch", incStdout, cleanStdout };
         }
+        return { failed: false, overlayActive };
       }
     }
-    return { failed: false };
+    return { failed: false, overlayActive: false };
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }
@@ -1496,7 +1936,9 @@ function verifyOverlayStep(cleanOut, incOut, diffs, state) {
 }
 
 export function runSeededSession(seed, opts) {
-  const compiler = resolveCompiler(opts.compiler, opts.host);
+  const resolved = resolveCompiler(opts.compiler, opts.host);
+  const compiler = resolved.compiler;
+  const runOpts = { ...opts, host: resolved.host };
   const libRoot = resolveLibraryRoot(opts.libRoot);
   const workspace = mkdtempSync(join(tmpdir(), `gopurs-cache-fuzz-s${seed}-`));
   const projectDir = join(workspace, "project");
@@ -1516,6 +1958,7 @@ export function runSeededSession(seed, opts) {
   let cacheHits = 0;
   let cacheMisses = 0;
   let overlaySteps = 0;
+  let compileErrorRecoveries = 0;
   let modulesOptimized = 0;
   let modulesReused = 0;
   let modulesEmitted = 0;
@@ -1542,11 +1985,26 @@ export function runSeededSession(seed, opts) {
       const { srcFiles, ffiDirFiles } = renderProject(state);
       const srcPreserve = new Set(state.preserveMtimeFiles.filter((f) => !f.startsWith("ffi:")));
       const ffiPreserve = new Set(state.preserveMtimeFiles.filter((f) => f.startsWith("ffi:")).map((f) => f.slice(4)));
+
+      // 0. Optional compile-error injection: assert compiler rejects broken module
+      // without corrupting .mu-cache / .gopurs-cache, then restore valid sources.
+      if (state.compileErrorInject) {
+        syncDirectoryFiles(srcDir, applyCompileErrorInjection(srcFiles, state.compileErrorInject));
+        syncDirectoryFiles(ffiDir, ffiDirFiles);
+        const errRes = buildStep(compiler, libRoot, projectDir, incOut, state, runOpts);
+        if (errRes.status === 0) {
+          throw new Error(
+            `[seed=${seed} step=${step} ${op}(${detail})] injected compile error unexpectedly succeeded`,
+          );
+        }
+        compileErrorRecoveries += 1;
+      }
+
       syncDirectoryFiles(srcDir, srcFiles, srcPreserve);
       syncDirectoryFiles(ffiDir, ffiDirFiles, ffiPreserve);
 
       // 1. Incremental build
-      const incRes = buildStep(compiler, libRoot, projectDir, incOut, state, opts);
+      const incRes = buildStep(compiler, libRoot, projectDir, incOut, state, runOpts);
       if (incRes.status !== 0) {
         throw new Error(
           `[seed=${seed} step=${step} ${op}(${detail})] incremental build failed (${incRes.status}):\n${incRes.stdout}\n${incRes.stderr}`,
@@ -1566,7 +2024,7 @@ export function runSeededSession(seed, opts) {
 
       // 2. Fresh clean build from empty output directory
       rmSync(cleanOut, { recursive: true, force: true });
-      const cleanRes = buildStep(compiler, libRoot, projectDir, cleanOut, state, opts);
+      const cleanRes = buildStep(compiler, libRoot, projectDir, cleanOut, state, runOpts);
       if (cleanRes.status !== 0) {
         throw new Error(
           `[seed=${seed} step=${step} ${op}(${detail})] clean build failed (${cleanRes.status}):\n${cleanRes.stdout}\n${cleanRes.stderr}`,
@@ -1596,7 +2054,7 @@ export function runSeededSession(seed, opts) {
             .join("\n");
           let minSummary = "";
           if (opts.minimize) {
-            const minimized = minimizeFailure(compiler, libRoot, history, opts);
+            const minimized = minimizeFailure(compiler, libRoot, history, runOpts);
             minSummary =
               `\nMinimized sequence (${minimized.length} state(s)):\n` +
               minimized.map((e) => `  step=${e.step} ${e.op} (${e.detail})`).join("\n");
@@ -1620,12 +2078,12 @@ export function runSeededSession(seed, opts) {
       }
 
       // 4. Runtime execution parity check (incremental vs clean)
-      const incStdout = executeGeneratedGo(incOut, state.flags.mainEntry, state.entryName, opts);
+      const incStdout = executeGeneratedGo(incOut, state.flags.mainEntry, state.entryName, runOpts);
       if (incStdout.trim().length === 0) {
         throw new Error(`[seed=${seed} step=${step} ${op}] empty incremental stdout`);
       }
       if (opts.runCleanExec) {
-        const cleanStdout = executeGeneratedGo(cleanOut, state.flags.mainEntry, state.entryName, opts);
+        const cleanStdout = executeGeneratedGo(cleanOut, state.flags.mainEntry, state.entryName, runOpts);
         if (incStdout !== cleanStdout) {
           throw new Error(
             `[seed=${seed} step=${step} ${op}(${detail})] RUNTIME STDOUT MISMATCH:\n` +
@@ -1650,6 +2108,7 @@ export function runSeededSession(seed, opts) {
       cacheHits,
       cacheMisses,
       overlaySteps,
+      compileErrorRecoveries,
       modulesOptimized,
       modulesReused,
       modulesEmitted,
@@ -1682,14 +2141,16 @@ export function runFuzzCampaign(rawOpts = {}) {
     quiet: rawOpts.quiet ?? false,
     report: rawOpts.report ?? null,
   };
+  const resolved = resolveCompiler(opts.compiler, opts.host);
+  const effectiveOpts = { ...opts, compiler: resolved.compiler, host: resolved.host };
   const started = Date.now();
   const sessions = [];
   const totalOpCounts = {};
   let totalSteps = 0;
 
-  for (let i = 0; i < opts.seeds; i += 1) {
-    const seed = opts.seed + i;
-    const result = runSeededSession(seed, opts);
+  for (let i = 0; i < effectiveOpts.seeds; i += 1) {
+    const seed = effectiveOpts.seed + i;
+    const result = runSeededSession(seed, effectiveOpts);
     sessions.push(result);
     totalSteps += result.steps;
     for (const [k, v] of Object.entries(result.opCounts)) {
@@ -1698,14 +2159,15 @@ export function runFuzzCampaign(rawOpts = {}) {
   }
   const summary = {
     schema: 1,
-    compiler: resolveCompiler(opts.compiler, opts.host),
-    host: opts.host,
-    profileMode: opts.profileMode,
-    seeds: opts.seeds,
-    startSeed: opts.seed,
-    stepsPerSeed: opts.steps,
+    compiler: resolved.compiler,
+    compilerSource: resolved.source,
+    host: resolved.host,
+    profileMode: effectiveOpts.profileMode,
+    seeds: effectiveOpts.seeds,
+    startSeed: effectiveOpts.seed,
+    stepsPerSeed: effectiveOpts.steps,
     totalEditSteps: totalSteps,
-    totalBuildsVerified: totalSteps + opts.seeds,
+    totalBuildsVerified: totalSteps + effectiveOpts.seeds,
     elapsedMs: Date.now() - started,
     opCounts: Object.fromEntries(Object.entries(totalOpCounts).sort(([a], [b]) => a.localeCompare(b))),
     sessions,
