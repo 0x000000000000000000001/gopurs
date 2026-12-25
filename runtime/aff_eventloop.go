@@ -31,7 +31,11 @@ func rtItoa(n int64) string {
 	return string(buf[i:])
 }
 
-var EventLoop sync.WaitGroup
+var (
+	eventLoopMu    sync.Mutex
+	eventLoopCount int64
+	eventLoopDone  chan struct{}
+)
 
 // Keep the published *any reference envelope. A private payload lets new
 // writes replace Value fields without allocating another boxed interface.
@@ -58,15 +62,39 @@ func WriteSTRef(ref, value Value) Value {
 }
 
 func Retain() {
-	EventLoop.Add(1)
+	eventLoopMu.Lock()
+	eventLoopCount++
+	eventLoopMu.Unlock()
 }
 
 func Release() {
-	EventLoop.Done()
+	eventLoopMu.Lock()
+	if eventLoopCount <= 0 {
+		eventLoopMu.Unlock()
+		panic("gopurs_runtime: Release without matching Retain")
+	}
+	eventLoopCount--
+	if eventLoopCount == 0 && eventLoopDone != nil {
+		close(eventLoopDone)
+		eventLoopDone = nil
+	}
+	eventLoopMu.Unlock()
 }
 
 func EventLoopWait() {
-	EventLoop.Wait()
+	for {
+		eventLoopMu.Lock()
+		if eventLoopCount == 0 {
+			eventLoopMu.Unlock()
+			return
+		}
+		if eventLoopDone == nil {
+			eventLoopDone = make(chan struct{})
+		}
+		done := eventLoopDone
+		eventLoopMu.Unlock()
+		<-done
+	}
 }
 
 // FFIContext lets generated wrappers name the standard context type without

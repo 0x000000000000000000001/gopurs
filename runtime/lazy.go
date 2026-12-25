@@ -22,15 +22,14 @@ type LazyCell struct {
 //go:noinline
 func (c *LazyCell) forceSlow() Value {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.done.Load() == 0 {
 		fn := c.fn
 		c.val = fn()
 		c.fn = nil
 		c.done.Store(1)
 	}
-	v := c.val
-	c.mu.Unlock()
-	return v
+	return c.val
 }
 
 func LazyDefer(fn func() Value) Value {
