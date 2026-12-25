@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -345,13 +346,19 @@ func execute(req Request) (Response, error) {
 	if err := s.writeOutputsSyncedWithData(manifest.Outputs, alreadySynced, stagedData); err != nil {
 		return Response{}, err
 	}
+	obsoleteDirs := map[string]bool{}
 	for _, path := range obsolete {
 		if err := os.Remove(path); err != nil {
 			return Response{}, err
 		}
-		if err := syncDirectory(filepath.Dir(path)); err != nil {
+		dir := filepath.Dir(path)
+		if err := syncDirectory(dir); err != nil {
 			return Response{}, err
 		}
+		obsoleteDirs[dir] = true
+	}
+	if len(obsoleteDirs) > 0 {
+		pruneEmptyOutputDirs(s.root, obsoleteDirs)
 	}
 	if err := s.ensureGoMod(); err != nil {
 		return Response{}, err
@@ -404,6 +411,34 @@ func outputsTreeDigest(outputs []OwnedOutput) string {
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func pruneEmptyOutputDirs(root string, dirs map[string]bool) {
+	cleanRoot := filepath.Clean(root)
+	ordered := make([]string, 0, len(dirs))
+	for dir := range dirs {
+		ordered = append(ordered, filepath.Clean(dir))
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		di := strings.Count(ordered[i], string(os.PathSeparator))
+		dj := strings.Count(ordered[j], string(os.PathSeparator))
+		if di != dj {
+			return di > dj
+		}
+		return ordered[i] > ordered[j]
+	})
+	for _, dir := range ordered {
+		for dir != cleanRoot && strings.HasPrefix(dir, cleanRoot+string(os.PathSeparator)) {
+			base := filepath.Base(dir)
+			if base == ".gopurs-cache" || base == ".mu-cache" {
+				break
+			}
+			if err := os.Remove(dir); err != nil {
+				break
+			}
+			dir = filepath.Dir(dir)
+		}
+	}
 }
 
 func privateDirectory(path string) error {

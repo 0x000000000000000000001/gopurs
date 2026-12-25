@@ -334,15 +334,30 @@ func (s store) writeOutputsSyncedWithData(outputs []OwnedOutput, alreadySynced m
 		statCacheDir = filepath.Join(s.root, ".gopurs-cache")
 		loadStatDigestCache(statCacheDir)
 	}
+	// Resolve destinations and create parent directories sequentially in sorted
+	// output order before concurrent writes. On case-insensitive filesystems,
+	// parallel os.MkdirAll on sibling entries like "Main/main/main.go" and
+	// "main/main.go" would otherwise race on the on-disk directory casing.
 	paths := make([]string, len(outputs))
-	needsSync := make([]bool, len(outputs))
-	if err := boundedEach(len(outputs), func(i int) error {
-		out := outputs[i]
+	createdDirs := make(map[string]bool, len(outputs))
+	for i, out := range outputs {
 		path, err := s.destination(out.Path)
 		if err != nil {
 			return err
 		}
 		paths[i] = path
+		dir := filepath.Dir(path)
+		if !createdDirs[dir] {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				return err
+			}
+			createdDirs[dir] = true
+		}
+	}
+	needsSync := make([]bool, len(outputs))
+	if err := boundedEach(len(outputs), func(i int) error {
+		out := outputs[i]
+		path := paths[i]
 		if fileMatches(path, out.Object) {
 			if alreadySynced == nil || alreadySynced[out.Path] != out.Object {
 				needsSync[i] = true
@@ -352,13 +367,11 @@ func (s store) writeOutputsSyncedWithData(outputs []OwnedOutput, alreadySynced m
 		needsSync[i] = true
 		data, ok := stagedData[out.Path]
 		if !ok {
+			var err error
 			data, err = s.readObject(out.Object)
 			if err != nil {
 				return err
 			}
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
 		}
 		if err := atomicReplaceFileFast(path, data, 0644); err != nil {
 			return err

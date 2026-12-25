@@ -634,3 +634,57 @@ func TestLegacyRuntimeAssemblyOwnershipCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalCaseDirectoryCreationAndEmptyDirPrune(t *testing.T) {
+	// Regression test for case-insensitive filesystems (e.g. macOS APFS):
+	// publishing both "Main/main/main.go" and "main/main.go" must create
+	// parent directories deterministically in sorted order so concurrent
+	// writes never race on on-disk directory casing ("Main" vs "main").
+	for iter := 0; iter < 20; iter++ {
+		f := newFixture(t)
+		put(t, filepath.Join(f.root, "stage/entry.go"), "package main\nfunc main() {}\n")
+		f.req.Outputs = append(f.req.Outputs,
+			StagedOutput{Path: "Main/main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
+			StagedOutput{Path: "main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
+			StagedOutput{Path: "AltMain/main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/entry.go"},
+			StagedOutput{Path: "purescript/p_0123456789abcdef0123456789abcdef/0_gopurs_package.go", Kind: "package", Source: "stage/Main.go"},
+		)
+		publish(t, f)
+		entries, err := os.ReadDir(f.s.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seenUpper := false
+		seenLower := false
+		for _, entry := range entries {
+			if entry.Name() == "Main" {
+				seenUpper = true
+			}
+			if entry.Name() == "main" {
+				seenLower = true
+			}
+		}
+		if !seenUpper {
+			t.Fatalf("iter %d: expected canonical 'Main' directory entry, saw lower=%v", iter, seenLower)
+		}
+		// Verify obsolete empty directories are pruned while non-empty user directories survive.
+		put(t, filepath.Join(f.s.root, "purescript/user.txt"), "keep\n")
+		f.req.Outputs = []StagedOutput{
+			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
+		}
+		f.req.Spec.Options = append(f.req.Spec.Options, Setting{"step", "prune"})
+		publish(t, f)
+		if _, err := os.Stat(filepath.Join(f.s.root, "purescript/p_0123456789abcdef0123456789abcdef")); !os.IsNotExist(err) {
+			t.Fatalf("iter %d: empty obsolete package dir was not pruned", iter)
+		}
+		if _, err := os.Stat(filepath.Join(f.s.root, "AltMain")); !os.IsNotExist(err) {
+			t.Fatalf("iter %d: empty obsolete entry dir AltMain was not pruned", iter)
+		}
+		if _, err := os.Stat(filepath.Join(f.s.root, "Main/corefn.json")); err != nil {
+			t.Fatalf("iter %d: non-owned Main/corefn.json was affected: %v", iter, err)
+		}
+		if _, err := os.Stat(filepath.Join(f.s.root, "purescript/user.txt")); err != nil {
+			t.Fatalf("iter %d: non-owned user file was affected: %v", iter, err)
+		}
+	}
+}
