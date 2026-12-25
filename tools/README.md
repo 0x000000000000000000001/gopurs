@@ -79,6 +79,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `build-cache/` | Go storage protocol, sessions and overlays |
 | `c1c/` | package partition and rewrite helpers |
 | `build-cache-fixtures/` | protocol fixtures |
+| `tests/cache-fuzz.mjs` | seeded randomized incremental cache invalidation fuzzer (SHA-256 + runtime parity) |
 | `tests/cache/*.test.mjs` | cache, preparation and persistence contracts |
 
 ## FFI
@@ -110,6 +111,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `release/release-npm-provenance.mjs` | npm provenance generation and verification |
 | `release/release-sbom.mjs` | deterministic SBOM serial numbers |
 | `checks/check-package.mjs`, `checks/bootstrap-checksums.mjs` | package contents and artefact checks |
+| `checks/check-conventions.mjs` | maintainability, size-ceiling, FFI parity, and layer-boundary conventions check |
 | `checks/gen-readme-charts.mjs` | generate README performance SVG charts from `polypurs` tables |
 
 ## Guardrails
