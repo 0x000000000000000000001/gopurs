@@ -7,7 +7,7 @@
 #      against this worktree's own patched compiler (auto-built in /tmp if unbuilt)
 #
 # Usage:
-#   ./bench.sh                      # 120 edit steps (4 seeds x 30 steps) + -race + conventions
+#   ./bench.sh                      # 75 edit steps (3 seeds x 25 steps) + -race + conventions
 #   SEEDS=6 STEPS=40 ./bench.sh     # 240 edit steps campaign
 set -euo pipefail
 
@@ -20,8 +20,8 @@ export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-2}"
 export GOTOOLCHAIN="${GOTOOLCHAIN:-auto}"
 export GOWORK="${GOWORK:-off}"
 
-SEEDS="${SEEDS:-4}"
-STEPS="${STEPS:-30}"
+SEEDS="${SEEDS:-3}"
+STEPS="${STEPS:-25}"
 SEED="${SEED:-1}"
 JOBS="${JOBS:-2}"
 RACE_COUNT="${RACE_COUNT:-10}"

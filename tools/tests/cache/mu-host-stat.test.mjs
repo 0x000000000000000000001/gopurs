@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
@@ -373,14 +365,8 @@ func main() {
   const expectedSha = "sha256:" + createHash("sha256").update(readFileSync(target)).digest("hex");
   const hashed = statAllThree([target], { GOPURS_DISABLE_STAT_CACHE: "1" });
   assert.equal(hashed[0].mtimeNs, expectedSha);
-  assert.equal(
-    runGoProbe(["stamp", target], { GOPURS_DISABLE_STAT_CACHE: "1" }),
-    `${after[0].size}:${expectedSha}`,
-  );
-  assert.equal(
-    runRsProbe(["stamp", target], { GOPURS_DISABLE_STAT_CACHE: "1" }),
-    `${after[0].size}:${expectedSha}`,
-  );
+  assert.equal(runGoProbe(["stamp", target], { GOPURS_DISABLE_STAT_CACHE: "1" }), `${after[0].size}:${expectedSha}`);
+  assert.equal(runRsProbe(["stamp", target], { GOPURS_DISABLE_STAT_CACHE: "1" }), `${after[0].size}:${expectedSha}`);
 
   // --- Edge cases: pre-1970 negative mtime, empty, Unicode+NUL, symlink, dir, chmod 000 ---
   const pre1970 = join(dir, "pre1970.purs");
@@ -413,19 +399,16 @@ func main() {
 
   const edgePaths = [pre1970, emptyFile, binaryFile, linkFile, subDir, unreadable, missing];
   const edgeNormal = statAllThree(edgePaths);
-  assert.ok(edgeNormal[0].mtimeNs.startsWith("-500000000:"), `expected negative pre-1970 mtime: ${edgeNormal[0].mtimeNs}`);
+  assert.ok(
+    edgeNormal[0].mtimeNs.startsWith("-500000000:"),
+    `expected negative pre-1970 mtime: ${edgeNormal[0].mtimeNs}`,
+  );
   assert.equal(edgeNormal[1].size, 0);
   assert.equal(edgeNormal[3].mtimeNs, after[0].mtimeNs, "symlink token must follow target");
 
   const edgeHashed = statAllThree(edgePaths, { GOPURS_DISABLE_STAT_CACHE: "1" });
-  assert.equal(
-    edgeHashed[1].mtimeNs,
-    "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  );
-  assert.equal(
-    edgeHashed[2].mtimeNs,
-    "sha256:" + createHash("sha256").update(readFileSync(binaryFile)).digest("hex"),
-  );
+  assert.equal(edgeHashed[1].mtimeNs, "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  assert.equal(edgeHashed[2].mtimeNs, "sha256:" + createHash("sha256").update(readFileSync(binaryFile)).digest("hex"));
   assert.equal(edgeHashed[4].mtimeNs, "", "directory read under hash mode returns empty token cleanly");
   assert.equal(edgeHashed[5].mtimeNs, "", "unreadable chmod-000 file under hash mode returns empty token cleanly");
 

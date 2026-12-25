@@ -279,7 +279,8 @@ function importsOf(scannedLines) {
 
 function hasForeignImport(scannedLines) {
   return scannedLines.some(
-    (line) => !line.startedInTripleString && !line.startedInStringGap && /^foreign\s+import\s+(?!data\b)/.test(line.code),
+    (line) =>
+      !line.startedInTripleString && !line.startedInStringGap && /^foreign\s+import\s+(?!data\b)/.test(line.code),
   );
 }
 

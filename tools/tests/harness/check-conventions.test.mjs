@@ -127,22 +127,23 @@ test("check-conventions tracks triple-quoted strings, nested block comments, rep
   put("runtime/sample_test.go", "package gopurs_runtime\n// Bad em-dash \u2014 in runtime test\n");
 
   // 4. Fresh-clone generated Runtime/Source.purs with no generated companions
-  put(
-    "src/Gopurs/Runtime/Source.purs",
-    "module Gopurs.Runtime.Source where\nforeign import runtimeGoCode :: String\n",
-  );
+  put("src/Gopurs/Runtime/Source.purs", "module Gopurs.Runtime.Source where\nforeign import runtimeGoCode :: String\n");
 
   const resSourceOnly = checkConventions({ root: dir, sourceOnly: true });
   // Must detect oversized embeddedCode (13 lines > limit 10)
   assert.ok(
     resSourceOnly.errors.some(
-      (e) => e.file === "src/Gopurs/Runtime/Embedded.purs" && e.rule === "function-size" && e.message.includes("embeddedCode"),
+      (e) =>
+        e.file === "src/Gopurs/Runtime/Embedded.purs" &&
+        e.rule === "function-size" &&
+        e.message.includes("embeddedCode"),
     ),
     `expected function-size error for triple-quoted embeddedCode, got ${JSON.stringify(resSourceOnly.errors)}`,
   );
   // Must NOT report false ffi-parity or layer-import for triple-quoted or nested-commented code
   assert.equal(
-    resSourceOnly.errors.filter((e) => e.file === "src/Gopurs/Runtime/Embedded.purs" && e.rule !== "function-size").length,
+    resSourceOnly.errors.filter((e) => e.file === "src/Gopurs/Runtime/Embedded.purs" && e.rule !== "function-size")
+      .length,
     0,
     `unexpected false positives in Embedded.purs: ${JSON.stringify(resSourceOnly.errors)}`,
   );

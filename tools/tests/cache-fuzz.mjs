@@ -224,7 +224,15 @@ function ensureWorktreeJsCompiler() {
         writeFileSync(entry, `import { main } from ${JSON.stringify(join(overlayOut, "Main/index.js"))};\nmain();\n`);
         const esb = spawnSync(
           esbuild,
-          [entry, "--bundle", "--preserve-symlinks", "--platform=node", "--format=esm", "--minify", `--outfile=${bundle}`],
+          [
+            entry,
+            "--bundle",
+            "--preserve-symlinks",
+            "--platform=node",
+            "--format=esm",
+            "--minify",
+            `--outfile=${bundle}`,
+          ],
           { encoding: "utf8", timeout: 120_000 },
         );
         if (esb.status !== 0) {
@@ -239,9 +247,7 @@ function ensureWorktreeJsCompiler() {
         if (!purs) {
           throw new Error("Cannot build worktree JS compiler: `purs` not found. Run `npm run build` first.");
         }
-        const spagoCache = existsSync(join(ROOT, ".spago/p"))
-          ? join(ROOT, ".spago")
-          : join(siblingGopurs, ".spago");
+        const spagoCache = existsSync(join(ROOT, ".spago/p")) ? join(ROOT, ".spago") : join(siblingGopurs, ".spago");
         const lock = JSON.parse(readFileSync(join(ROOT, "spago.lock"), "utf8"));
         const globs = [join(ROOT, "src/**/*.purs")];
         for (const [name, entry] of Object.entries(lock.packages ?? {})) {
@@ -1993,9 +1999,7 @@ export function runSeededSession(seed, opts) {
         syncDirectoryFiles(ffiDir, ffiDirFiles);
         const errRes = buildStep(compiler, libRoot, projectDir, incOut, state, runOpts);
         if (errRes.status === 0) {
-          throw new Error(
-            `[seed=${seed} step=${step} ${op}(${detail})] injected compile error unexpectedly succeeded`,
-          );
+          throw new Error(`[seed=${seed} step=${step} ${op}(${detail})] injected compile error unexpectedly succeeded`);
         }
         compileErrorRecoveries += 1;
       }
