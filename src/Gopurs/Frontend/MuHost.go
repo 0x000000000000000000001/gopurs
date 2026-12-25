@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sort"
 	"strconv"
@@ -141,6 +142,77 @@ func WriteTextFile(path string, content string) MuHostWriteResult {
 	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
+func statFileToken(path string, info os.FileInfo) string {
+	hashContent := func() string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return ""
+		}
+		sum := sha256.Sum256(data)
+		return "sha256:" + hex.EncodeToString(sum[:])
+	}
+	if os.Getenv("GOPURS_DISABLE_STAT_CACHE") == "1" {
+		return hashContent()
+	}
+	mtimeNs := info.ModTime().UnixNano()
+	sys := info.Sys()
+	if sys == nil {
+		return hashContent()
+	}
+	v := reflect.ValueOf(sys)
+	if v.Kind() == reflect.Ptr {
+		if v.IsNil() {
+			return hashContent()
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return hashContent()
+	}
+	ctimeField := v.FieldByName("Ctimespec")
+	if !ctimeField.IsValid() {
+		ctimeField = v.FieldByName("Ctim")
+	}
+	inoField := v.FieldByName("Ino")
+	devField := v.FieldByName("Dev")
+	if !ctimeField.IsValid() || !inoField.IsValid() || !devField.IsValid() {
+		return hashContent()
+	}
+	secField := ctimeField.FieldByName("Sec")
+	nsecField := ctimeField.FieldByName("Nsec")
+	if !secField.IsValid() || !nsecField.IsValid() {
+		return hashContent()
+	}
+	ctimeNs := secField.Int()*1_000_000_000 + nsecField.Int()
+	// Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
+	// where both mtime and ctime can remain unchanged across an in-place rewrite.
+	if mtimeNs%1_000_000 == 0 && ctimeNs%1_000_000 == 0 {
+		nowNs := time.Now().UnixNano()
+		if nowNs-mtimeNs < int64(2*time.Second) && mtimeNs-nowNs < int64(2*time.Second) {
+			return hashContent()
+		}
+	}
+	var inoVal uint64
+	switch inoField.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		inoVal = uint64(inoField.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		inoVal = inoField.Uint()
+	default:
+		return hashContent()
+	}
+	var devVal uint64
+	switch devField.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		devVal = uint64(devField.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		devVal = devField.Uint()
+	default:
+		return hashContent()
+	}
+	return strconv.FormatInt(mtimeNs, 10) + ":" + strconv.FormatInt(ctimeNs, 10) + ":" + strconv.FormatUint(inoVal, 10) + ":" + strconv.FormatUint(devVal, 10)
+}
+
 func StatFilesPar(paths []string) []MuHostStatItem {
 	n := len(paths)
 	if n == 0 {
@@ -157,7 +229,7 @@ func StatFilesPar(paths []string) []MuHostStatItem {
 		out[i] = MuHostStatItem{
 			Path:    p,
 			Exists:  true,
-			MtimeNs: strconv.FormatInt(info.ModTime().UnixNano(), 10),
+			MtimeNs: statFileToken(p, info),
 			Size:    info.Size(),
 		}
 	}

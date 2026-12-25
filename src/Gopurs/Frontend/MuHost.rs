@@ -306,6 +306,39 @@ pub fn writeTextFile(path: &str, content: &str) -> WriteResult {
     }
 }
 
+fn stat_file_token(path: &str, info: &std::fs::Metadata) -> String {
+    let hash_content = || -> String {
+        match std::fs::read(path) {
+            Ok(bytes) => format!("sha256:{}", hex::encode(Sha256::digest(&bytes))),
+            Err(_) => String::new(),
+        }
+    };
+    if std::env::var("GOPURS_DISABLE_STAT_CACHE").ok().as_deref() == Some("1") {
+        return hash_content();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mtime_ns = info.mtime().saturating_mul(1_000_000_000).saturating_add(info.mtime_nsec());
+        let ctime_ns = info.ctime().saturating_mul(1_000_000_000).saturating_add(info.ctime_nsec());
+        // Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
+        // where both mtime and ctime can remain unchanged across an in-place rewrite.
+        if mtime_ns % 1_000_000 == 0 && ctime_ns % 1_000_000 == 0 {
+            if let Ok(dur) = std::time::SystemTime::now().duration_since(UNIX_EPOCH) {
+                let now_ns = dur.as_nanos() as i128;
+                if (now_ns - (mtime_ns as i128)).abs() < 2_000_000_000 {
+                    return hash_content();
+                }
+            }
+        }
+        format!("{}:{}:{}:{}", mtime_ns, ctime_ns, info.ino(), info.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        hash_content()
+    }
+}
+
 pub fn statFilesPar(paths: &[String]) -> Vec<StatItem> {
     let n = paths.len();
     if n == 0 {
@@ -315,20 +348,12 @@ pub fn statFilesPar(paths: &[String]) -> Vec<StatItem> {
     parallel_for(n, 8, |i| {
         let p = &paths[i];
         let item = match std::fs::metadata(p) {
-            Ok(info) => {
-                let mtime_ns = info
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos().to_string())
-                    .unwrap_or_default();
-                StatItem {
-                    path: p.clone(),
-                    exists: true,
-                    mtimeNs: mtime_ns,
-                    size: info.len() as i64,
-                }
-            }
+            Ok(info) => StatItem {
+                path: p.clone(),
+                exists: true,
+                mtimeNs: stat_file_token(p, &info),
+                size: info.len() as i64,
+            },
             Err(_) => StatItem {
                 path: p.clone(),
                 exists: false,

@@ -21,11 +21,32 @@ export const readTextFilesPar = (paths) => () =>
     }
   });
 
+function statFileToken(p, st) {
+  const hashContent = () => {
+    try {
+      return "sha256:" + crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    } catch {
+      return "";
+    }
+  };
+  if (process.env.GOPURS_DISABLE_STAT_CACHE === "1") return hashContent();
+  const mtimeNs = st.mtimeNs;
+  const ctimeNs = st.ctimeNs;
+  // Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
+  // where both mtime and ctime can remain unchanged across an in-place rewrite.
+  if (mtimeNs % 1000000n === 0n && ctimeNs % 1000000n === 0n) {
+    const nowNs = BigInt(Date.now()) * 1000000n;
+    const diff = nowNs >= mtimeNs ? nowNs - mtimeNs : mtimeNs - nowNs;
+    if (diff < 2000000000n) return hashContent();
+  }
+  return `${mtimeNs}:${ctimeNs}:${st.ino}:${st.dev}`;
+}
+
 export const statFilesPar = (paths) => () =>
   paths.map((p) => {
     try {
       const st = fs.statSync(p, { bigint: true });
-      return { path: p, exists: true, mtimeNs: st.mtimeNs.toString(), size: Number(st.size) };
+      return { path: p, exists: true, mtimeNs: statFileToken(p, st), size: Number(st.size) };
     } catch {
       return { path: p, exists: false, mtimeNs: "", size: 0 };
     }
