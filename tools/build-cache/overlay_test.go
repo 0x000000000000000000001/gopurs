@@ -481,3 +481,42 @@ func TestPackageOverlayPruneDead(t *testing.T) {
 		}
 	})
 }
+
+func TestPruneOverlaySourceStripsDeadDeclCompilerDirectives(t *testing.T) {
+	// Regression test for Bug 6 discovered by cache-fuzz.mjs (Seed 3):
+	// when a dead top-level declaration carries an attached //go:noinline
+	// compiler directive, pruneOverlaySourceToPublished must remove the
+	// directive along with the declaration so Go does not fail with
+	// "misplaced compiler directive".
+	published := "package p_overlay\n\nvar LiveVal = 1\n\n//go:noinline\nfunc LiveFn() int { return LiveVal }\n"
+	edited := "package p_overlay\n\n//go:noinline\nfunc DeadNoInline() int { return 99 }\n\n// Dead doc comment\nvar DeadVar = 7\n\nvar LiveVal = 2\n\n//go:noinline\nfunc LiveFn() int { return LiveVal }\n"
+
+	oldDecls, err := inspectModuleSource(published, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newDecls, err := inspectModuleSource(edited, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pruned, prunedDecls, ok := pruneOverlaySourceToPublished(edited, oldDecls, newDecls, nil, nil, nil)
+	if !ok {
+		t.Fatal("expected pruneOverlaySourceToPublished to succeed")
+	}
+	if reason, match := compareDeclarations(oldDecls, prunedDecls); !match {
+		t.Fatalf("pruned declarations did not match published set: %s", reason)
+	}
+	if strings.Count(pruned, "//go:noinline") != 1 {
+		t.Fatalf("expected exactly 1 //go:noinline (for LiveFn), got:\n%s", pruned)
+	}
+	// Verify with the real Go compiler that no misplaced compiler directive exists.
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "go.mod"), "module overlayprobe\n\ngo 1.22\n")
+	put(t, filepath.Join(dir, "overlay.go"), pruned)
+	cmd := exec.Command("go", "build", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("pruned overlay failed go build: %v\n%s\nsource:\n%s", err, out, pruned)
+	}
+}
