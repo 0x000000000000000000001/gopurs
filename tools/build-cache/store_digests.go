@@ -382,12 +382,15 @@ func fileStampFromInfo(info os.FileInfo) (fileStatStamp, bool) {
 
 // Guard against coarse-timestamp filesystems (classic "racy git" condition):
 // sub-millisecond timestamps (APFS, ext4, xfs) distinguish rapid overwrites;
-// coarser timestamps require at least 2s of age before trusting a stat hit.
+// coarser timestamps require both ctime and mtime to be at least 2s old before
+// trusting a stat hit (so preserved older mtimes with a fresh coarse ctime still
+// force content hashing).
 func statStampTrustworthy(stamp fileStatStamp) bool {
 	if stamp.MtimeNs%1_000_000 != 0 || stamp.CtimeNs%1_000_000 != 0 {
 		return true
 	}
-	return time.Now().UnixNano()-stamp.MtimeNs >= int64(2*time.Second)
+	cutoff := time.Now().UnixNano() - int64(2*time.Second)
+	return stamp.CtimeNs <= cutoff && stamp.MtimeNs <= cutoff
 }
 
 func loadStatDigestCache(cacheDir string) {

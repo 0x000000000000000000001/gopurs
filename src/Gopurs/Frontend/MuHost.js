@@ -21,6 +21,12 @@ export const readTextFilesPar = (paths) => () =>
     }
   });
 
+function isCoarseRacilyClean(mtimeNs, ctimeNs, nowNs) {
+  if (mtimeNs % 1000000n !== 0n || ctimeNs % 1000000n !== 0n) return false;
+  const cutoff = nowNs - 2000000000n;
+  return ctimeNs > cutoff || mtimeNs > cutoff;
+}
+
 function statFileToken(p, st) {
   const hashContent = () => {
     try {
@@ -33,11 +39,10 @@ function statFileToken(p, st) {
   const mtimeNs = st.mtimeNs;
   const ctimeNs = st.ctimeNs;
   // Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
-  // where both mtime and ctime can remain unchanged across an in-place rewrite.
-  if (mtimeNs % 1000000n === 0n && ctimeNs % 1000000n === 0n) {
-    const nowNs = BigInt(Date.now()) * 1000000n;
-    const diff = nowNs >= mtimeNs ? nowNs - mtimeNs : mtimeNs - nowNs;
-    if (diff < 2000000000n) return hashContent();
+  // where either ctime or mtime is recent enough that an in-place rewrite
+  // (including one preserving an older mtime) could keep timestamps unchanged.
+  if (isCoarseRacilyClean(mtimeNs, ctimeNs, BigInt(Date.now()) * 1000000n)) {
+    return hashContent();
   }
   return `${mtimeNs}:${ctimeNs}:${st.ino}:${st.dev}`;
 }

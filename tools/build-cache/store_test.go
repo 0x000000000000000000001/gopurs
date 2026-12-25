@@ -636,55 +636,212 @@ func TestLegacyRuntimeAssemblyOwnershipCleanup(t *testing.T) {
 }
 
 func TestCanonicalCaseDirectoryCreationAndEmptyDirPrune(t *testing.T) {
-	// Regression test for case-insensitive filesystems (e.g. macOS APFS):
-	// publishing both "Main/main/main.go" and "main/main.go" must create
-	// parent directories deterministically in sorted order so concurrent
-	// writes never race on on-disk directory casing ("Main" vs "main").
-	for iter := 0; iter < 20; iter++ {
-		f := newFixture(t)
-		put(t, filepath.Join(f.root, "stage/entry.go"), "package main\nfunc main() {}\n")
-		f.req.Outputs = append(f.req.Outputs,
-			StagedOutput{Path: "Main/main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
-			StagedOutput{Path: "main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
-			StagedOutput{Path: "AltMain/main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/entry.go"},
-			StagedOutput{Path: "purescript/p_0123456789abcdef0123456789abcdef/0_gopurs_package.go", Kind: "package", Source: "stage/Main.go"},
-		)
-		publish(t, f)
-		entries, err := os.ReadDir(f.s.root)
+	// Detect whether this filesystem is case-insensitive (e.g. macOS APFS).
+	probeDir := t.TempDir()
+	put(t, filepath.Join(probeDir, "CaseProbe/file.txt"), "x")
+	caseInsensitive := false
+	if infoUpper, errU := os.Lstat(filepath.Join(probeDir, "CaseProbe")); errU == nil {
+		if infoLower, errL := os.Lstat(filepath.Join(probeDir, "caseprobe")); errL == nil && os.SameFile(infoUpper, infoLower) {
+			caseInsensitive = true
+		}
+	}
+
+	rootEntryNames := func(dir string) map[string]bool {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		seenUpper := false
-		seenLower := false
+		names := make(map[string]bool, len(entries))
 		for _, entry := range entries {
-			if entry.Name() == "Main" {
-				seenUpper = true
+			names[entry.Name()] = true
+		}
+		return names
+	}
+
+	// 1. Directly exercise writeOutputsSyncedWithData on a fresh directory with
+	// NO pre-existing Main/ or Dir*/ directories so concurrent os.MkdirAll would
+	// deterministically race on case-insensitive filesystems.
+	body := []byte("package main\nfunc main() {}\n")
+	obj := Object{SHA256: digest(body), Bytes: int64(len(body))}
+	for iter := 0; iter < 30; iter++ {
+		outDir := t.TempDir()
+		s := store{root: outDir, cache: filepath.Join(outDir, ".gopurs-cache")}
+		var outputs []OwnedOutput
+		staged := map[string][]byte{}
+		// Sorted lexicographically: 4 uppercase entries at indices 0..3 and 4
+		// lowercase siblings at indices 4..7, so under boundedEach (8 workers)
+		// every pair races on its very first syscall (worker k vs worker k+4).
+		pairs := []struct{ upper, lower string }{
+			{"Case0/sub/main.go", "case0/main.go"},
+			{"Case1/sub/main.go", "case1/main.go"},
+			{"Case2/sub/main.go", "case2/main.go"},
+			{"Main/main/main.go", "main/main.go"},
+		}
+		for _, p := range pairs {
+			outputs = append(outputs, OwnedOutput{Path: p.upper, Kind: "entry", Module: "Main", Object: obj})
+			staged[p.upper] = body
+		}
+		for _, p := range pairs {
+			outputs = append(outputs, OwnedOutput{Path: p.lower, Kind: "entry", Module: "Main", Object: obj})
+			staged[p.lower] = body
+		}
+		if err := s.writeOutputsSyncedWithData(outputs, nil, staged); err != nil {
+			t.Fatalf("iter %d: writeOutputsSyncedWithData failed: %v", iter, err)
+		}
+		names := rootEntryNames(outDir)
+		for _, p := range pairs {
+			wantUpper := strings.Split(p.upper, "/")[0]
+			wantLower := strings.Split(p.lower, "/")[0]
+			if !names[wantUpper] {
+				t.Fatalf("iter %d: expected canonical dir %q in fresh output, got %v", iter, wantUpper, names)
 			}
-			if entry.Name() == "main" {
-				seenLower = true
+			if caseInsensitive && names[wantLower] {
+				t.Fatalf("iter %d: unexpected lowercase alias %q alongside %q on case-insensitive FS: %v", iter, wantLower, wantUpper, names)
 			}
 		}
-		if !seenUpper {
-			t.Fatalf("iter %d: expected canonical 'Main' directory entry, saw lower=%v", iter, seenLower)
+	}
+
+	// 2. Full incremental publish transitions WITHOUT pre-existing Main/corefn.json
+	// (matching in-memory mu TAST mode): verify both AltMain -> Main and
+	// Main -> AltMain produce identical directory casing to fresh clean builds.
+	newNoMainDirFixture := func(t *testing.T) fixture {
+		t.Helper()
+		f := newFixture(t)
+		if err := os.RemoveAll(filepath.Join(f.s.root, "Main")); err != nil {
+			t.Fatal(err)
 		}
-		// Verify obsolete empty directories are pruned while non-empty user directories survive.
-		put(t, filepath.Join(f.s.root, "purescript/user.txt"), "keep\n")
+		put(t, filepath.Join(f.s.root, "App/corefn.json"), `{"typeTable":[],"moduleName":["App"]}`)
+		put(t, filepath.Join(f.root, "stage/entry.go"), "package main\nfunc main() {}\n")
+		put(t, filepath.Join(f.root, "stage/alt.go"), "package main\nfunc main() { _ = 1 }\n")
+		return f
+	}
+
+	t.Run("AltMain_to_Main_and_Main_to_AltMain_canonical_case", func(t *testing.T) {
+		f := newNoMainDirFixture(t)
+
+		// Step 1: Start on --main AltMain (creates AltMain/ and main/).
+		f.req.Spec.Options[0].Value = "AltMain"
 		f.req.Outputs = []StagedOutput{
+			{Path: "AltMain/main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/alt.go"},
+			{Path: "main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/alt.go"},
+			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
+			{Path: "purescript/p_0123456789abcdef0123456789abcdef/0_gopurs_package.go", Kind: "package", Source: "stage/Main.go"},
+		}
+		publish(t, f)
+		lookup(t, f, "hit")
+		names := rootEntryNames(f.s.root)
+		if !names["AltMain"] || !names["main"] || names["Main"] {
+			t.Fatalf("after AltMain publish: want AltMain + main (no Main), got %v", names)
+		}
+
+		// Step 2: Transition AltMain -> Main (must prune AltMain/ and rename main/ -> Main/ on APFS).
+		f.req.Spec.Options[0].Value = "Main"
+		f.req.Outputs = []StagedOutput{
+			{Path: "Main/main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
+			{Path: "main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
 			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
 		}
-		f.req.Spec.Options = append(f.req.Spec.Options, Setting{"step", "prune"})
 		publish(t, f)
-		if _, err := os.Stat(filepath.Join(f.s.root, "purescript/p_0123456789abcdef0123456789abcdef")); !os.IsNotExist(err) {
-			t.Fatalf("iter %d: empty obsolete package dir was not pruned", iter)
+		lookup(t, f, "hit")
+		names = rootEntryNames(f.s.root)
+		if names["AltMain"] {
+			t.Fatalf("after AltMain -> Main: empty obsolete AltMain dir was not pruned: %v", names)
 		}
-		if _, err := os.Stat(filepath.Join(f.s.root, "AltMain")); !os.IsNotExist(err) {
-			t.Fatalf("iter %d: empty obsolete entry dir AltMain was not pruned", iter)
+		if _, err := os.Stat(filepath.Join(f.s.root, "purescript/p_0123456789abcdef0123456789abcdef")); !os.IsNotExist(err) {
+			t.Fatalf("after AltMain -> Main: empty obsolete package dir was not pruned")
+		}
+		if !names["Main"] {
+			t.Fatalf("after AltMain -> Main: expected canonical 'Main' directory, got %v", names)
+		}
+		if caseInsensitive && names["main"] {
+			t.Fatalf("after AltMain -> Main on case-insensitive FS: stale lowercase 'main' remained: %v", names)
+		}
+
+		// Step 3: Transition Main -> AltMain (must remove Main/main/main.go, prune Main/main,
+		// and canonicalize Main/ -> main/ on APFS even though main/main.go remains inside).
+		f.req.Spec.Options[0].Value = "AltMain"
+		f.req.Outputs = []StagedOutput{
+			{Path: "AltMain/main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/alt.go"},
+			{Path: "main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/alt.go"},
+			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
+		}
+		publish(t, f)
+		lookup(t, f, "hit")
+		names = rootEntryNames(f.s.root)
+		if !names["AltMain"] || !names["main"] {
+			t.Fatalf("after Main -> AltMain: expected AltMain and lowercase main, got %v", names)
+		}
+		if names["Main"] {
+			t.Fatalf("after Main -> AltMain: stale uppercase 'Main' remained instead of canonical 'main': %v", names)
+		}
+		if _, err := os.Stat(filepath.Join(f.s.root, "main/main.go")); err != nil {
+			t.Fatalf("after Main -> AltMain: main/main.go missing: %v", err)
+		}
+	})
+
+	// 3. When non-owned files live inside Main/ (e.g. disk TAST Main/corefn.json) or
+	// purescript/user.txt, directory canonicalization and empty-dir pruning must leave
+	// non-owned files and their directory casing strictly intact.
+	t.Run("preserves_non_owned_files_and_directory_casing", func(t *testing.T) {
+		f := newFixture(t)
+		put(t, filepath.Join(f.root, "stage/entry.go"), "package main\nfunc main() {}\n")
+		put(t, filepath.Join(f.s.root, "purescript/user.txt"), "keep\n")
+		f.req.Outputs = []StagedOutput{
+			{Path: "Main/main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
+			{Path: "main/main.go", Kind: "entry", Module: "Main", Source: "stage/entry.go"},
+			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
+		}
+		publish(t, f)
+
+		f.req.Spec.Options[0].Value = "AltMain"
+		f.req.Outputs = []StagedOutput{
+			{Path: "AltMain/main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/entry.go"},
+			{Path: "main/main.go", Kind: "entry", Module: "AltMain", Source: "stage/entry.go"},
+			{Path: "purescript/Main.go", Kind: "module", Module: "Main", Source: "stage/Main.go"},
+		}
+		publish(t, f)
+		names := rootEntryNames(f.s.root)
+		if !names["Main"] {
+			t.Fatalf("non-owned Main/corefn.json directory casing was mutated: %v", names)
 		}
 		if _, err := os.Stat(filepath.Join(f.s.root, "Main/corefn.json")); err != nil {
-			t.Fatalf("iter %d: non-owned Main/corefn.json was affected: %v", iter, err)
+			t.Fatalf("non-owned Main/corefn.json was affected: %v", err)
 		}
 		if _, err := os.Stat(filepath.Join(f.s.root, "purescript/user.txt")); err != nil {
-			t.Fatalf("iter %d: non-owned user file was affected: %v", iter, err)
+			t.Fatalf("non-owned purescript/user.txt was affected: %v", err)
 		}
+	})
+}
+
+func TestStatStampTrustworthyChecksBothCtimeAndMtime(t *testing.T) {
+	nowSec := (time.Now().UnixNano() / 1_000_000_000) * 1_000_000_000
+	oldSec := nowSec - int64(10*time.Second)
+	futureSec := nowSec + int64(5*time.Second)
+
+	// Preserved older mtime with a fresh coarse ctime (e.g. git checkout / rsync -t
+	// on a 1s-tick filesystem) must NOT be trusted without content hashing.
+	if statStampTrustworthy(fileStatStamp{MtimeNs: oldSec, CtimeNs: nowSec}) {
+		t.Fatal("expected coarse fresh ctime with old mtime to be untrustworthy")
+	}
+	// Fresh coarse mtime with old coarse ctime must also be untrustworthy.
+	if statStampTrustworthy(fileStatStamp{MtimeNs: nowSec, CtimeNs: oldSec}) {
+		t.Fatal("expected coarse fresh mtime with old ctime to be untrustworthy")
+	}
+	// Future coarse ctime (clock skew) must be untrustworthy.
+	if statStampTrustworthy(fileStatStamp{MtimeNs: oldSec, CtimeNs: futureSec}) {
+		t.Fatal("expected coarse future ctime to be untrustworthy")
+	}
+	// Both coarse timestamps well in the past (>2s) are trustworthy.
+	if !statStampTrustworthy(fileStatStamp{MtimeNs: oldSec, CtimeNs: oldSec}) {
+		t.Fatal("expected coarse timestamps 10s in the past to be trustworthy")
+	}
+	// Negative pre-1970 mtime with old coarse ctime must not overflow and is trustworthy.
+	if !statStampTrustworthy(fileStatStamp{MtimeNs: -500_000_000, CtimeNs: oldSec}) {
+		t.Fatal("expected pre-1970 mtime with old ctime to be trustworthy")
+	}
+	// Sub-millisecond ctime indicates a high-resolution filesystem.
+	if !statStampTrustworthy(fileStatStamp{MtimeNs: oldSec, CtimeNs: nowSec + 123}) {
+		t.Fatal("expected sub-millisecond ctime to be trustworthy")
 	}
 }

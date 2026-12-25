@@ -142,6 +142,14 @@ func WriteTextFile(path string, content string) MuHostWriteResult {
 	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
+func isCoarseRacilyClean(mtimeNs, ctimeNs, nowNs int64) bool {
+	if mtimeNs%1_000_000 != 0 || ctimeNs%1_000_000 != 0 {
+		return false
+	}
+	cutoff := nowNs - int64(2*time.Second)
+	return ctimeNs > cutoff || mtimeNs > cutoff
+}
+
 func statFileToken(path string, info os.FileInfo) string {
 	hashContent := func() string {
 		data, err := os.ReadFile(path)
@@ -185,12 +193,10 @@ func statFileToken(path string, info os.FileInfo) string {
 	}
 	ctimeNs := secField.Int()*1_000_000_000 + nsecField.Int()
 	// Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
-	// where both mtime and ctime can remain unchanged across an in-place rewrite.
-	if mtimeNs%1_000_000 == 0 && ctimeNs%1_000_000 == 0 {
-		nowNs := time.Now().UnixNano()
-		if nowNs-mtimeNs < int64(2*time.Second) && mtimeNs-nowNs < int64(2*time.Second) {
-			return hashContent()
-		}
+	// where either ctime or mtime is recent enough that an in-place rewrite
+	// (including one preserving an older mtime) could keep timestamps unchanged.
+	if isCoarseRacilyClean(mtimeNs, ctimeNs, time.Now().UnixNano()) {
+		return hashContent()
 	}
 	var inoVal uint64
 	switch inoField.Kind() {
@@ -2009,10 +2015,10 @@ func WaitGoDepsPrewarm(tok int64) {
 }
 
 type goBuildStamp struct {
-	Key     string `json:"k"`
-	AbsOut  string `json:"o"`
-	Size    int64  `json:"s"`
-	MtimeNs int64  `json:"m"`
+	Key    string `json:"k"`
+	AbsOut string `json:"o"`
+	Size   int64  `json:"s"`
+	Token  string `json:"t"`
 }
 
 func computeGoBuildKey(outputDir string, absOut string, devMode bool) string {
@@ -2089,9 +2095,9 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) MuHostWriteResult
 	if buildKey != "" {
 		if raw, rErr := os.ReadFile(stampPath); rErr == nil {
 			var prev goBuildStamp
-			if json.Unmarshal(raw, &prev) == nil && prev.Key == buildKey && prev.AbsOut == absOut {
+			if json.Unmarshal(raw, &prev) == nil && prev.Key == buildKey && prev.AbsOut == absOut && prev.Token != "" {
 				if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() &&
-					info.Size() == prev.Size && info.ModTime().UnixNano() == prev.MtimeNs {
+					info.Size() == prev.Size && statFileToken(absOut, info) == prev.Token {
 					if os.Getenv("GOPURS_QUIET") != "1" {
 						fmt.Fprintf(os.Stderr, "[gopurs] go build: 0 ms (cached binary)\n")
 					}
@@ -2124,13 +2130,15 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) MuHostWriteResult
 	}
 	if buildKey != "" {
 		if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() {
-			if raw, mErr := json.Marshal(goBuildStamp{
-				Key:     buildKey,
-				AbsOut:  absOut,
-				Size:    info.Size(),
-				MtimeNs: info.ModTime().UnixNano(),
-			}); mErr == nil {
-				_ = os.WriteFile(stampPath, raw, 0o600)
+			if tok := statFileToken(absOut, info); tok != "" {
+				if raw, mErr := json.Marshal(goBuildStamp{
+					Key:    buildKey,
+					AbsOut: absOut,
+					Size:   info.Size(),
+					Token:  tok,
+				}); mErr == nil {
+					_ = os.WriteFile(stampPath, raw, 0o600)
+				}
 			}
 		}
 	}
@@ -2163,7 +2171,11 @@ func fileStampToken(path string) string {
 	if err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
-	return strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
+	tok := statFileToken(path, info)
+	if tok == "" {
+		return ""
+	}
+	return strconv.FormatInt(info.Size(), 10) + ":" + tok
 }
 
 func TryFastSpagoScope(cachePath, scopePath, scopeKey, spagoYaml, spagoLock, goModPath string, includeTests bool, pkgName string) FastSpagoResult {
