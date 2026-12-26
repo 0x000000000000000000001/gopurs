@@ -23,6 +23,8 @@ export const escapeGoStringImpl = function(s) {
        out += "\\x" + (hex1.length === 1 ? "0" + hex1 : hex1) + 
               "\\x" + (hex2.length === 1 ? "0" + hex2 : hex2) + 
               "\\x" + (hex3.length === 1 ? "0" + hex3 : hex3);
+    } else if (code === 0xFEFF) {
+       out += "\\ufeff";
     } else if (code < 32 || code === 127) {
        let hex = code.toString(16).toLowerCase();
        out += "\\x" + (hex.length === 1 ? "0" + hex : hex);

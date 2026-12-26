@@ -23,6 +23,9 @@ func EscapeGoStringImpl(value string) string {
 			out.WriteByte(b)
 		case b < 32 || b == 127:
 			writeByteEscape(b)
+		case b == 0xef && i+2 < len(value) && value[i+1] == 0xbb && value[i+2] == 0xbf:
+			out.WriteString("\\ufeff")
+			i += 2
 		case b == 0xed && i+2 < len(value) && value[i+1] >= 0xa0 && value[i+1] <= 0xbf && value[i+2] >= 0x80 && value[i+2] <= 0xbf:
 			writeByteEscape(b)
 			writeByteEscape(value[i+1])

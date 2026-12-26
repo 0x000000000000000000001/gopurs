@@ -48,6 +48,9 @@ pub fn Gopurs_Ast_Printer_escapeGoStringImpl(
         } else if u < 32 || u == 127 {
             write_hex(&mut out, u as u8);
             i += 1;
+        } else if u == 0xFEFF {
+            out.push_str("\\ufeff");
+            i += 1;
         } else if (0xD800..=0xDBFF).contains(&u) {
             if i + 1 < units.len() && (0xDC00..=0xDFFF).contains(&units[i + 1]) {
                 out.push(purust_core::purust_char_from_code_unit(u));
