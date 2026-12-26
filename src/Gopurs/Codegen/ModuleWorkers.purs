@@ -13,7 +13,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
+import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.Opt.Fusion.ArrayIndexedFold as ArrayIndexedFold
 import Gopurs.Opt.Fusion.ArrayProducerFold as ArrayProducerFold
@@ -254,7 +254,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
                 , body: execBody
                 }
               delegatedCall =
-                if DirectEffects.isBareEffectDefer fn.body && resultType == TypeValue && not (isJust hot) then
+                if (DirectEffects.isBareEffectDefer fn.body || isEffectNode fn.body) && resultType == TypeValue && not (isJust hot) then
                   let
                     callExec = GoCall (GoRef (SymbolReference execSym)) (map (GoVar <<< fst) params)
                     boxedExec = boxGoExpr codegenStateRef modNameStr callExec directInfo.fRet

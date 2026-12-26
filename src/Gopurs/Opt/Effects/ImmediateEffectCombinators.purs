@@ -16,12 +16,12 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments (applyBoxed)
-import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, isEffectNode, unwrapTcoExpr)
+import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(Int), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Int), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level)
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -273,11 +273,14 @@ emitWith executeNested translate context nextId expression = do
     STWhileEffect condArg bodyArg ->
       let
         sfx = show nextId
-        repCond = isRepeatableSTAction context.modNameStr condArg
-        repBody = isRepeatableSTAction context.modNameStr bodyArg
         condPrep =
-          if repCond then
-            { pre: StmtEmpty, condRes: executeAction executeNested translate context (nextId + 1) condArg }
+          if canPeelToRepeatable context.modNameStr condArg then
+            let
+              peeled = peelPureLets translate context (nextId + 1) condArg
+            in
+              { pre: peeled.stmts
+              , condRes: executeActionWithExpected executeNested translate peeled.ctx (Just TypeBool) peeled.nextId peeled.inner
+              }
           else
             let
               rC = translate (pureContext context) (nextId + 1) condArg
@@ -289,8 +292,13 @@ emitWith executeNested translate context nextId expression = do
               }
         condBool = coerceGoExpr context.codegenStateRef context.modNameStr condPrep.condRes.expr condPrep.condRes.exprType TypeBool
         bodyPrep =
-          if repBody then
-            { pre: StmtEmpty, bodyRes: executeAction executeNested translate context condPrep.condRes.nextId bodyArg }
+          if canPeelToRepeatable context.modNameStr bodyArg then
+            let
+              peeled = peelPureLets translate context condPrep.condRes.nextId bodyArg
+            in
+              { pre: peeled.stmts
+              , bodyRes: executeAction executeNested translate peeled.ctx peeled.nextId peeled.inner
+              }
           else
             let
               rB = translate (pureContext context) condPrep.condRes.nextId bodyArg
@@ -314,10 +322,14 @@ emitWith executeNested translate context nextId expression = do
     STUntilEffect bodyArg ->
       let
         sfx = show nextId
-        repBody = isRepeatableSTAction context.modNameStr bodyArg
         bodyPrep =
-          if repBody then
-            { pre: StmtEmpty, bodyRes: executeAction executeNested translate context (nextId + 1) bodyArg }
+          if canPeelToRepeatable context.modNameStr bodyArg then
+            let
+              peeled = peelPureLets translate context (nextId + 1) bodyArg
+            in
+              { pre: peeled.stmts
+              , bodyRes: executeActionWithExpected executeNested translate peeled.ctx (Just TypeBool) peeled.nextId peeled.inner
+              }
           else
             let
               rB = translate (pureContext context) (nextId + 1) bodyArg
@@ -463,9 +475,13 @@ emitApplyPair executeNested translate context nextId keepFirst actA actB =
 
 executeAction :: ExecuteNested -> TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 executeAction executeNested translate context nextId action =
+  executeActionWithExpected executeNested translate context Nothing nextId action
+
+executeActionWithExpected :: ExecuteNested -> TranslateExpr -> ExprContext -> Maybe GoType -> Int -> TcoExpr -> ExprResult
+executeActionWithExpected executeNested translate context expectedGo nextId action =
   let
     inner = stripEffectDefer action
-    effCtx = context { depth = context.depth + 1, tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }
+    effCtx = context { depth = context.depth + 1, tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = expectedGo }
   in
     case executeNested effCtx nextId inner of
       Just res -> res
@@ -477,6 +493,48 @@ executeAction executeNested translate context nextId action =
             res = translate (pureContext context) nextId inner
             boxed = boxGoExpr context.codegenStateRef context.modNameStr res.expr res.exprType
           in res { expr = executeIfOpaque inner boxed, exprType = TypeValue }
+
+isLambdaNode :: TcoExpr -> Boolean
+isLambdaNode expr = case unwrapTcoExpr expr of
+  Abs _ _ -> true
+  UncurriedAbs _ _ -> true
+  UncurriedEffectAbs _ _ -> true
+  _ -> false
+
+canPeelToRepeatable :: String -> TcoExpr -> Boolean
+canPeelToRepeatable modNameStr expr = case unwrapTcoExpr expr of
+  Let _ _ rhs body | not (isLambdaNode rhs) -> canPeelLetToDefer body
+  _ -> isRepeatableSTAction modNameStr expr
+  where
+  canPeelLetToDefer e = case unwrapTcoExpr e of
+    Let _ _ rhs body | not (isLambdaNode rhs) -> canPeelLetToDefer body
+    EffectDefer _ -> true
+    _ -> false
+
+-- Evaluate leading non-lambda `Let` bindings once before entering `ST.while` /
+-- `ST.until` (matching strict PureScript action-construction order) so the
+-- inner repeatable effect body executes directly in the loop without closures.
+peelPureLets :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> { stmts :: StmtTree, ctx :: ExprContext, inner :: TcoExpr, nextId :: Int }
+peelPureLets translate = go StmtEmpty
+  where
+  go accStmts ctx nextId expr = case unwrapTcoExpr expr of
+    Let mbIdent lvl rhs body | not (isLambdaNode rhs) ->
+      let
+        resRhs = translate (pureContext ctx) nextId rhs
+        origKey = localId mbIdent lvl
+        goName = origKey <> "_pre_" <> show resRhs.nextId
+        typedRhs = case resRhs.exprType, resRhs.expr of
+          TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
+          _, _ -> resRhs.expr
+        newBound = Map.insert origKey { name: goName, goType: resRhs.exprType } ctx.bound
+        newLocalTys = case getExprType rhs of
+          Any -> ctx.localExprTypes
+          ty -> Map.insert origKey ty ctx.localExprTypes
+        nextCtx = ctx { bound = newBound, localExprTypes = newLocalTys }
+      in
+        go (accStmts <> resRhs.stmts <> StmtLeaf (GoAssign goName typedRhs)) nextCtx (resRhs.nextId + 1) body
+    _ ->
+      { stmts: accStmts, ctx, inner: expr, nextId }
 
 stripEffectDefer :: TcoExpr -> TcoExpr
 stripEffectDefer expr = case unwrapTcoExpr expr of

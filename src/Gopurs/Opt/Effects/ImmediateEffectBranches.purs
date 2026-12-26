@@ -13,7 +13,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName)
-import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.Codegen.CallAnalysis (collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments as Arguments
 import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Codegen.ControlExprs as ControlExprs
@@ -35,6 +35,8 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level, Pair(..))
 -- execute without thunk allocation or runtime Apply.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 emit translate context nextId expression = case unwrapTcoExpr expression of
+  EffectDefer inner | isEffectNode inner ->
+    Just (executeInnerEffect translate context nextId inner)
   Branch branches otherwise -> do
     guard (benefits context expression)
     let
@@ -56,7 +58,7 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
               TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
               _, _ -> resRhs.expr
             newBound = Map.insert originalName { name, goType: resRhs.exprType } context.bound
-            newLocalExprTypes = case DirectEffects.effectInnerType (getExprType rhs) of
+            newLocalExprTypes = case DirectEffects.resolveEffectResultType context rhs of
               Just innerTy -> Map.insert originalName innerTy context.localExprTypes
               Nothing -> context.localExprTypes
             contCtx = context
@@ -222,7 +224,7 @@ resolveTargetGoType context expression =
             _ -> TypeValue
         in Just (TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ])
       _ -> Nothing
-    inferFromLeaf e = case DirectEffects.effectInnerType (getExprType e) >>= scalarGoOf of
+    inferFromLeaf e = case DirectEffects.resolveEffectResultType context e >>= scalarGoOf of
       Just gt -> Just gt
       Nothing -> case unwrapTcoExpr e of
         EffectDefer inner -> inferFromLeaf inner
@@ -240,6 +242,13 @@ resolveTargetGoType context expression =
         EffectBind _ _ _ rest -> inferFromLeaf rest
         Let _ _ _ rest -> inferFromLeaf rest
         Branch bs fb -> inferFromBranch bs fb
+        App _ _ ->
+          let
+            Tuple fn spine = collectGoSpine e
+            args = getGoSpineArgs spine
+          in case DirectEffects.lookupDirectEffect context (curriedTarget context.bound fn) (Array.length args) of
+            Just info | info.fRet /= TypeValue -> Just info.fRet
+            _ -> Nothing
         _ -> Nothing
     inferFromBranch bs fb =
       let
@@ -266,6 +275,7 @@ resolveTargetGoType context expression =
 
 benefits :: ExprContext -> TcoExpr -> Boolean
 benefits context expression = case unwrapTcoExpr expression of
+  EffectDefer inner -> isEffectNode inner
   Branch branches otherwise -> any (\(Pair _ body) -> benefits context body) branches || benefits context otherwise
   Let _ _ rhs body -> case unwrapTcoExpr body of
     EffectBind _ _ _ _ -> DirectEffects.isDirectCall context rhs || benefits context body

@@ -1,6 +1,7 @@
 module Gopurs.Codegen.ModuleBindings
   ( TcoBindingGroup
   , prepare
+  , computeDirectEffects
   , declarations
   ) where
 
@@ -10,7 +11,7 @@ import Data.Array.NonEmpty (fromArray)
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Newtype (unwrap)
 import Data.Set as Set
 import Data.String as String
@@ -27,7 +28,7 @@ import Gopurs.Codegen.ControlExprs as ControlExprs
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.EffectExprs as EffectExprs
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (LocalEqTarget(..), ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
+import Gopurs.Codegen.ExprContext (DirectEffectInfo, LocalEqTarget(..), ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
@@ -348,6 +349,79 @@ scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
       else Nothing
   _ -> Nothing
 
+-- Compute both module-local direct-effect metadata (including inlineable small
+-- leaf bodies) and cross-module exported `Exec_` signatures keyed under
+-- `<Module>.$gopursDirectExec$<rawName>` so callers in other modules invoke
+-- `Exec_` directly with zero closure allocation or runtime `Apply`.
+computeDirectEffects
+  :: CodegenMetadata
+  -> String
+  -> String
+  -> ModuleFunctions
+  -> Array TcoBindingGroup
+  -> { local :: Map.Map String DirectEffectInfo, global :: Map.Map String FunctionInfo }
+computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
+  let
+    entries = Array.concatMap
+      (\group ->
+        let
+          extractor = if group.recursive then extractUncurriedAbs else extractModuleAbsFor metadata modNameStr
+        in
+          if group.recursive
+            && (Array.length group.bindings >= 2
+              || not (isJust (traverse (\(Tuple _ v) -> extractor v) group.bindings))) then
+            []
+          else
+            Array.mapMaybe
+              (\(Tuple (Ident name) val) ->
+                let
+                  ident = sanitizeName name
+                in case extractor val, Map.lookup ident moduleFunctions, extractFuncType val of
+                  Just { args, body }, Just info, Just { fArgs, fRet }
+                    | Array.length args >= 1
+                    , info.arity == Array.length args
+                    , Array.length args == Array.length fArgs
+                    , Array.all DirectEffects.isConcreteDirectType info.fArgs
+                    , group.recursive || (isJust (DirectEffects.effectInnerType fRet) && DirectEffects.isDirectEffectHelperBody modNameStr body) ->
+                      case DirectEffects.directEffectReturnType metadata modNameStr fRet of
+                        Just directRet ->
+                          let
+                            execName = "Exec_" <> modNameStr <> "_" <> ident
+                            ref = SymbolReference (generated modNameStr execName)
+                            inlineBody =
+                              if not group.recursive && DirectEffects.isSmallLeafEffectBody body then
+                                Just { params: args, paramTypes: fArgs, body }
+                              else Nothing
+                            localInfo =
+                              { reference: ref
+                              , fArgs: info.fArgs
+                              , fRet: directRet
+                              , arity: info.arity
+                              , inlineBody
+                              , captures: []
+                              , captureKeys: []
+                              }
+                            globalInfo =
+                              { reference: ref
+                              , fArgs: info.fArgs
+                              , fRet: directRet
+                              , arity: info.arity
+                              , arrayFold: Nothing
+                              , codePointFold: Nothing
+                              , pureWorker: Nothing
+                              }
+                          in Just { ident, rawName: name, localInfo, globalInfo }
+                        Nothing -> Nothing
+                  _, _, _ -> Nothing
+              )
+              group.bindings
+      )
+      groups
+  in
+    { local: Map.fromFoldable (map (\e -> Tuple e.ident e.localInfo) entries)
+    , global: Map.fromFoldable (map (\e -> Tuple (modNameOrig <> "." <> DirectEffects.execKey e.rawName) e.globalInfo) entries)
+    }
+
 -- Declarations and loop bodies share the same child translator as local
 -- bindings. Each recursive group publishes its function declarations together.
 declarations :: TranslateExpr -> CodegenMetadata -> BackendModule -> Ref CodegenState -> String -> ModuleFunctions -> Map.Map String (Set.Set String) -> Array TcoBindingGroup -> Array GoDecl
@@ -392,36 +466,7 @@ declarations translate metadata backendModule codegenStateRef modNameStr moduleF
         Nothing -> Nothing
       )
       (Array.concatMap _.bindings groups)
-    moduleDirectEffects = Map.fromFoldable $ Array.concatMap
-      (\group ->
-        if group.recursive && Array.length group.bindings >= 2 then []
-        else Array.mapMaybe
-          (\(Tuple (Ident name) val) ->
-            let
-              ident = sanitizeName name
-              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbsFor metadata modNameStr
-            in case extractor val, Map.lookup ident moduleFunctions, extractFuncType val of
-              Just { args, body }, Just info, Just { fArgs, fRet }
-                | Array.length args >= 1
-                , info.arity == Array.length args
-                , Array.length args == Array.length fArgs
-                , Array.all DirectEffects.isConcreteDirectType info.fArgs
-                , group.recursive || (DirectEffects.isSTType fRet && DirectEffects.isDirectSTHelperBody body) ->
-                  case DirectEffects.directEffectReturnType metadata modNameStr fRet of
-                    Just directRet ->
-                      let
-                        execName = "Exec_" <> modNameStr <> "_" <> ident
-                        inlineBody =
-                          if not group.recursive && DirectEffects.isSmallLeafEffectBody body then
-                            Just { params: args, paramTypes: fArgs, body }
-                          else Nothing
-                      in Just (Tuple ident { reference: SymbolReference (generated modNameStr execName), fArgs: info.fArgs, fRet: directRet, arity: info.arity, inlineBody, captures: [], captureKeys: [] })
-                    Nothing -> Nothing
-              _, _, _ -> Nothing
-          )
-          group.bindings
-      )
-      groups
+    moduleDirectEffects = (computeDirectEffects metadata (unwrap backendModule.name) modNameStr moduleFunctions groups).local
   in
   Array.concatMap
     ( \group ->

@@ -1,7 +1,10 @@
 module Gopurs.Opt.Effects.DirectEffects
-  ( effectInnerType
+  ( execKey
+  , effectInnerType
+  , resolveEffectResultType
   , isSTType
   , isDirectSTHelperBody
+  , isDirectEffectHelperBody
   , directEffectReturnType
   , isConcreteDirectType
   , isNoFuncDirectType
@@ -33,11 +36,13 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), snd)
+import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.Codegen.CallAnalysis (CallTarget, collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments as CallArguments
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
-import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, getExprType, isEffectNode, unwrapTcoExpr)
+import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (DirectEffectInfo, ExprContext, ExprResult, LoopTarget, StmtTree(..), TranslateExpr, childContext)
+import Gopurs.Opt.Effects.ImmediateEffectCombinators as Combinators
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, sanitizeName)
 import Gopurs.Ast.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoSymbol (GoReference(..))
@@ -49,6 +54,12 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, App, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Let, LetRec, Lit, Local, UncurriedAbs, UncurriedEffectAbs, Var), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
+-- '$' cannot occur in a PureScript value identifier. Keep cross-module
+-- direct-effect worker signatures in globalFunctions without colliding with
+-- ordinary callable bindings.
+execKey :: String -> String
+execKey name = "$gopursDirectExec$" <> name
+
 -- Unwrap one synchronous effect layer (`Effect a` or `ST r a`).
 effectInnerType :: CoreFn.ExprType -> Maybe CoreFn.ExprType
 effectInnerType = case _ of
@@ -59,6 +70,25 @@ effectInnerType = case _ of
   CoreFn.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, inner ] -> Just inner
   _ -> Nothing
 
+-- Resolve the inner result type `a` of an executed `Effect a` / `ST r a`
+-- expression, falling back to `metadata.globalTypes` when PBO stripped the
+-- `Typed` wrapper on an `App` node.
+resolveEffectResultType :: ExprContext -> TcoExpr -> Maybe CoreFn.ExprType
+resolveEffectResultType context expr = case effectInnerType (getExprType expr) of
+  Just inner -> Just inner
+  Nothing ->
+    if not (onlyCurriedSpine expr) then Nothing
+    else
+      let
+        Tuple fn spine = collectGoSpine expr
+        args = getGoSpineArgs spine
+      in case qualifiedTarget fn of
+        Just { mbMod: Just owner, name } -> do
+          fnTy <- LookupTable.lookup (unwrap owner <> "." <> name) context.metadata.globalTypes
+          sig <- extractExprFuncType fnTy
+          effectInnerType (functionResultAfter (Array.length args) sig)
+        _ -> Nothing
+
 isSTType :: CoreFn.ExprType -> Boolean
 isSTType = case _ of
   ADT "Control.Monad.ST.Internal.ST" _ [ _, _ ] -> true
@@ -66,22 +96,26 @@ isSTType = case _ of
   CoreFn.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, _ ] -> true
   _ -> false
 
--- Non-recursive top-level ST helpers (`swapAt`, `peekOr`, `setBit`, `getBit`,
--- `partition`) expose an explicit monadic/primitive effect body rather than
--- delegating to a bare thunk combinator like `tailRecM` or `EffectPure`.
+-- Non-recursive top-level Effect/ST helpers expose an explicit monadic,
+-- primitive, or combinator effect body rather than delegating to a bare
+-- thunk combinator like `tailRecM` or `EffectPure`.
 isDirectSTHelperBody :: TcoExpr -> Boolean
-isDirectSTHelperBody = go
+isDirectSTHelperBody = isDirectEffectHelperBody ""
+
+isDirectEffectHelperBody :: String -> TcoExpr -> Boolean
+isDirectEffectHelperBody modNameStr = go
   where
   go expr = case unwrapTcoExpr expr of
     EffectBind _ _ _ _ -> true
     Syn.UncurriedEffectApp _ _ -> true
+    Syn.PrimEffect _ -> true
     Branch _ _ -> true
     Let _ _ _ body -> go body
     LetRec _ _ body -> go body
     EffectDefer inner -> case unwrapTcoExpr inner of
       EffectPure _ -> false
       _ -> go inner
-    _ -> false
+    _ -> Combinators.isCombinator modNameStr expr
 
 -- Direct-style execution is admitted only for non-nested Effect/ST actions so
 -- stripping a single EffectDefer can never accidentally execute an inner action
@@ -176,13 +210,28 @@ hoistDirectEffects = Map.filter (\info -> case info.reference of
   _ -> Array.null info.captures)
 
 lookupDirectEffect :: ExprContext -> Maybe CallTarget -> Int -> Maybe DirectEffectInfo
-lookupDirectEffect { modNameStr, directEffects } target count = do
+lookupDirectEffect { modNameStr, directEffects, metadata } target count = do
   { mbMod, name } <- target
   let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
-  guard isLocal
-  info <- Map.lookup name directEffects
-  guard (count == info.arity && info.arity >= 1)
-  pure info
+  if isLocal then do
+    info <- case Map.lookup name directEffects of
+      Just found -> Just found
+      Nothing -> Map.lookup (sanitizeName name) directEffects
+    guard (count == info.arity && info.arity >= 1)
+    pure info
+  else do
+    owner <- mbMod
+    fnInfo <- Map.lookup (unwrap owner <> "." <> execKey name) metadata.globalFunctions
+    guard (count == fnInfo.arity && fnInfo.arity >= 1)
+    pure
+      { reference: fnInfo.reference
+      , fArgs: fnInfo.fArgs
+      , fRet: fnInfo.fRet
+      , arity: fnInfo.arity
+      , inlineBody: Nothing
+      , captures: []
+      , captureKeys: []
+      }
 
 isDirectCall :: ExprContext -> TcoExpr -> Boolean
 isDirectCall context expr = case unwrapTcoExpr expr of

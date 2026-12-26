@@ -44,6 +44,7 @@ import Gopurs.Opt.Fusion.ListFusion as ListFusion
 import Gopurs.Opt.Fusion.ListReverseFoldFusion as ListReverseFoldFusion
 import Gopurs.Opt.Fusion.CatamorphismFusion as CatamorphismFusion
 import Gopurs.Opt.Effects.ImmediateApplications (optimizeImmediateApplications)
+import Gopurs.Opt.Effects.ResidualEffectBind as ResidualEffectBind
 import Gopurs.Opt.Fusion.RecordBuilderFusion as RecordBuilderFusion
 import Gopurs.Opt.Fusion.GenericFusion as GenericFusion
 import Gopurs.Opt.Calls.RecursiveEtaExpand as RecursiveEtaExpand
@@ -77,6 +78,7 @@ import Gopurs.Codegen.FunctionExprs as FunctionExprs
 import Gopurs.Codegen.BindingExprs as BindingExprs
 import Gopurs.Codegen.ControlExprs as ControlExprs
 import Gopurs.Codegen.EffectExprs as EffectExprs
+import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.FfiBridge.ImmediateEffects as ImmediateEffects
 import Gopurs.Codegen.TypedExprs as TypedExprs
 import Gopurs.Opt.Records.RecordConsumer as RecordConsumer
@@ -106,6 +108,7 @@ import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
 import Gopurs.Opt.Fusion.SliceProducerFusion as SliceProducerFusion
 import Gopurs.Opt.Linear.STArrayLoops as STArrayLoops
+import Gopurs.Opt.Linear.LocalSTRefs as LocalSTRefs
 import Gopurs.Ast.GoImports (collectImports)
 import Gopurs.Codegen.ExprAnalysis (getExprType, isEffectNode)
 import Gopurs.Codegen.ExprContext (ModuleFunctions, StmtTree(..), TranslateExpr, childContext)
@@ -144,7 +147,7 @@ prepareModuleWithProfile devMode metadata inputMod
         projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
         constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
         constructors = ConstructorFold.optimize constants
-        schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (CatamorphismFusion.optimize (optimizeImmediateApplications (ListReverseFoldFusion.optimize (LetRecProductUnbox.optimize (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors))))))))))))
+        schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (CatamorphismFusion.optimize (optimizeImmediateApplications (ListReverseFoldFusion.optimize (LetRecProductUnbox.optimize (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (ResidualEffectBind.optimize (optimizeFunctionProducers (optimizeThunkProducers constructors)))))))))))))
         owned = Ownership.prepare metadata schemas.module
         linear = LinearList.prepare metadata owned.module
       in
@@ -172,11 +175,13 @@ workerInputs available = foldWorkerReferences
           k1 = prefix <> ImmediateEffects.key name
           k2 = prefix <> ImmediateEffects.factoryKey name
           k3 = prefix <> ImmediateEffects.statelessFactoryKey name
+          k4 = prefix <> DirectEffects.execKey name
         in
-          Map.insert k3 (Map.lookup k3 available)
-            (Map.insert k2 (Map.lookup k2 available)
-              (Map.insert k1 (Map.lookup k1 available)
-                (Map.insert primary (Map.lookup primary available) acc))))
+          Map.insert k4 (Map.lookup k4 available)
+            (Map.insert k3 (Map.lookup k3 available)
+              (Map.insert k2 (Map.lookup k2 available)
+                (Map.insert k1 (Map.lookup k1 available)
+                  (Map.insert primary (Map.lookup primary available) acc)))))
   Map.empty
 
 -- The emitter can resolve immutable owner contributions without decoding every
@@ -272,6 +277,8 @@ translatePreparedWithFunctions sourceMetadata prepared =
     ffiGlobalFunctions = Map.fromFoldable $ map
       (\(Tuple name info) -> Tuple (unwrap mod.name <> "." <> name) info)
       (Map.toUnfoldable metadata.ffiFunctions :: Array (Tuple String FunctionInfo))
+    directEffectGlobalFunctions =
+      (ModuleBindings.computeDirectEffects metadata modNameStrOrig modNameStr moduleFunctions preparedBindings.bindings).global
 
     Tuple allDeclsAst helpers = unsafePerformEffect do
       let
@@ -329,6 +336,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen (hasLoop || has DeclFeatures.bitCharCode) OwnedListLoops.versionAsciiLoops
               # runWhen (has DeclFeatures.bitOrdMap) LinearOrdMapOwned.hoistShortStrMemberDecls
               # runWhen (hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith)) (StringWriterSpec.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitSTRef) LocalSTRefs.optimizeDecls
               # STArrayLoops.optimizeDeclsWith
                   { hasSTArray: has DeclFeatures.bitSTArray
                   , hasLoopRecord: hasLoop && has DeclFeatures.bitRecord
@@ -354,7 +362,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
 
   in
     { code: printGoFile goFile
-    , functions: Map.union normalFunctions ffiGlobalFunctions
+    , functions: Map.union normalFunctions (Map.union directEffectGlobalFunctions ffiGlobalFunctions)
     , file: goFile
     }
 

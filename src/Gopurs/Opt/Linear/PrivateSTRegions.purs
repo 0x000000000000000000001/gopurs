@@ -13,11 +13,11 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalBinding, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident, Literal(..), ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -39,8 +39,14 @@ data Plan
   | ReadRef Level
   | WriteRef Level TcoExpr
   | Push Level TcoExpr
+  | ArrayLen Level
+  | ArrayPeek Level TcoExpr
+  | ArrayPoke Level TcoExpr TcoExpr
+  | ArrayPartialPeek Level TcoExpr
+  | ArrayPartialPoke Level TcoExpr TcoExpr
   | Freeze Level
   | While Plan Plan
+  | For TcoExpr TcoExpr (Maybe Ident) Level Plan
   | Branches (Array (Tuple TcoExpr Plan)) Plan
 
 admit :: TcoExpr -> Boolean
@@ -104,6 +110,35 @@ inspect scope expression = case unwrapTcoExpr expression of
       guard (independent scope value)
       pure (Push level value)
     _ -> Nothing
+  UncurriedEffectApp fn args | named "Data.Array.ST" "lengthImpl" fn -> case args of
+    [ array ] -> case handle scope ArrayHandle array of
+      Just level -> Just (ArrayLen level)
+      Nothing -> Opaque expression <$ guard (independent scope expression)
+    _ -> Nothing
+  UncurriedEffectApp fn args | named "Data.Array.ST" "peekImpl" fn -> case args of
+    [ justFn, nothingVal, idx, array ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
+      case handle scope ArrayHandle array of
+        Just level -> ArrayPeek level idx <$ guard (independent scope idx)
+        Nothing -> Opaque expression <$ guard (independent scope expression)
+    _ -> Opaque expression <$ guard (independent scope expression)
+  UncurriedEffectApp fn args | named "Data.Array.ST" "pokeImpl" fn -> case args of
+    [ idx, value, array ] ->
+      case handle scope ArrayHandle array of
+        Just level -> ArrayPoke level idx value <$ guard (independent scope idx && independent scope value)
+        Nothing -> Opaque expression <$ guard (independent scope expression)
+    _ -> Nothing
+  UncurriedEffectApp fn args | named "Data.Array.ST.Partial" "peekImpl" fn -> case args of
+    [ idx, array ] ->
+      case handle scope ArrayHandle array of
+        Just level -> ArrayPartialPeek level idx <$ guard (independent scope idx)
+        Nothing -> Opaque expression <$ guard (independent scope expression)
+    _ -> Nothing
+  UncurriedEffectApp fn args | named "Data.Array.ST.Partial" "pokeImpl" fn -> case args of
+    [ idx, value, array ] ->
+      case handle scope ArrayHandle array of
+        Just level -> ArrayPartialPoke level idx value <$ guard (independent scope idx && independent scope value)
+        Nothing -> Opaque expression <$ guard (independent scope expression)
+    _ -> Nothing
   UncurriedEffectApp fn args | named "Data.Array.ST" "unsafeFreezeImpl" fn -> case args of
     [ array ] -> Freeze <$> handle scope ArrayHandle array
     _ -> Nothing
@@ -114,6 +149,19 @@ inspect scope expression = case unwrapTcoExpr expression of
       guard (repeatable condition && repeatable body)
       While <$> inspect scope condition <*> inspect scope body
     _ -> Nothing
+  _ | Just args <- forArguments expression -> case args of
+    [ lo, hi, cb ] -> case unwrapTcoExpr cb of
+      Abs params step | NEA.length params == 1 -> do
+        let Tuple mbI iLvl = NEA.head params
+        guard (independent scope lo && independent scope hi && not (Map.member iLvl scope))
+        guard (repeatable step)
+        For lo hi mbI iLvl <$> inspect scope step
+      _ -> Nothing
+    _ -> Nothing
+  _ | Just [ array ] <- arguments "Data.Array.ST" "length" expression ->
+    case handle scope ArrayHandle array of
+      Just level -> Just (ArrayLen level)
+      Nothing -> Opaque expression <$ guard (independent scope expression)
   _ | Just [ ref ] <- arguments "Control.Monad.ST.Internal" "read" expression ->
     ReadRef <$> handle scope RefHandle ref
   _ | Just [ value, ref ] <- arguments "Control.Monad.ST.Internal" "write" expression -> do
@@ -173,6 +221,24 @@ arguments owner name expression = do
   guard (named owner name fn)
   pure (getGoSpineArgs spine)
 
+forArguments :: TcoExpr -> Maybe (Array TcoExpr)
+forArguments expression = case unwrapTcoExpr expression of
+  UncurriedEffectApp fn args | named "Control.Monad.ST.Internal" "for" fn || named "Control.Monad.ST.Internal" "forImpl" fn ->
+    Just args
+  _ ->
+    let Tuple fn spine = collectGoSpine expression
+    in if named "Control.Monad.ST.Internal" "for" fn || named "Control.Monad.ST.Internal" "forImpl" fn then
+      Just (getGoSpineArgs spine)
+    else Nothing
+
+isCanonicalJust :: TcoExpr -> Boolean
+isCanonicalJust = named "Data.Maybe" "Just"
+
+isCanonicalNothing :: TcoExpr -> Boolean
+isCanonicalNothing expr = case unwrapTcoExpr expr of
+  CtorSaturated (Qualified (Just (ModuleName "Data.Maybe")) _) _ _ (Ident "Nothing") [] -> true
+  _ -> named "Data.Maybe" "Nothing" expr
+
 allocates :: Plan -> Boolean
 allocates = case _ of
   NewRef _ _ _ -> true
@@ -180,6 +246,7 @@ allocates = case _ of
   Bind _ _ a b -> allocates a || allocates b
   LetValue _ _ _ b -> allocates b
   While a b -> allocates a || allocates b
+  For _ _ _ _ b -> allocates b
   Branches bs def -> any (\(Tuple _ body) -> allocates body) bs || allocates def
   _ -> false
 
@@ -261,6 +328,66 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
             (GoCall (GoVar "append") [ GoVar target.name, boxed result ]))
          , expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar target.name ] ]
          , exprType: TypeInt64, nextId: result.nextId }
+    ArrayLen level ->
+      let target = cell level
+      in { stmts: StmtEmpty
+         , expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar target.name ] ]
+         , exprType: TypeInt64, nextId }
+    ArrayPeek level idxExpr ->
+      let target = cell level
+          rIdx = pureValue nextId idxExpr
+          idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+          sfx = show rIdx.nextId
+          idxVar = "__st_pk_i" <> sfx
+          resVar = "__st_pk_r" <> sfx
+          maybeTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
+          tyStr = goTypeToStr maybeTy
+      in { stmts: rIdx.stmts
+             <> StmtLeaf (GoAssign idxVar idxInt)
+             <> StmtLeaf (rawGo ("var " <> resVar <> " " <> tyStr))
+             <> StmtLeaf (GoIfElse
+                  (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> target.name <> "))"))
+                  [ GoMutate resVar (rawGo (tyStr <> "{" <> target.name <> "[" <> idxVar <> "], true}")) ]
+                  [])
+         , expr: GoVar resVar, exprType: maybeTy, nextId: rIdx.nextId + 1 }
+    ArrayPoke level idxExpr valExpr ->
+      let target = cell level
+          rIdx = pureValue nextId idxExpr
+          rVal = pureValue rIdx.nextId valExpr
+          idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+          sfx = show rVal.nextId
+          idxVar = "__st_po_i" <> sfx
+          okVar = "__st_po_ok" <> sfx
+      in { stmts: rIdx.stmts <> rVal.stmts
+             <> StmtLeaf (GoAssign idxVar idxInt)
+             <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
+             <> StmtLeaf (GoIfElse
+                  (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> target.name <> "))"))
+                  [ GoMutate (target.name <> "[" <> idxVar <> "]") (boxed rVal)
+                  , GoMutate okVar (rawGo "true")
+                  ]
+                  [])
+         , expr: GoVar okVar, exprType: TypeBool, nextId: rVal.nextId + 1 }
+    ArrayPartialPeek level idxExpr ->
+      let target = cell level
+          rIdx = pureValue nextId idxExpr
+          idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+      in { stmts: rIdx.stmts
+         , expr: GoIndex (GoVar target.name) idxInt
+         , exprType: TypeValue, nextId: rIdx.nextId }
+    ArrayPartialPoke level idxExpr valExpr ->
+      let target = cell level
+          rIdx = pureValue nextId idxExpr
+          rVal = pureValue rIdx.nextId valExpr
+          idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+          sfx = show rVal.nextId
+          idxVar = "__st_ppo_i" <> sfx
+      in unit
+           { stmts = rIdx.stmts <> rVal.stmts
+               <> StmtLeaf (GoAssign idxVar idxInt)
+               <> StmtLeaf (GoMutate (target.name <> "[" <> idxVar <> "]") (boxed rVal))
+           , nextId = rVal.nextId + 1
+           }
     Freeze level ->
       let target = cell level
           name = "__st_frozen" <> show nextId
@@ -293,6 +420,27 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
           <> [ GoIfElse (GoPrefixOp "!" conditionValue) [ rawGo "break" ] [] ]
           <> flattenStmts action.stmts <> [ GoMutate "_" action.expr ]
       in unit { stmts = testPlan.before <> bodyPlan.before <> StmtLeaf (GoForRange "" statements), nextId = action.nextId }
+    For lo hi mbI iLvl body ->
+      let
+        rLo = pureValue nextId lo
+        rHi = pureValue rLo.nextId hi
+        loInt = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
+        hiInt = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
+        sfx = show rHi.nextId
+        loVar = "__st_for_lo" <> sfx
+        hiVar = "__st_for_hi" <> sfx
+        idxVar = "__st_for_i" <> sfx
+        stepCtx = context { bound = Map.insert (localId mbI iLvl) { name: idxVar, goType: TypeInt64 } context.bound }
+        rStep = generate translate stepCtx locals (rHi.nextId + 1) body
+        hdr = idxVar <> " := " <> loVar <> "; " <> idxVar <> " < " <> hiVar <> "; " <> idxVar <> "++"
+        loopStmts = flattenStmts rStep.stmts <> [ GoMutate "_" rStep.expr ]
+      in unit
+        { stmts = rLo.stmts <> rHi.stmts
+            <> StmtLeaf (GoAssign loVar (scalarBinding TypeInt64 loInt))
+            <> StmtLeaf (GoAssign hiVar (scalarBinding TypeInt64 hiInt))
+            <> StmtLeaf (GoForRange hdr loopStmts)
+        , nextId = rStep.nextId
+        }
     Branches branches def ->
       let
         resultName = "__st_branch" <> show nextId

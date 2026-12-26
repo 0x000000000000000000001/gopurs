@@ -14,7 +14,7 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
@@ -102,6 +102,31 @@ classifySTArrayElem context@{ modNameStr } = case _ of
     gt | isTypedRecordGo gt -> Just gt
     _ -> Nothing
 
+resolveExprTypeDeep :: ExprContext -> TcoExpr -> CoreFn.ExprType
+resolveExprTypeDeep context expr = case getExprType expr of
+  CoreFn.Any -> case unwrapTcoExpr expr of
+    Local ident lvl -> case Map.lookup (localId ident lvl) context.localExprTypes of
+      Just ty -> ty
+      Nothing -> CoreFn.Any
+    Accessor obj (GetProp prop) ->
+      case lookupRecordFieldType prop (resolveExprTypeDeep context obj) of
+        Just fieldTy -> fieldTy
+        Nothing -> CoreFn.Any
+    _ -> CoreFn.Any
+  ty -> ty
+
+lookupRecordFieldType :: String -> CoreFn.ExprType -> Maybe CoreFn.ExprType
+lookupRecordFieldType prop = go
+  where
+  go = case _ of
+    CoreFn.Record row -> go row
+    CoreFn.Row fields tail -> case Array.find (\p -> fst p == prop) fields of
+      Just (Tuple _ ty) -> Just ty
+      Nothing -> tail >>= go
+    CoreFn.ForAll _ inner -> go inner
+    CoreFn.ConstrainedType _ inner -> go inner
+    _ -> Nothing
+
 stArrayElemFromArr :: ExprContext -> TcoExpr -> Maybe CoreFn.ExprType
 stArrayElemFromArr context arrExpr =
   let
@@ -110,11 +135,7 @@ stArrayElemFromArr context arrExpr =
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ [ _ ]) [ elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ []) [ _, elem ] -> Just elem
       _ -> Nothing
-  in case fromArrType (getExprType arrExpr) of
-    Just e -> Just e
-    Nothing -> case unwrapTcoExpr arrExpr of
-      Local ident lvl -> Map.lookup (localId ident lvl) context.localExprTypes >>= fromArrType
-      _ -> Nothing
+  in fromArrType (resolveExprTypeDeep context arrExpr)
 
 stArrayElemGo :: ExprContext -> TcoExpr -> TcoExpr -> Maybe GoType
 stArrayElemGo context arrExpr justExpr =
@@ -498,11 +519,26 @@ emitSTPop translate context@{ codegenStateRef, modNameStr } nextId justFn arr =
   let
     rarr = translate (childContext context Nothing) nextId arr
     box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
-    Tuple helper maybeStructTy = case stArrayElemGo context arr justFn of
-      Just TypeInt64 -> Tuple "STArrayPopIntMaybe" (TypeStructValue "Data.Maybe.Maybe" [ TypeInt64, TypeBool ])
-      Just TypeFloat64 -> Tuple "STArrayPopFloatMaybe" (TypeStructValue "Data.Maybe.Maybe" [ TypeFloat64, TypeBool ])
-      _ -> Tuple "STArrayPopValueMaybe" (TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ])
-  in { stmts: rarr.stmts, expr: GoCall (rtCall helper) [ box rarr ], exprType: maybeStructTy, nextId: rarr.nextId }
+    Tuple callExpr maybeStructTy = case stArrayElemGo context arr justFn of
+      Just TypeInt64 ->
+        Tuple (GoCall (rtCall "STArrayPopIntMaybe") [ box rarr ])
+          (TypeStructValue "Data.Maybe.Maybe" [ TypeInt64, TypeBool ])
+      Just TypeFloat64 ->
+        Tuple (GoCall (rtCall "STArrayPopFloatMaybe") [ box rarr ])
+          (TypeStructValue "Data.Maybe.Maybe" [ TypeFloat64, TypeBool ])
+      Just TypeBool ->
+        Tuple (GoCall (rtCall "STArrayPopBoolMaybe") [ box rarr ])
+          (TypeStructValue "Data.Maybe.Maybe" [ TypeBool, TypeBool ])
+      Just TypeString ->
+        Tuple (GoCall (rtCall "STArrayPopStringMaybe") [ box rarr ])
+          (TypeStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ])
+      Just elemGo | isTypedRecordGo elemGo ->
+        Tuple (GoCall (GoTypeApply (rtCall "STArrayPopTypedMaybe") [ elemGo ]) [ box rarr, unboxElemFn context elemGo ])
+          (TypeStructValue "Data.Maybe.Maybe" [ elemGo, TypeBool ])
+      _ ->
+        Tuple (GoCall (rtCall "STArrayPopValueMaybe") [ box rarr ])
+          (TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ])
+  in { stmts: rarr.stmts, expr: callExpr, exprType: maybeStructTy, nextId: rarr.nextId }
 
 -- ---- Direct ST EffectBind lowering: ST.for / ST.splice / ST.sort / ST.sortBy ----
 

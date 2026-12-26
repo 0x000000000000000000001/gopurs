@@ -43,9 +43,9 @@ import Gopurs.Intrinsics.ArrayOps as ArrayOps
 import Gopurs.Intrinsics.FoldableOps as FoldableOps
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..), TcoUsage(..))
-import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(Any), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(Any, Record, Row, ForAll, ConstrainedType), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..), Pair(..))
 
 nonRecursive :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursive translate context nextId mbIdent lvl binding body =
@@ -118,7 +118,7 @@ emitLetBindImmediateEffect translate context nextId actionIdent actionLevel bind
                   TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
                   _, _ -> resRhs.expr
                 newBound = Map.insert originalName { name: resName, goType: resRhs.exprType } context.bound
-                newLocalExprTypes = case DirectEffects.effectInnerType (getExprType binding) of
+                newLocalExprTypes = case DirectEffects.resolveEffectResultType context binding of
                   Just innerTy -> Map.insert originalName innerTy context.localExprTypes
                   Nothing -> context.localExprTypes
                 contCtx = context
@@ -161,7 +161,7 @@ emitLetBindDirect translate context nextId actionIdent actionLevel binding body 
               TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
               _, _ -> resRhs.expr
             newBound = Map.insert originalName { name: resName, goType: resRhs.exprType } context.bound
-            newLocalExprTypes = case DirectEffects.effectInnerType (getExprType binding) of
+            newLocalExprTypes = case DirectEffects.resolveEffectResultType context binding of
               Just innerTy -> Map.insert originalName innerTy context.localExprTypes
               Nothing -> context.localExprTypes
             contCtx = context
@@ -340,7 +340,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             )
             bindingExpected
           newBound = Map.insert originalName { name, goType: actualGoType } bound
-          newLocalExprTypes = case getExprType binding of
+          newLocalExprTypes = case resolveBindingExprType context.localExprTypes binding of
             Any -> context.localExprTypes
             ty -> Map.insert originalName ty context.localExprTypes
           resBody = translate (context { depth = (depth + 1), bound = newBound, localExprTypes = newLocalExprTypes, tcoIdent = Nothing }) resBinding.nextId body
@@ -351,6 +351,24 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
               StmtLeaf (rawGo ("var " <> name <> " " <> goTypeToStr actualGoType <> " = " <> printGoExpr (coerceGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType actualGoType) <> "\n_ = " <> name))
         in
           { stmts: resBinding.stmts <> letStmt <> resBody.stmts, expr: resBody.expr, exprType: resBody.exprType, nextId: resBody.nextId }
+
+resolveBindingExprType :: Map.Map String ExprType -> TcoExpr -> ExprType
+resolveBindingExprType localTypes expr = case getExprType expr of
+  Any -> case unwrapTcoExpr expr of
+    Local mbIdent lvl -> fromMaybe Any (Map.lookup (localId mbIdent lvl) localTypes)
+    Accessor obj (GetProp prop) ->
+      fromMaybe Any (lookupField prop (resolveBindingExprType localTypes obj))
+    _ -> Any
+  ty -> ty
+  where
+  lookupField prop = case _ of
+    Record row -> lookupField prop row
+    Row fields tail -> case Array.find (\p -> fst p == prop) fields of
+      Just (Tuple _ ty) -> Just ty
+      Nothing -> tail >>= lookupField prop
+    ForAll _ inner -> lookupField prop inner
+    ConstrainedType _ inner -> lookupField prop inner
+    _ -> Nothing
 
 emitNonRecursiveDirectEffect
   :: TranslateExpr -> ExprContext -> Int -> String -> String -> Parameters -> TcoExpr -> TcoExpr -> TcoExpr -> GoType -> ExprResult

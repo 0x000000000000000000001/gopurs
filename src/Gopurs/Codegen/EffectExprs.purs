@@ -17,6 +17,7 @@ import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, 
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr)
+import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Intrinsics.ArrayOps as ArrayOps
@@ -65,7 +66,7 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
       TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resBinding.expr ]
       _, _ -> resBinding.expr
     newBound = Map.insert originalName { name, goType: bindingGoType } bound
-    newLocalExprTypes = case effectInnerType (getExprType realBinding) of
+    newLocalExprTypes = case DirectEffects.resolveEffectResultType context realBinding of
       Just innerTy -> Map.insert originalName innerTy context.localExprTypes
       Nothing -> case inferSTArrayExprType context realBinding resBinding.expr of
         Just innerTy -> Map.insert originalName innerTy context.localExprTypes

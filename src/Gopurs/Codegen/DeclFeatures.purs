@@ -30,6 +30,7 @@ module Gopurs.Codegen.DeclFeatures
   , bitStructDecl
   , bitEqFn
   , bitIfElse
+  , bitSTRef
   ) where
 
 import Prelude
@@ -116,6 +117,9 @@ bitEqFn = 2097152
 bitIfElse :: Int
 bitIfElse = 4194304
 
+bitSTRef :: Int
+bitSTRef = 8388608
+
 hasFeature :: DeclFeatures -> Int -> Boolean
 hasFeature mask bit = (mask .&. bit) /= 0
 
@@ -183,8 +187,9 @@ scanName acc name =
     a4 = if (a3 .&. bitConcatString) == 0 && String.contains (Pattern "ConcatString") name then a3 .|. bitConcatString else a3
     a5 = if (a4 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") name || String.contains (Pattern "CharToEnum") name || String.contains (Pattern "StringIsASCII") name || String.contains (Pattern "DecodeCodeUnit") name || String.contains (Pattern "StringUncons") name) then a4 .|. bitCharCode else a4
     a6 = if (a5 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") name then a5 .|. bitAllInt32 else a5
+    a7 = if (a6 .&. bitSTRef) == 0 && (name == "NewSTRef" || name == "Bool") then a6 .|. bitSTRef else a6
   in
-    if (a6 .&. bitApply) == 0 && name == "Apply" then a6 .|. bitApply else a6
+    if (a7 .&. bitApply) == 0 && name == "Apply" then a7 .|. bitApply else a7
 
 rawBitsMask :: Int
 rawBitsMask = bitSTArray .|. bitOrdMap .|. bitRecord .|. bitStructValue .|. bitJoinWith .|. bitConcatString .|. bitApply .|. bitCharCode .|. bitBoxMaybeRaw .|. bitAllInt32

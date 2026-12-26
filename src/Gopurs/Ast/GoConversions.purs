@@ -307,11 +307,20 @@ unboxValue :: Ref CodegenState -> String -> GoExpr -> GoType -> GoExpr
 unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeValue -> expr
   TypeRecord fields -> unboxRecord stateRef moduleName (coerceGoExpr stateRef moduleName) expr fields
-  TypeInt64 -> GoSelector expr "IntVal"
-  TypeFloat64 -> GoCall (GoSelector expr "FloatVal") []
+  TypeInt64 -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ inner ] -> inner
+    _ -> GoSelector expr "IntVal"
+  TypeFloat64 -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "Float") [ inner ] -> inner
+    _ -> GoCall (GoSelector expr "FloatVal") []
   TypeFloat32 -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ TypeFloat32 ]) [ expr ]
-  TypeString -> GoCall (GoSelector expr "StrVal") []
-  TypeBool -> GoBinOp "!=" (GoSelector expr "IntVal") (GoInt 0)
+  TypeString -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ inner ] -> inner
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StrWithCodeUnits") [ inner, _ ] -> inner
+    _ -> GoCall (GoSelector expr "StrVal") []
+  TypeBool -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "Bool") [ inner ] -> inner
+    _ -> GoBinOp "!=" (GoSelector expr "IntVal") (GoInt 0)
   TypeUint32 -> rawGo ("uint32(" <> printGoExpr (GoSelector expr "IntVal") <> ")")
   TypeStructPointer { fullPath } -> GoCall (rawGo ("gopurs_runtime.CoerceToStruct[" <> fullPath <> "]")) [ expr ]
   TypeInterface _ -> expr
