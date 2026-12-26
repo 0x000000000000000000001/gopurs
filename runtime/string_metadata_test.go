@@ -229,3 +229,74 @@ func TestStringIsASCIIAndCharAtCUCache(t *testing.T) {
 		t.Fatalf("a😀b[3] = (%q,%v)", ch, ok)
 	}
 }
+
+var charAtCUSink string
+var charAtCUOkSink bool
+
+func TestStringCharAtCUShortASCIIFastPath(t *testing.T) {
+	// Exercise pure ASCII lengths across the 8, 16, 31, 32, 33 boundaries and JSON floats.
+	pureASCII := []string{
+		"",
+		"x",
+		"12345678",
+		"123456789",
+		"-123.4567890123456789",
+		strings.Repeat("a", 31),
+		strings.Repeat("b", 32),
+		strings.Repeat("c", 33),
+		strings.Repeat("0123456789", 4),
+	}
+	for _, s := range pureASCII {
+		for i := 0; i < len(s); i++ {
+			ch, ok := StringCharAtCU(int64(i), s)
+			if !ok || ch != s[i:i+1] {
+				t.Fatalf("ASCII StringCharAtCU(%d, len=%d) = (%q, %v), want (%q, true)", i, len(s), ch, ok, s[i:i+1])
+			}
+		}
+		for _, bad := range []int64{-1, int64(len(s)), int64(len(s) + 1)} {
+			if ch, ok := StringCharAtCU(bad, s); ok || ch != "" {
+				t.Fatalf("ASCII OOB StringCharAtCU(%d, len=%d) = (%q, %v)", bad, len(s), ch, ok)
+			}
+		}
+	}
+
+	// Non-ASCII byte at or before index n must never take the short-ASCII shortcut.
+	for _, prefixLen := range []int{0, 1, 7, 8, 15, 20, 30, 31, 32} {
+		prefix := strings.Repeat("p", prefixLen)
+		// 2-byte UTF-8 rune (1 UTF-16 code unit) followed by ASCII 'z'.
+		s2 := prefix + "é" + "z"
+		for i := 0; i < prefixLen; i++ {
+			if ch, ok := StringCharAtCU(int64(i), s2); !ok || ch != "p" {
+				t.Fatalf("prefixLen=%d s2[%d] = (%q, %v), want p", prefixLen, i, ch, ok)
+			}
+		}
+		if ch, ok := StringCharAtCU(int64(prefixLen), s2); !ok || ch != "é" {
+			t.Fatalf("prefixLen=%d s2[%d] = (%q, %v), want é", prefixLen, prefixLen, ch, ok)
+		}
+		if ch, ok := StringCharAtCU(int64(prefixLen+1), s2); !ok || ch != "z" {
+			t.Fatalf("prefixLen=%d s2[%d] = (%q, %v), want z", prefixLen, prefixLen+1, ch, ok)
+		}
+		if _, ok := StringCharAtCU(int64(prefixLen+2), s2); ok {
+			t.Fatalf("prefixLen=%d s2 OOB should fail", prefixLen)
+		}
+
+		// 4-byte UTF-8 emoji (2 UTF-16 code units) followed by ASCII 'z'.
+		s4 := prefix + "😀" + "z"
+		if ch, ok := StringCharAtCU(int64(prefixLen+2), s4); !ok || ch != "z" {
+			t.Fatalf("prefixLen=%d s4[%d] = (%q, %v), want z", prefixLen, prefixLen+2, ch, ok)
+		}
+		if _, ok := StringCharAtCU(int64(prefixLen+3), s4); ok {
+			t.Fatalf("prefixLen=%d s4 OOB should fail", prefixLen)
+		}
+	}
+
+	// Short-ASCII indexing on 21-byte JSON number must not allocate.
+	jsonNum := "-123.4567890123456789"
+	if allocs := testing.AllocsPerRun(100, func() {
+		for i := int64(0); i < int64(len(jsonNum)); i++ {
+			charAtCUSink, charAtCUOkSink = StringCharAtCU(i, jsonNum)
+		}
+	}); allocs != 0 {
+		t.Fatalf("short ASCII StringCharAtCU allocated %v", allocs)
+	}
+}

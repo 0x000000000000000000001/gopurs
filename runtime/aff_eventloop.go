@@ -44,7 +44,11 @@ func NewSTRef(value Value) Value {
 }
 
 func ReadSTRef(ref Value) Value {
-	return AnyToValue(*ref.PtrVal().(*any))
+	slot := ref.PtrVal().(*any)
+	if cell, ok := (*slot).(*stValueCell); ok {
+		return cell.value
+	}
+	return AnyToValue(*slot)
 }
 
 func WriteSTRef(ref, value Value) Value {

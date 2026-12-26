@@ -401,6 +401,116 @@ func STArrayPopFloatMaybe(arr Value) struct {
 	}{v.FloatVal(), true}
 }
 
+func STArrayPopBoolMaybe(arr Value) struct {
+	V0 bool
+	V1 bool
+} {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBools {
+			if n := len(st.Bools); n > 0 {
+				v := st.Bools[n-1]
+				st.Bools = st.Bools[:n-1]
+				return struct {
+					V0 bool
+					V1 bool
+				}{v, true}
+			}
+			return struct {
+				V0 bool
+				V1 bool
+			}{false, false}
+		}
+	}
+	v, ok := STArrayPop(arr)
+	if !ok {
+		return struct {
+			V0 bool
+			V1 bool
+		}{false, false}
+	}
+	return struct {
+		V0 bool
+		V1 bool
+	}{v.IntVal != 0, true}
+}
+
+func STArrayPopStringMaybe(arr Value) struct {
+	V0 string
+	V1 bool
+} {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayStrs {
+			if n := len(st.Strs); n > 0 {
+				v := st.Strs[n-1]
+				st.Strs[n-1] = ""
+				st.Strs = st.Strs[:n-1]
+				return struct {
+					V0 string
+					V1 bool
+				}{v, true}
+			}
+			return struct {
+				V0 string
+				V1 bool
+			}{"", false}
+		}
+	}
+	v, ok := STArrayPop(arr)
+	if !ok {
+		return struct {
+			V0 string
+			V1 bool
+		}{"", false}
+	}
+	return struct {
+		V0 string
+		V1 bool
+	}{v.StrVal(), true}
+}
+
+func STArrayPopTypedMaybe[T any](arr Value, unbox func(Value) T) struct {
+	V0 T
+	V1 bool
+} {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayTyped {
+			if p, ok := st.TypedData.(*[]T); ok {
+				sl := *p
+				if n := len(sl); n > 0 {
+					v := sl[n-1]
+					var zero T
+					sl[n-1] = zero
+					*p = sl[:n-1]
+					return struct {
+						V0 T
+						V1 bool
+					}{v, true}
+				}
+				var zero T
+				return struct {
+					V0 T
+					V1 bool
+				}{zero, false}
+			}
+		}
+	}
+	v, ok := STArrayPop(arr)
+	if !ok {
+		var zero T
+		return struct {
+			V0 T
+			V1 bool
+		}{zero, false}
+	}
+	return struct {
+		V0 T
+		V1 bool
+	}{unbox(v), true}
+}
+
 func STArrayPopValueMaybe(arr Value) struct {
 	V0 Value
 	V1 bool

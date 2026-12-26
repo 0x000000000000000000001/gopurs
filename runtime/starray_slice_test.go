@@ -203,3 +203,92 @@ func TestSTArrayPushAllIntArrayStaysUnboxed(t *testing.T) {
 		t.Fatalf("FloatArray pushAll failed to preserve IEEE-754 edge values: %v", fs)
 	}
 }
+
+func TestSTArrayPopBoolStringAndTypedMaybe(t *testing.T) {
+	// 1. Bool pop: empty, LIFO, non-aliasing thaw, and boxed fallback.
+	emptyB := STArrayNew()
+	if r := STArrayPopBoolMaybe(emptyB); r.V1 || r.V0 {
+		t.Fatalf("empty STArrayPopBoolMaybe = %+v, want {false false}", r)
+	}
+	origB := []bool{true, false, true}
+	stB := STArrayThawBools(origB)
+	if r := STArrayPopBoolMaybe(stB); !r.V1 || !r.V0 {
+		t.Fatalf("pop1 bool = %+v, want {true true}", r)
+	}
+	if r := STArrayPopBoolMaybe(stB); !r.V1 || r.V0 {
+		t.Fatalf("pop2 bool = %+v, want {false true}", r)
+	}
+	if len(origB) != 3 || !origB[2] {
+		t.Fatal("STArrayPopBoolMaybe aliased source bool slice")
+	}
+	stBBoxed := STArrayThaw(Array([]Value{Bool(false), Bool(true)}))
+	if r := STArrayPopBoolMaybe(stBBoxed); !r.V1 || !r.V0 {
+		t.Fatalf("boxed STArrayPopBoolMaybe = %+v, want {true true}", r)
+	}
+
+	// 2. String pop: empty, UTF-8 / emoji LIFO, non-aliasing thaw, and boxed fallback.
+	emptyS := STArrayNew()
+	if r := STArrayPopStringMaybe(emptyS); r.V1 || r.V0 != "" {
+		t.Fatalf("empty STArrayPopStringMaybe = %+v, want {\"\" false}", r)
+	}
+	origS := []string{"alpha", "héllo", "a😀b"}
+	stS := STArrayThawStrings(origS)
+	if r := STArrayPopStringMaybe(stS); !r.V1 || r.V0 != "a😀b" {
+		t.Fatalf("pop1 string = %+v, want {\"a😀b\" true}", r)
+	}
+	if r := STArrayPopStringMaybe(stS); !r.V1 || r.V0 != "héllo" {
+		t.Fatalf("pop2 string = %+v, want {\"héllo\" true}", r)
+	}
+	if origS[2] != "a😀b" {
+		t.Fatal("STArrayPopStringMaybe aliased source string slice")
+	}
+	stSBoxed := STArrayThaw(Array([]Value{Str("one"), Str("two")}))
+	if r := STArrayPopStringMaybe(stSBoxed); !r.V1 || r.V0 != "two" {
+		t.Fatalf("boxed STArrayPopStringMaybe = %+v, want {\"two\" true}", r)
+	}
+
+	// 3. Typed struct pop: empty, LIFO, GC slot zeroing, and boxed fallback.
+	type nodeRec struct {
+		ID    int64
+		Label string
+		Score float64
+		Child *int64
+	}
+	boxNode := func(n nodeRec) Value {
+		return Int(n.ID)
+	}
+	unboxNode := func(v Value) nodeRec {
+		return nodeRec{ID: v.IntVal, Label: "fallback"}
+	}
+	emptyT := STArrayNew()
+	if r := STArrayPopTypedMaybe[nodeRec](emptyT, unboxNode); r.V1 || r.V0.ID != 0 || r.V0.Label != "" {
+		t.Fatalf("empty STArrayPopTypedMaybe = %+v", r)
+	}
+	stT := STArrayNew()
+	c1, c2 := int64(10), int64(20)
+	negZero := math.Copysign(0, -1)
+	STArrayPushTyped[nodeRec](stT, nodeRec{ID: 1, Label: "first", Score: negZero, Child: &c1}, boxNode)
+	STArrayPushTyped[nodeRec](stT, nodeRec{ID: 2, Label: "second", Score: math.Inf(1), Child: &c2}, boxNode)
+	backing := *asSTArray(stT).TypedData.(*[]nodeRec)
+	if len(backing) != 2 {
+		t.Fatalf("expected backing len 2, got %d", len(backing))
+	}
+	if r := STArrayPopTypedMaybe[nodeRec](stT, unboxNode); !r.V1 || r.V0.ID != 2 || r.V0.Label != "second" || !math.IsInf(r.V0.Score, 1) || r.V0.Child != &c2 {
+		t.Fatalf("pop1 typed = %+v", r)
+	}
+	// Popped tail slot in backing array must be zeroed so pointers are not retained for GC.
+	if backing[1].Child != nil || backing[1].Label != "" || backing[1].ID != 0 {
+		t.Fatalf("popped typed slot was not zeroed: %+v", backing[1])
+	}
+	if r := STArrayPopTypedMaybe[nodeRec](stT, unboxNode); !r.V1 || r.V0.ID != 1 || r.V0.Label != "first" || !math.Signbit(r.V0.Score) || r.V0.Child != &c1 {
+		t.Fatalf("pop2 typed = %+v", r)
+	}
+	if r := STArrayPopTypedMaybe[nodeRec](stT, unboxNode); r.V1 {
+		t.Fatal("pop3 on drained typed STArray should return V1=false")
+	}
+	// Boxed fallback invokes unboxFn cleanly.
+	stTBoxed := STArrayThaw(Array([]Value{Int(99)}))
+	if r := STArrayPopTypedMaybe[nodeRec](stTBoxed, unboxNode); !r.V1 || r.V0.ID != 99 || r.V0.Label != "fallback" {
+		t.Fatalf("boxed STArrayPopTypedMaybe = %+v", r)
+	}
+}

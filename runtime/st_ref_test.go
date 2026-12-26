@@ -1,6 +1,9 @@
 package gopurs_runtime
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestSTReferencesPreserveAliasesAndReadSnapshots(t *testing.T) {
 	initial := StrWithCodeUnits("😀", 2)
@@ -137,5 +140,57 @@ func TestSTReferencesCanStoreReferences(t *testing.T) {
 		if ReadSTRef(inner).IntVal != 2 {
 			t.Fatal("stored reference lost its identity")
 		}
+	}
+}
+
+var readSTRefFastSink Value
+
+func TestReadSTRefFastPathMultiTypeAndZeroAllocs(t *testing.T) {
+	negZero := math.Copysign(0, -1)
+	rec := RecordDict2("label", "score", Str("alpha"), Float(1.5))
+	adt := Value{Type: TypeConstructor, IntVal: 42}
+	cases := []struct {
+		name  string
+		value Value
+		check func(Value) bool
+	}{
+		{"int", Int(-9876543210), func(v Value) bool { return v.Type == TypeInt && v.IntVal == -9876543210 }},
+		{"nan", Float(math.NaN()), func(v Value) bool { return v.Type == TypeFloat && math.IsNaN(v.FloatVal()) }},
+		{"negZero", Float(negZero), func(v Value) bool { return v.Type == TypeFloat && v.FloatVal() == 0 && math.Signbit(v.FloatVal()) }},
+		{"posInf", Float(math.Inf(1)), func(v Value) bool { return v.Type == TypeFloat && math.IsInf(v.FloatVal(), 1) }},
+		{"negInf", Float(math.Inf(-1)), func(v Value) bool { return v.Type == TypeFloat && math.IsInf(v.FloatVal(), -1) }},
+		{"boolTrue", Bool(true), func(v Value) bool { return v.Type == TypeBool && v.IntVal == 1 }},
+		{"boolFalse", Bool(false), func(v Value) bool { return v.Type == TypeBool && v.IntVal == 0 }},
+		{"string", StrWithCodeUnits("a😀b", 4), func(v Value) bool { return v.StrVal() == "a😀b" && StringCodeUnitsLength(v) == 4 }},
+		{"record", rec, func(v Value) bool { return RecordGet(v, "label").StrVal() == "alpha" && RecordGet(v, "score").FloatVal() == 1.5 }},
+		{"adt", adt, func(v Value) bool { return v.Type == TypeConstructor && v.IntVal == 42 }},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fastRef := NewSTRef(tc.value)
+			if got := ReadSTRef(fastRef); !tc.check(got) {
+				t.Fatalf("fast ReadSTRef(%s) mismatch: %+v", tc.name, got)
+			}
+			legacyCell := any(tc.value)
+			legacyRef := Box(&legacyCell)
+			if got := ReadSTRef(legacyRef); !tc.check(got) {
+				t.Fatalf("legacy ReadSTRef(%s) mismatch: %+v", tc.name, got)
+			}
+		})
+	}
+
+	// Non-Value stored inside legacy *any cell must still convert via AnyToValue.
+	rawLegacy := any(int64(77))
+	if got := ReadSTRef(Box(&rawLegacy)); got.IntVal != 77 {
+		t.Fatalf("legacy raw int64 ReadSTRef got %+v, want 77", got)
+	}
+
+	// Fast-path ReadSTRef on *stValueCell must perform zero heap allocations.
+	ref := NewSTRef(Int(123))
+	if allocs := testing.AllocsPerRun(100, func() {
+		readSTRefFastSink = ReadSTRef(ref)
+	}); allocs != 0 {
+		t.Fatalf("fast ReadSTRef allocated %v", allocs)
 	}
 }

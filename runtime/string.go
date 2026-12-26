@@ -648,6 +648,9 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 	if n == 0 && s[0] < 0x80 {
 		return s[:1], true
 	}
+	if n < 32 && isASCIIPrefix(s, n+1) {
+		return s[n : n+1], true
+	}
 	if stringInCachedASCII(s) {
 		return s[n : n+1], true
 	}
