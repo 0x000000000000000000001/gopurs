@@ -193,7 +193,16 @@ func oracleChecksum(s string) int64 {
   return acc
 }
 func oracle(sep, text string, useLen bool, seed int64) int64 {
-  parts := strings.Split(text, sep)
+  var parts []string
+  if sep == "" {
+    for rem := text; len(rem) > 0; {
+      h, t, _ := r.StringUnconsCU(rem)
+      parts = append(parts, h)
+      rem = t
+    }
+  } else {
+    parts = strings.Split(text, sep)
+  }
   acc := seed
   if useLen { acc = int64(len(parts)) }
   for _, p := range parts {
