@@ -89,7 +89,7 @@ func STArrayPeekValueMaybeSlow(arr Value, i int64) struct {
 
 //go:noinline
 func STArrayPokeValueSlow(arr Value, i int64, x Value) bool {
-	return STArrayPoke(arr, i, x)
+	return stArrayPokeBody(arr, i, x)
 }
 
 //go:noinline
@@ -460,6 +460,10 @@ func STArrayPartialPeek(i int64, arr Value) Value {
 }
 
 func STArrayPoke(arr Value, i int64, x Value) bool {
+	return stArrayPokeBody(arr, i, x)
+}
+
+func stArrayPokeBody(arr Value, i int64, x Value) bool {
 	st := asSTArray(arr)
 	switch st.Kind {
 	case stArrayInt32s:

@@ -801,24 +801,86 @@ func PutValueStack(p *[]Value) {
 
 func ArrayAccess(arr Value, index int) Value {
 	if arr.Type == TypeArray {
+		return (*(*[]Value)(arr.UnsafePtr))[index]
+	}
+	return arrayAccessSlow(arr, index)
+}
+
+//go:noinline
+func arrayAccessSlow(arr Value, index int) Value {
+	switch arr.Type {
+	case TypeInt32Array:
+		return Int(int64(Int32Slice(arr)[index]))
+	case TypeIntArray:
+		return Int(Int64Slice(arr)[index])
+	case TypeStringArray:
+		return Str(StringSlice(arr)[index])
+	case TypeFloatArray:
+		return Float(Float64Slice(arr)[index])
+	case TypeTypedArray:
+		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index)
+	default:
 		return ValueSlice(arr)[index]
 	}
-	if arr.Type == TypeInt32Array {
-		return Int(int64(Int32Slice(arr)[index]))
-	}
+}
+
+func ArrayAccessInt(arr Value, index int) int64 {
 	if arr.Type == TypeIntArray {
-		return Int(Int64Slice(arr)[index])
+		return unsafe.Slice((*int64)(arr.UnsafePtr), int(arr.IntVal))[index]
 	}
-	if arr.Type == TypeStringArray {
-		return Str(StringSlice(arr)[index])
+	return arrayAccessIntSlow(arr, index)
+}
+
+//go:noinline
+func arrayAccessIntSlow(arr Value, index int) int64 {
+	switch arr.Type {
+	case TypeInt32Array:
+		return int64(Int32Slice(arr)[index])
+	case TypeArray:
+		return (*(*[]Value)(arr.UnsafePtr))[index].IntVal
+	case TypeTypedArray:
+		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index).IntVal
+	default:
+		return ValueSlice(arr)[index].IntVal
 	}
+}
+
+func ArrayAccessFloat(arr Value, index int) float64 {
 	if arr.Type == TypeFloatArray {
-		return Float(Float64Slice(arr)[index])
+		return unsafe.Slice((*float64)(arr.UnsafePtr), int(arr.IntVal))[index]
 	}
-	if arr.Type == TypeTypedArray {
-		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index)
+	return arrayAccessFloatSlow(arr, index)
+}
+
+//go:noinline
+func arrayAccessFloatSlow(arr Value, index int) float64 {
+	switch arr.Type {
+	case TypeArray:
+		return (*(*[]Value)(arr.UnsafePtr))[index].FloatVal()
+	case TypeTypedArray:
+		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index).FloatVal()
+	default:
+		return ValueSlice(arr)[index].FloatVal()
 	}
-	return ValueSlice(arr)[index]
+}
+
+func ArrayAccessString(arr Value, index int) string {
+	if arr.Type == TypeStringArray {
+		return unsafe.Slice((*string)(arr.UnsafePtr), int(arr.IntVal))[index]
+	}
+	return arrayAccessStringSlow(arr, index)
+}
+
+//go:noinline
+func arrayAccessStringSlow(arr Value, index int) string {
+	switch arr.Type {
+	case TypeArray:
+		return StrValue((*(*[]Value)(arr.UnsafePtr))[index])
+	case TypeTypedArray:
+		return StrValue((*(*typedArrayOps)(arr.UnsafePtr)).get(index))
+	default:
+		return StrValue(ValueSlice(arr)[index])
+	}
 }
 
 func ArrayLength(arr Value) int {

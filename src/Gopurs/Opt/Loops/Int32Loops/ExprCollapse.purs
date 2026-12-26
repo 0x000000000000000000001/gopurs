@@ -599,11 +599,18 @@ collapseDecl = case _ of
   other -> other
 
 collapseExpr :: GoExpr -> GoExpr
-collapseExpr expr =
-  if isMod32Op expr && hasNestedMod32 expr && hasRuntimeLeaf expr then
-    cast "int64" (toInt32 expr)
-  else
-    mapGoExprChildren collapseExpr expr
+collapseExpr expr = case expr of
+  GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ arr, idx ]) "IntVal" ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccessInt") [ collapseExpr arr, collapseExpr idx ]
+  GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ arr, idx ]) "FloatVal") [] ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccessFloat") [ collapseExpr arr, collapseExpr idx ]
+  GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ arr, idx ]) "StrVal") [] ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccessString") [ collapseExpr arr, collapseExpr idx ]
+  _ ->
+    if isMod32Op expr && hasNestedMod32 expr && hasRuntimeLeaf expr then
+      cast "int64" (toInt32 expr)
+    else
+      mapGoExprChildren collapseExpr expr
   where
   isMod32Bin = case _ of
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _ ] ->

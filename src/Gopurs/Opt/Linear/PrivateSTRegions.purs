@@ -162,6 +162,14 @@ inspect scope expression = case unwrapTcoExpr expression of
     case handle scope ArrayHandle array of
       Just level -> Just (ArrayLen level)
       Nothing -> Opaque expression <$ guard (independent scope expression)
+  _ | Just [ _dict, idx, array ] <- arguments "Data.Array.ST.Partial" "peek" expression ->
+    case handle scope ArrayHandle array of
+      Just level -> ArrayPartialPeek level idx <$ guard (independent scope idx)
+      Nothing -> Opaque expression <$ guard (independent scope expression)
+  _ | Just [ _dict, idx, value, array ] <- arguments "Data.Array.ST.Partial" "poke" expression ->
+    case handle scope ArrayHandle array of
+      Just level -> ArrayPartialPoke level idx value <$ guard (independent scope idx && independent scope value)
+      Nothing -> Opaque expression <$ guard (independent scope expression)
   _ | Just [ ref ] <- arguments "Control.Monad.ST.Internal" "read" expression ->
     ReadRef <$> handle scope RefHandle ref
   _ | Just [ value, ref ] <- arguments "Control.Monad.ST.Internal" "write" expression -> do

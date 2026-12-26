@@ -1,6 +1,29 @@
 package gopurs_runtime
 
+func STArrayPushBoolFast(arr Value, x bool) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBools {
+			st.Bools = append(st.Bools, x)
+			return int64(len(st.Bools))
+		}
+	}
+	return -1
+}
+
 func STArrayPushBool(arr Value, x bool) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBools {
+			st.Bools = append(st.Bools, x)
+			return int64(len(st.Bools))
+		}
+	}
+	return stArrayPushBoolSlow(arr, x)
+}
+
+//go:noinline
+func stArrayPushBoolSlow(arr Value, x bool) int64 {
 	st := asSTArray(arr)
 	if st.Kind == stArrayBools {
 		st.Bools = append(st.Bools, x)
@@ -17,7 +40,30 @@ func STArrayPushBool(arr Value, x bool) int64 {
 	return int64(len(st.Vals))
 }
 
+func STArrayPushStringFast(arr Value, x string) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayStrs {
+			st.Strs = append(st.Strs, x)
+			return int64(len(st.Strs))
+		}
+	}
+	return -1
+}
+
 func STArrayPushString(arr Value, x string) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayStrs {
+			st.Strs = append(st.Strs, x)
+			return int64(len(st.Strs))
+		}
+	}
+	return stArrayPushStringSlow(arr, x)
+}
+
+//go:noinline
+func stArrayPushStringSlow(arr Value, x string) int64 {
 	st := asSTArray(arr)
 	if st.Kind == stArrayStrs {
 		st.Strs = append(st.Strs, x)
@@ -32,6 +78,19 @@ func STArrayPushString(arr Value, x string) int64 {
 	st.promoteToVals()
 	st.Vals = append(st.Vals, Str(x))
 	return int64(len(st.Vals))
+}
+
+func STArrayPushTypedFast[T any](arr Value, x T) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayTyped {
+			if p, ok := st.TypedData.(*[]T); ok {
+				*p = append(*p, x)
+				return int64(len(*p))
+			}
+		}
+	}
+	return -1
 }
 
 func STArrayPushTyped[T any](arr Value, x T, boxElem func(T) Value) int64 {
@@ -50,6 +109,17 @@ func STArrayPushTyped[T any](arr Value, x T, boxElem func(T) Value) int64 {
 	st.promoteToVals()
 	st.Vals = append(st.Vals, boxElem(x))
 	return int64(len(st.Vals))
+}
+
+func STArrayPushFloatFast(arr Value, x float64) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayFloats {
+			st.Floats = append(st.Floats, x)
+			return int64(len(st.Floats))
+		}
+	}
+	return -1
 }
 
 func STArrayPushFloat(arr Value, x float64) int64 {
@@ -79,6 +149,21 @@ func stArrayPushFloatSlow(arr Value, x float64) int64 {
 	st.promoteToVals()
 	st.Vals = append(st.Vals, Float(x))
 	return int64(len(st.Vals))
+}
+
+func STArrayPushIntFast(arr Value, x int64) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInt32s && int64(int32(x)) == x {
+			st.Ints32 = append(st.Ints32, int32(x))
+			return int64(len(st.Ints32))
+		}
+		if st.Kind == stArrayInts {
+			st.Ints = append(st.Ints, x)
+			return int64(len(st.Ints))
+		}
+	}
+	return -1
 }
 
 func STArrayPushInt(arr Value, x int64) int64 {
@@ -129,7 +214,30 @@ func stArrayPushIntSlow(arr Value, x int64) int64 {
 	return int64(len(st.Vals))
 }
 
+func STArrayPushFast(arr Value, x Value) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayVals {
+			st.Vals = append(st.Vals, x)
+			return int64(len(st.Vals))
+		}
+	}
+	return -1
+}
+
 func STArrayPush(arr Value, x Value) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayVals {
+			st.Vals = append(st.Vals, x)
+			return int64(len(st.Vals))
+		}
+	}
+	return stArrayPushSlow(arr, x)
+}
+
+//go:noinline
+func stArrayPushSlow(arr Value, x Value) int64 {
 	st := asSTArray(arr)
 	switch st.Kind {
 	case stArrayEmpty:
@@ -154,6 +262,11 @@ func STArrayPush(arr Value, x Value) int64 {
 			st.Kind = stArrayFloats
 			st.Floats = make([]float64, 1, 16)
 			st.Floats[0] = x.FloatVal()
+			return 1
+		case TypeBool:
+			st.Kind = stArrayBools
+			st.Bools = make([]bool, 1, 16)
+			st.Bools[0] = x.IntVal != 0
 			return 1
 		default:
 			st.Kind = stArrayVals
@@ -185,6 +298,11 @@ func STArrayPush(arr Value, x Value) int64 {
 		if x.Type == TypeFloat {
 			st.Floats = append(st.Floats, x.FloatVal())
 			return int64(len(st.Floats))
+		}
+	case stArrayBools:
+		if x.Type == TypeBool {
+			st.Bools = append(st.Bools, x.IntVal != 0)
+			return int64(len(st.Bools))
 		}
 	case stArrayVals:
 		st.Vals = append(st.Vals, x)

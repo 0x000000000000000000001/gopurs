@@ -108,7 +108,7 @@ collectDefinedLabels :: GoExpr -> Set String
 collectDefinedLabels = go Set.empty
   where
   go acc = case _ of
-    GoFor lbl ss -> foldl go (Set.insert lbl acc) ss
+    GoFor lbl ss -> foldl go (if lbl == "" then acc else Set.insert lbl acc) ss
     GoForRange _ ss -> foldl go acc ss
     GoBlock ss -> foldl go acc ss
     GoIfElse _ y n -> foldl go (foldl go acc y) n

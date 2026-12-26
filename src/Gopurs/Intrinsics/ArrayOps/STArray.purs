@@ -134,6 +134,8 @@ stArrayElemFromArr context arrExpr =
       ADT "Data.Array.ST.STArray" _ [ _, elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ [ _ ]) [ elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ []) [ _, elem ] -> Just elem
+      CoreFn.ForAll _ inner -> fromArrType inner
+      CoreFn.ConstrainedType _ inner -> fromArrType inner
       _ -> Nothing
   in fromArrType (resolveExprTypeDeep context arrExpr)
 
@@ -154,6 +156,7 @@ stArrayPartialElemGo context arrExpr fnExpr =
       ADT "Control.Monad.ST.Uncurried.STFn2" _ [ _, _, _, ret ] -> Just ret
       CoreFn.TypeApp (ADT "Control.Monad.ST.Uncurried.STFn2" _ _) [ _, _, _, ret ] -> Just ret
       CoreFn.ForAll _ inner -> fromSTFn2 inner
+      CoreFn.ConstrainedType _ inner -> fromSTFn2 inner
       _ -> Nothing
     fromFnRet = case fromSTFn2 (getExprType fnExpr) of
       Just r -> Just r
@@ -302,15 +305,67 @@ emitSTPush translate context@{ codegenStateRef, modNameStr } nextId val arr =
     rv = translate (childContext context Nothing) nextId val
     ra = translate (childContext context Nothing) rv.nextId arr
     box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
-    callExpr = case rv.exprType of
-      TypeInt64 -> GoCall (rtCall "STArrayPushInt") [ box ra, rv.expr ]
-      TypeFloat64 -> GoCall (rtCall "STArrayPushFloat") [ box ra, rv.expr ]
-      TypeBool -> GoCall (rtCall "STArrayPushBool") [ box ra, rv.expr ]
-      TypeString -> GoCall (rtCall "STArrayPushString") [ box ra, rv.expr ]
-      elemGo | isTypedRecordGo elemGo ->
-        GoCall (GoTypeApply (rtCall "STArrayPushTyped") [ elemGo ]) [ box ra, rv.expr, boxElemFn context elemGo ]
-      _ -> GoCall (rtCall "STArrayPush") [ box ra, box rv ]
-  in { stmts: rv.stmts <> ra.stmts, expr: callExpr, exprType: TypeInt64, nextId: ra.nextId }
+    arrBoxed = box ra
+    targetElem = case rv.exprType of
+      TypeInt64 -> Just TypeInt64
+      TypeFloat64 -> Just TypeFloat64
+      TypeBool -> Just TypeBool
+      TypeString -> Just TypeString
+      elemGo | isTypedRecordGo elemGo -> Just elemGo
+      _ -> stArrayElemFromArr context arr >>= classifySTArrayElem context
+    suffix = show ra.nextId
+    valVar = "__stPuVal_" <> suffix
+    arrVar = "__stPuArr_" <> suffix
+    lenVar = "__stPuN_" <> suffix
+    isSimpleArg = case _ of
+      GoVar _ -> true
+      GoInt _ -> true
+      GoString _ -> true
+      _ -> false
+    emitInlinePush valExpr fastCall slowCall =
+      let
+        Tuple valBind valRef =
+          if isSimpleArg valExpr then Tuple StmtEmpty valExpr
+          else Tuple (StmtLeaf (GoAssign valVar valExpr)) (GoVar valVar)
+        Tuple arrBind arrRef =
+          if isSimpleArg arrBoxed then Tuple StmtEmpty arrBoxed
+          else Tuple (StmtLeaf (GoAssign arrVar arrBoxed)) (GoVar arrVar)
+        pre = rv.stmts <> ra.stmts <> valBind <> arrBind
+          <> StmtLeaf (GoAssign lenVar (fastCall arrRef valRef))
+          <> StmtLeaf (GoIfElse (GoBinOp "<" (GoVar lenVar) (GoInt 0))
+                [ GoMutate lenVar (slowCall arrRef valRef) ]
+                [])
+      in { stmts: pre, expr: GoVar lenVar, exprType: TypeInt64, nextId: ra.nextId + 1 }
+  in case targetElem of
+    Just TypeInt64 ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeInt64
+      in emitInlinePush v
+        (\a x -> GoCall (rtCall "STArrayPushIntFast") [ a, x ])
+        (\a x -> GoCall (rtCall "STArrayPushInt") [ a, x ])
+    Just TypeFloat64 ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeFloat64
+      in emitInlinePush v
+        (\a x -> GoCall (rtCall "STArrayPushFloatFast") [ a, x ])
+        (\a x -> GoCall (rtCall "STArrayPushFloat") [ a, x ])
+    Just TypeBool ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeBool
+      in emitInlinePush v
+        (\a x -> GoCall (rtCall "STArrayPushBoolFast") [ a, x ])
+        (\a x -> GoCall (rtCall "STArrayPushBool") [ a, x ])
+    Just TypeString ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeString
+      in emitInlinePush v
+        (\a x -> GoCall (rtCall "STArrayPushStringFast") [ a, x ])
+        (\a x -> GoCall (rtCall "STArrayPushString") [ a, x ])
+    Just elemGo | isTypedRecordGo elemGo ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType elemGo
+      in emitInlinePush v
+        (\a x -> GoCall (GoTypeApply (rtCall "STArrayPushTypedFast") [ elemGo ]) [ a, x ])
+        (\a x -> GoCall (GoTypeApply (rtCall "STArrayPushTyped") [ elemGo ]) [ a, x, boxElemFn context elemGo ])
+    _ ->
+      emitInlinePush (box rv)
+        (\a x -> GoCall (rtCall "STArrayPushFast") [ a, x ])
+        (\a x -> GoCall (rtCall "STArrayPush") [ a, x ])
 
 emitSTPoke :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> TcoExpr -> ExprResult
 emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr =
@@ -326,11 +381,18 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
     valVar = "__stPoVal_" <> suffix
     slVar = "__stPoSl_" <> suffix
     okVar = "__stPoOk_" <> suffix
-    emitInlinePoke sliceFn slowCall =
+    targetElem = case rv.exprType of
+      TypeInt64 -> Just TypeInt64
+      TypeFloat64 -> Just TypeFloat64
+      TypeBool -> Just TypeBool
+      TypeString -> Just TypeString
+      elemGo | isTypedRecordGo elemGo -> Just elemGo
+      _ -> stArrayElemFromArr context arr >>= classifySTArrayElem context
+    emitInlinePoke valExpr sliceFn slowCall =
       let
         pre = ri.stmts <> rv.stmts <> rarr.stmts
           <> StmtLeaf (GoAssign idxVar (asInt ri))
-          <> StmtLeaf (GoAssign valVar rv.expr)
+          <> StmtLeaf (GoAssign valVar valExpr)
           <> StmtLeaf (GoAssign arrVar (box rarr))
           <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
           <> StmtLeaf (GoIfElse
@@ -340,13 +402,14 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
                 ]
                 [ GoMutate okVar slowCall ])
       in { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
-  in case rv.exprType of
-    TypeInt64 ->
+  in case targetElem of
+    Just TypeInt64 ->
       let
         sl64Var = "__stPoSl64_" <> suffix
+        v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeInt64
         pre = ri.stmts <> rv.stmts <> rarr.stmts
           <> StmtLeaf (GoAssign idxVar (asInt ri))
-          <> StmtLeaf (GoAssign valVar rv.expr)
+          <> StmtLeaf (GoAssign valVar v)
           <> StmtLeaf (GoAssign arrVar (box rarr))
           <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
           <> StmtLeaf (GoIfElse
@@ -362,18 +425,23 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
                     [ GoMutate okVar (GoCall (rtCall "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ]
                 ])
       in { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
-    TypeFloat64 ->
-      emitInlinePoke "gopurs_runtime.STArrayFloats"
+    Just TypeFloat64 ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeFloat64
+      in emitInlinePoke v "gopurs_runtime.STArrayFloats"
         (GoCall (rtCall "STArrayPokeFloatSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
-    TypeBool ->
-      emitInlinePoke "gopurs_runtime.STArrayBools"
+    Just TypeBool ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeBool
+      in emitInlinePoke v "gopurs_runtime.STArrayBools"
         (GoCall (rtCall "STArrayPokeBoolSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
-    TypeString ->
-      emitInlinePoke "gopurs_runtime.STArrayStrs"
+    Just TypeString ->
+      let v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeString
+      in emitInlinePoke v "gopurs_runtime.STArrayStrs"
         (GoCall (rtCall "STArrayPokeStringSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
-    elemGo | isTypedRecordGo elemGo ->
-      let tyStr = goTypeToStr elemGo
-      in emitInlinePoke ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
+    Just elemGo | isTypedRecordGo elemGo ->
+      let
+        tyStr = goTypeToStr elemGo
+        v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType elemGo
+      in emitInlinePoke v ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
         (GoCall (GoTypeApply (rtCall "STArrayPokeTypedSlow") [ elemGo ]) [ GoVar arrVar, GoVar idxVar, GoVar valVar, boxElemFn context elemGo ])
     _ ->
       let

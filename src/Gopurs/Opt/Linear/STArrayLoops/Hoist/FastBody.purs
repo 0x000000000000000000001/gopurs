@@ -62,8 +62,15 @@ eliminateMaskedBounds hoistedVars info stmts =
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ _, rhs ] | Just m <- parseNonNegIntLit rhs -> Just m
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ lhs, _ ] | Just m <- parseNonNegIntLit lhs -> Just m
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntZshr") [ e, sExpr ]
-      | Just s <- parseNonNegIntLit sExpr, s < 31 ->
-          map (\m -> shiftRightNonNeg m s) (evalBound env e)
+      | Just s <- parseNonNegIntLit sExpr, s >= 1 && s <= 31 ->
+          let
+            u32Bound = shiftRightNonNeg 2147483647 (s - 1)
+          in
+            Just $ case evalBound env e of
+              Just m -> min (shiftRightNonNeg m s) u32Bound
+              Nothing -> u32Bound
+      | Just 0 <- parseNonNegIntLit sExpr ->
+          evalBound env e
     GoBinOp ">>" e sExpr
       | Just s <- parseNonNegIntLit sExpr, s < 31 ->
           map (\m -> shiftRightNonNeg m s) (evalBound env e)
@@ -259,11 +266,16 @@ stripFallbackIfElseRaw cfg cond text yes no =
     Just { idxV, hV, valV } | Set.member hV cfg.hoistedVars ->
       let
         mbChecks = if cfg.promoteAllInt32 then Just Set.empty else Map.lookup valV cfg.int32Proven
-        mbSlowPoke = case no of
-          [ GoMutate _ slowCall, GoRaw _ ] -> Just slowCall
-          [ innerIf, GoRaw _ ] -> case unwrapInt64Else [ innerIf ] of
-            [ GoMutate _ slowCall ] -> Just slowCall
-            _ -> Nothing
+        isRefreshRaw = case _ of
+          GoRaw { text: t } -> String.contains (Pattern " = gopurs_runtime.STArrayInt32s(") t
+          _ -> false
+        mbSlowPoke = case Array.uncons no of
+          Just { head: GoMutate _ slowCall, tail } | not (Array.null tail) && Array.all isRefreshRaw tail ->
+            Just slowCall
+          Just { head: innerIf, tail } | not (Array.null tail) && Array.all isRefreshRaw tail ->
+            case unwrapInt64Else [ innerIf ] of
+              [ GoMutate _ slowCall ] -> Just slowCall
+              _ -> Nothing
           _ -> Nothing
       in case mbSlowPoke, mbChecks of
         Just slowCall, Just reqChecks ->

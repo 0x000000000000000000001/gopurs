@@ -292,3 +292,128 @@ func TestSTArrayPopBoolStringAndTypedMaybe(t *testing.T) {
 		t.Fatalf("boxed STArrayPopTypedMaybe = %+v", r)
 	}
 }
+
+func TestSTArrayPushFastPathsAndTypedArrayAccess(t *testing.T) {
+	// 1. Int push fast path: empty returns -1, slow initializes stArrayInt32s,
+	// fast handles subsequent int32 pushes, wide int64 returns -1 and promotes,
+	// subsequent int64 pushes hit fast path in stArrayInts.
+	stI := STArrayNew()
+	if n := STArrayPushIntFast(stI, 10); n != -1 {
+		t.Fatalf("empty STArrayPushIntFast = %d, want -1", n)
+	}
+	if n := STArrayPushInt(stI, 10); n != 1 {
+		t.Fatalf("STArrayPushInt(10) = %d, want 1", n)
+	}
+	if n := STArrayPushIntFast(stI, -20); n != 2 {
+		t.Fatalf("STArrayPushIntFast(-20) = %d, want 2", n)
+	}
+	wide := int64(1) << 40
+	if n := STArrayPushIntFast(stI, wide); n != -1 {
+		t.Fatalf("wide int64 on stArrayInt32s should return -1, got %d", n)
+	}
+	if n := STArrayPushInt(stI, wide); n != 3 {
+		t.Fatalf("STArrayPushInt(wide) = %d, want 3", n)
+	}
+	if n := STArrayPushIntFast(stI, wide+1); n != 4 {
+		t.Fatalf("STArrayPushIntFast on stArrayInts = %d, want 4", n)
+	}
+	if got := Int64Slice(STArrayUnsafeFreeze(stI)); len(got) != 4 || got[0] != 10 || got[1] != -20 || got[2] != wide || got[3] != wide+1 {
+		t.Fatalf("unexpected int STArray contents: %v", got)
+	}
+	if n := STArrayPushIntFast(Int(0), 1); n != -1 {
+		t.Fatalf("non-STArray STArrayPushIntFast = %d, want -1", n)
+	}
+
+	// 2. Float push fast path with IEEE-754 edge values (NaN, -0.0, +/-Inf).
+	negZero := math.Copysign(0, -1)
+	stF := STArrayNew()
+	if n := STArrayPushFloatFast(stF, math.NaN()); n != -1 {
+		t.Fatalf("empty STArrayPushFloatFast = %d, want -1", n)
+	}
+	if n := STArrayPushFloat(stF, math.NaN()); n != 1 {
+		t.Fatalf("STArrayPushFloat(NaN) = %d, want 1", n)
+	}
+	if n := STArrayPushFloatFast(stF, negZero); n != 2 {
+		t.Fatalf("STArrayPushFloatFast(-0.0) = %d, want 2", n)
+	}
+	if n := STArrayPushFloatFast(stF, math.Inf(1)); n != 3 {
+		t.Fatalf("STArrayPushFloatFast(+Inf) = %d, want 3", n)
+	}
+	if n := STArrayPushFloatFast(stF, math.Inf(-1)); n != 4 {
+		t.Fatalf("STArrayPushFloatFast(-Inf) = %d, want 4", n)
+	}
+	fs := Float64Slice(STArrayUnsafeFreeze(stF))
+	if len(fs) != 4 || !math.IsNaN(fs[0]) || fs[1] != 0 || !math.Signbit(fs[1]) || !math.IsInf(fs[2], 1) || !math.IsInf(fs[3], -1) {
+		t.Fatalf("unexpected float STArray contents: %v", fs)
+	}
+
+	// 3. Bool and String push fast paths.
+	stB := STArrayNew()
+	if STArrayPushBoolFast(stB, true) != -1 || STArrayPushBool(stB, true) != 1 || STArrayPushBoolFast(stB, false) != 2 {
+		t.Fatal("STArrayPushBool fast/slow mismatch")
+	}
+	if s := STArrayBools(stB); len(s) != 2 || !s[0] || s[1] {
+		t.Fatalf("unexpected bool STArray contents: %v", s)
+	}
+
+	stS := STArrayNew()
+	if STArrayPushStringFast(stS, "a") != -1 || STArrayPushString(stS, "a") != 1 || STArrayPushStringFast(stS, "é😀") != 2 {
+		t.Fatal("STArrayPushString fast/slow mismatch")
+	}
+	if s := STArrayStrs(stS); len(s) != 2 || s[0] != "a" || s[1] != "é😀" {
+		t.Fatalf("unexpected string STArray contents: %v", s)
+	}
+
+	// 4. Typed struct push fast path and generic Value push fast path.
+	type pairRec struct {
+		A int64
+		B string
+	}
+	boxPair := func(p pairRec) Value { return Int(p.A) }
+	stT := STArrayNew()
+	if STArrayPushTypedFast[pairRec](stT, pairRec{A: 1, B: "x"}) != -1 {
+		t.Fatal("empty STArrayPushTypedFast should return -1")
+	}
+	if STArrayPushTyped[pairRec](stT, pairRec{A: 1, B: "x"}, boxPair) != 1 {
+		t.Fatal("STArrayPushTyped init failed")
+	}
+	if STArrayPushTypedFast[pairRec](stT, pairRec{A: 2, B: "y"}) != 2 {
+		t.Fatal("STArrayPushTypedFast second push failed")
+	}
+	if ts := STArrayTyped[pairRec](stT); len(ts) != 2 || ts[0].B != "x" || ts[1].A != 2 || ts[1].B != "y" {
+		t.Fatalf("unexpected typed STArray contents: %+v", ts)
+	}
+
+	stV := STArrayThaw(Array([]Value{Int(1), Str("two")}))
+	if STArrayPushFast(stV, Bool(true)) != 3 {
+		t.Fatal("STArrayPushFast on stArrayVals failed")
+	}
+	if vs := STArrayVals(stV); len(vs) != 3 || !vs[2].BoolVal() {
+		t.Fatalf("unexpected vals STArray contents: %+v", vs)
+	}
+
+	// 5. Typed ArrayAccess / ArrayAccessInt / ArrayAccessFloat / ArrayAccessString across representations.
+	aInt64 := IntArray([]int64{10, wide})
+	aInt32 := Int32Array([]int32{-5, 42})
+	aValsInt := Array([]Value{Int(7), Int(8)})
+	if ArrayAccessInt(aInt64, 1) != wide || ArrayAccessInt(aInt32, 0) != -5 || ArrayAccessInt(aValsInt, 1) != 8 {
+		t.Fatal("ArrayAccessInt mismatch")
+	}
+	aFlt := FloatArray([]float64{math.NaN(), negZero, math.Inf(-1)})
+	aValsFlt := Array([]Value{Float(negZero), Float(math.Inf(1))})
+	if !math.IsNaN(ArrayAccessFloat(aFlt, 0)) || !math.Signbit(ArrayAccessFloat(aFlt, 1)) || !math.IsInf(ArrayAccessFloat(aFlt, 2), -1) {
+		t.Fatal("ArrayAccessFloat native mismatch")
+	}
+	if !math.Signbit(ArrayAccessFloat(aValsFlt, 0)) || !math.IsInf(ArrayAccessFloat(aValsFlt, 1), 1) {
+		t.Fatal("ArrayAccessFloat boxed mismatch")
+	}
+	aStr := StringArray([]string{"ascii", "hé😀"})
+	aValsStr := Array([]Value{Str("one"), Str("two")})
+	if ArrayAccessString(aStr, 1) != "hé😀" || ArrayAccessString(aValsStr, 0) != "one" {
+		t.Fatal("ArrayAccessString mismatch")
+	}
+	aTyped := BoxTypedSlice([]pairRec{{A: 11, B: "k"}}, boxPair)
+	if ArrayAccess(aValsInt, 0).IntVal != 7 || ArrayAccess(aInt32, 1).IntVal != 42 || ArrayAccess(aInt64, 1).IntVal != wide || ArrayAccess(aStr, 0).StrVal() != "ascii" || !math.IsInf(ArrayAccess(aFlt, 2).FloatVal(), -1) || ArrayAccess(aTyped, 0).IntVal != 11 {
+		t.Fatal("ArrayAccess multi-representation mismatch")
+	}
+}

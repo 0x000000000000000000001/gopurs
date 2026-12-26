@@ -45,12 +45,17 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
         Map.empty
         (Array.fromFoldable (Set.union (Map.keys info.aliases) (collectReferencedVars stmts)))
       loopVarSet = Set.fromFoldable (Map.values headerInt64)
+      preLoopMutated = Set.fromFoldable
+        (Array.filter (\k -> not (Set.member k info.declared) && not (Set.member k loopVarSet) && not (Map.member k headerInt64))
+          (Set.toUnfoldable (Map.keys writes) :: Array String))
       initLoopMap = foldl
         (\acc (Tuple iterV loopV) ->
           Map.insert iterV (Set.singleton loopV) (Map.insert loopV (Set.singleton loopV) acc))
         invSeed
         (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
-      initLocals = foldl (\acc k -> Map.insert k Set.empty acc) initLoopMap
+      initLocals = foldl
+        (\acc k -> Map.insert k (if Set.member k preLoopMutated then Set.singleton k else Set.empty) acc)
+        initLoopMap
         (Array.filter (\k -> not (Set.member k loopVarSet) && not (Map.member k headerInt64))
           (Set.toUnfoldable (Map.keys writes) :: Array String))
       evalAll m ws =
@@ -68,7 +73,9 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
             (\acc (Tuple k ws) ->
               if Set.member k loopVarSet then acc
               else case evalAll acc ws of
-                Just deps -> Map.insert k deps acc
+                Just deps ->
+                  let d' = if Set.member k preLoopMutated then Set.insert k deps else deps
+                  in Map.insert k d' acc
                 Nothing -> Map.delete k acc)
             m
             (Map.toUnfoldable writes :: Array (Tuple String (Array GoExpr)))
@@ -122,6 +129,7 @@ evalFastInt32Expr int32HoistedVars m = evalExpr
     GoCall (GoVar "int64") [ GoInt n ] | n >= bottom && n <= top -> Just Set.empty
     GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> Just Set.empty
     GoCall (GoVar "int64") [ GoIndex (GoVar hV) _ ] | Set.member hV int32HoistedVars -> Just Set.empty
+    GoCall (GoVar "int64") [ GoVar v ] -> Map.lookup v m
     GoRaw { text }
       | isInt32HoistedReadRaw text || isInt32MaybeStructRaw text -> Just Set.empty
       | otherwise -> case Int.fromString (String.trim text) of
@@ -235,7 +243,13 @@ rewriteInt32ToInt64Slice renameMap = rw
 
   rewriteRaw text =
     foldl
-      (\acc (Tuple h h64) -> replaceWord h h64 (unwrapInt64SliceRead h acc))
+      (\acc (Tuple h h64) ->
+        let
+          replaced = replaceWord h h64 (unwrapInt64SliceRead h acc)
+        in
+          case String.stripPrefix (Pattern (h64 <> " = gopurs_runtime.STArrayInt32s(")) (String.trim replaced) of
+            Just rest -> h64 <> " = gopurs_runtime.STArrayInts(" <> rest
+            Nothing -> replaced)
       text
       entries
 

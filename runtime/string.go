@@ -49,8 +49,8 @@ const (
 )
 
 type stringCUIndex struct {
-	s           string   // keeps backing buffer valid without requiring Go 1.24 weak.Pointer
-	ptr         *byte    // cached unsafe.StringData(s) for O(1) identity check
+	s           string // keeps backing buffer valid without requiring Go 1.24 weak.Pointer
+	ptr         *byte  // cached unsafe.StringData(s) for O(1) identity check
 	byteLen     int
 	cuLen       int64
 	firstNonAS  int
@@ -648,10 +648,10 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 	if n == 0 && s[0] < 0x80 {
 		return s[:1], true
 	}
-	if n < 32 && isASCIIPrefix(s, n+1) {
+	if stringInCachedASCII(s) {
 		return s[n : n+1], true
 	}
-	if stringInCachedASCII(s) {
+	if len(s) < 32 && isASCIIPrefix(s, n+1) {
 		return s[n : n+1], true
 	}
 	return stringCharAtCUCacheMiss(n, s)
@@ -669,7 +669,7 @@ func stringCharAtCUCacheMiss(n int, s string) (string, bool) {
 		// Pure ASCII string was just cached by getOrBuildCUIndex.
 		return s[n : n+1], true
 	}
-	if n > 0 && len(s) >= 32 && len(s) < cuIndexMinBytes && isASCIIPrefix(s, len(s)) {
+	if len(s) >= 32 && len(s) < cuIndexMinBytes && isASCIIPrefix(s, len(s)) {
 		cacheASCIIString(s)
 		return s[n : n+1], true
 	}
@@ -967,6 +967,257 @@ func decodeCodeUnitIntSlow(s string) (int64, int64, int, bool) {
 		return int64(0xd800 + (u >> 10)), int64(0xdc00 + (u & 0x3ff)), size, true
 	}
 	return int64(r), 0, size, false
+}
+
+// StringFromCharArray builds a string from a slice of single-code-unit strings
+// with a single-pass ASCII byte buffer fast path (zero GC pointers) before
+// falling back to general UTF-8 / WTF-8 surrogate joining.
+func StringFromCharArray(a []string) string {
+	n := len(a)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	for i, c := range a {
+		if len(c) == 1 && c[0] < 0x80 {
+			buf[i] = c[0]
+			continue
+		}
+		return stringFromCharArraySlow(a, buf[:i], i)
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
+//go:noinline
+func stringFromCharArraySlow(a []string, asciiPrefix []byte, start int) string {
+	totalBytes := len(asciiPrefix)
+	hasSurrogate := false
+	for i := start; i < len(a); i++ {
+		c := a[i]
+		totalBytes += len(c)
+		if len(c) >= 3 && !hasSurrogate && HasIsolatedSurrogateWTF8(c) {
+			hasSurrogate = true
+		}
+	}
+	if !hasSurrogate {
+		out := make([]byte, totalBytes)
+		pos := copy(out, asciiPrefix)
+		for i := start; i < len(a); i++ {
+			pos += copy(out[pos:], a[i])
+		}
+		return unsafe.String(unsafe.SliceData(out), len(out))
+	}
+	units := make([]uint16, 0, totalBytes)
+	for _, b := range asciiPrefix {
+		units = append(units, uint16(b))
+	}
+	for i := start; i < len(a); i++ {
+		c := a[i]
+		for j := 0; j < len(c); {
+			if c[j] < 0x80 {
+				units = append(units, uint16(c[j]))
+				j++
+				continue
+			}
+			if j+2 < len(c) && c[j] == 0xed && c[j+1] >= 0xa0 && c[j+1] <= 0xbf && c[j+2]&0xc0 == 0x80 {
+				r := uint16(rune(c[j]&0x0f)<<12 | rune(c[j+1]&0x3f)<<6 | rune(c[j+2]&0x3f))
+				units = append(units, r)
+				j += 3
+				continue
+			}
+			r, size := utf8.DecodeRuneInString(c[j:])
+			if r > 0xffff {
+				u := r - 0x10000
+				units = append(units, uint16(0xd800+(u>>10)), uint16(0xdc00+(u&0x3ff)))
+			} else {
+				units = append(units, uint16(r))
+			}
+			j += size
+		}
+	}
+	var b strings.Builder
+	b.Grow(totalBytes)
+	for i := 0; i < len(units); i++ {
+		u := units[i]
+		if u >= 0xd800 && u <= 0xdbff && i+1 < len(units) && units[i+1] >= 0xdc00 && units[i+1] <= 0xdfff {
+			r := 0x10000 + ((rune(u) - 0xd800) << 10) + (rune(units[i+1]) - 0xdc00)
+			b.WriteRune(r)
+			i++
+		} else {
+			b.WriteString(FromCharCode(int64(u)))
+		}
+	}
+	return b.String()
+}
+
+// StringFromCharArrayValue converts a boxed Array Char Value directly to a
+// string without allocating an intermediate []string slice.
+func StringFromCharArrayValue(v Value) string {
+	if v.Type == TypeStringArray {
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return StringFromCharArray(StringSlice(v))
+	}
+	vals := ArrayValues(v)
+	n := len(vals)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	for i, elem := range vals {
+		c := StrValue(elem)
+		if len(c) == 1 && c[0] < 0x80 {
+			buf[i] = c[0]
+			continue
+		}
+		strs := make([]string, n-i)
+		for j := i; j < n; j++ {
+			strs[j-i] = StrValue(vals[j])
+		}
+		return stringFromCharArraySlow(strs, buf[:i], 0)
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
+// StringToCodePointArray decodes a PureScript UTF-8 / WTF-8 string into an
+// owned []int64 slice of Unicode code points, matching Data.String.CodePoints.toCodePointArray
+// with a single-pass SWAR ASCII fast path.
+func StringToCodePointArray(s string) []int64 {
+	n := len(s)
+	if n == 0 {
+		return []int64{}
+	}
+	if isASCIIPrefix(s, n) {
+		out := make([]int64, n)
+		for i := 0; i < n; i++ {
+			out[i] = int64(s[i])
+		}
+		return out
+	}
+	return stringToCodePointArraySlow(s)
+}
+
+//go:noinline
+func stringToCodePointArraySlow(s string) []int64 {
+	n := len(s)
+	out := make([]int64, 0, n)
+	for i := 0; i < n; {
+		b0 := s[i]
+		if b0 < utf8.RuneSelf {
+			out = append(out, int64(b0))
+			i++
+			continue
+		}
+		if b0 < 0xC2 {
+			out = append(out, int64(utf8.RuneError))
+			i++
+			continue
+		}
+		if b0 < 0xE0 {
+			if i+1 < n && s[i+1]&0xC0 == 0x80 {
+				out = append(out, int64(rune(b0&0x1F)<<6|rune(s[i+1]&0x3F)))
+				i += 2
+				continue
+			}
+			out = append(out, int64(utf8.RuneError))
+			i++
+			continue
+		}
+		if b0 < 0xF0 {
+			if i+2 < n && s[i+1]&0xC0 == 0x80 && s[i+2]&0xC0 == 0x80 && (b0 != 0xE0 || s[i+1] >= 0xA0) {
+				r := rune(b0&0x0F)<<12 | rune(s[i+1]&0x3F)<<6 | rune(s[i+2]&0x3F)
+				if b0 == 0xED && s[i+1] >= 0xA0 && s[i+1] <= 0xAF &&
+					i+5 < n && s[i+3] == 0xED && s[i+4] >= 0xB0 && s[i+4] <= 0xBF && s[i+5]&0xC0 == 0x80 {
+					low := rune(s[i+3]&0x0F)<<12 | rune(s[i+4]&0x3F)<<6 | rune(s[i+5]&0x3F)
+					out = append(out, int64(0x10000+(r-0xD800)*0x400+low-0xDC00))
+					i += 6
+					continue
+				}
+				out = append(out, int64(r))
+				i += 3
+				continue
+			}
+			out = append(out, int64(utf8.RuneError))
+			i++
+			continue
+		}
+		if b0 <= 0xF4 {
+			if i+3 < n && s[i+1]&0xC0 == 0x80 && s[i+2]&0xC0 == 0x80 && s[i+3]&0xC0 == 0x80 &&
+				(b0 != 0xF0 || s[i+1] >= 0x90) && (b0 != 0xF4 || s[i+1] <= 0x8F) {
+				r := rune(b0&0x07)<<18 | rune(s[i+1]&0x3F)<<12 | rune(s[i+2]&0x3F)<<6 | rune(s[i+3]&0x3F)
+				out = append(out, int64(r))
+				i += 4
+				continue
+			}
+		}
+		out = append(out, int64(utf8.RuneError))
+		i++
+	}
+	return out
+}
+
+// StringContainsCU reports whether s contains pat under UTF-16 code-unit
+// semantics. Pure ASCII patterns (and non-surrogate UTF-8 strings) use
+// strings.Contains directly in O(N) with zero allocation.
+func StringContainsCU(pat, s string) bool {
+	if len(pat) == 0 {
+		return true
+	}
+	if isASCIIPrefix(pat, len(pat)) {
+		return strings.Contains(s, pat)
+	}
+	return stringContainsCUSlow(pat, s)
+}
+
+//go:noinline
+func stringContainsCUSlow(pat, s string) bool {
+	if !HasIsolatedSurrogateWTF8(pat) && !HasIsolatedSurrogateWTF8(s) {
+		return strings.Contains(s, pat)
+	}
+	toUnits := func(str string) []uint16 {
+		units := make([]uint16, 0, len(str))
+		for i := 0; i < len(str); {
+			if str[i] < 0x80 {
+				units = append(units, uint16(str[i]))
+				i++
+				continue
+			}
+			if i+2 < len(str) && str[i] == 0xed && str[i+1] >= 0xa0 && str[i+1] <= 0xbf && str[i+2]&0xc0 == 0x80 {
+				units = append(units, uint16(rune(str[i]&0x0f)<<12|rune(str[i+1]&0x3f)<<6|rune(str[i+2]&0x3f)))
+				i += 3
+				continue
+			}
+			r, size := utf8.DecodeRuneInString(str[i:])
+			if r > 0xffff {
+				u := r - 0x10000
+				units = append(units, uint16(0xd800+(u>>10)), uint16(0xdc00+(u&0x3ff)))
+			} else {
+				units = append(units, uint16(r))
+			}
+			i += size
+		}
+		return units
+	}
+	pu := toUnits(pat)
+	su := toUnits(s)
+	if len(pu) > len(su) {
+		return false
+	}
+	limit := len(su) - len(pu)
+	for i := 0; i <= limit; i++ {
+		match := true
+		for j := 0; j < len(pu); j++ {
+			if su[i+j] != pu[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }
 
 // HasIsolatedSurrogateWTF8 reports whether s contains a 3-byte WTF-8 encoded

@@ -62,6 +62,8 @@ rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices = case _ of
   other -> [ rewriteExpr rfFns ksFns ks64Fns nativeSlices other ]
 
 tryHoistFor :: Set String -> Set String -> Set String -> Map String String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+tryHoistFor rfFns ksFns ks64Fns nativeSlices "" bodyStmts =
+  tryHoistLoopWith rfFns ksFns ks64Fns nativeSlices Set.empty (GoFor "") bodyStmts
 tryHoistFor rfFns ksFns ks64Fns nativeSlices label bodyStmts
   | not (SlabLoops.hasContinue label bodyStmts) = Nothing
   | not (loopIsResizeFree rfFns bodyStmts) = Nothing
@@ -164,26 +166,42 @@ extractForRangeHeaderVars hdr =
         let vars = Array.filter (\v -> v /= "_" && isSimpleIdent v) (map String.trim (String.split (Pattern ",") lhs))
         in Just (Set.fromFoldable vars)
       _ -> Nothing
-  in case clauses of
-    [ rangeClause ] | String.contains (Pattern " range ") rangeClause -> parseDeclLhs rangeClause
-    [ initClause, _, postClause ] -> do
-      declVars <- parseDeclLhs initClause
-      -- Only allow simple post-clause mutation of the declared loop index (e.g. `i++` or `i--`).
-      let postTarget =
-            case String.stripSuffix (Pattern "++") postClause of
-              Just v -> Just (String.trim v)
-              Nothing -> map String.trim (String.stripSuffix (Pattern "--") postClause)
-      case postTarget of
-        Just v | Set.member v declVars -> Just declVars
-        _ -> Nothing
-    _ -> Nothing
+  in
+    if trimmed == "" then
+      Just Set.empty
+    else case clauses of
+      [ rangeClause ] | String.contains (Pattern " range ") rangeClause -> parseDeclLhs rangeClause
+      [ initClause, _, postClause ] -> do
+        declVars <- parseDeclLhs initClause
+        -- Only allow simple post-clause mutation of the declared loop index (e.g. `i++` or `i--`).
+        let postTarget =
+              case String.stripSuffix (Pattern "++") postClause of
+                Just v -> Just (String.trim v)
+                Nothing -> map String.trim (String.stripSuffix (Pattern "--") postClause)
+        case postTarget of
+          Just v | Set.member v declVars -> Just declVars
+          _ -> Nothing
+      _ -> Nothing
 
 tryHoistForRange :: Set String -> Set String -> Set String -> Map String String -> String -> Array GoExpr -> Maybe (Array GoExpr)
 tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr bodyStmts
   | rawHasRiskyCall hdr = Nothing
-  | not (loopIsResizeFree rfFns bodyStmts) = Nothing
   | otherwise = do
       hdrVars <- extractForRangeHeaderVars hdr
+      tryHoistLoopWith rfFns ksFns ks64Fns nativeSlices hdrVars (GoForRange hdr) bodyStmts
+
+tryHoistLoopWith
+  :: Set String
+  -> Set String
+  -> Set String
+  -> Map String String
+  -> Set String
+  -> (Array GoExpr -> GoExpr)
+  -> Array GoExpr
+  -> Maybe (Array GoExpr)
+tryHoistLoopWith rfFns ksFns ks64Fns nativeSlices hdrVars wrapLoop bodyStmts
+  | not (loopIsResizeFree rfFns bodyStmts) = Nothing
+  | otherwise =
       let
         info0 = collectLoopInfo bodyStmts
         info = info0 { declared = Set.union hdrVars info0.declared }
@@ -211,13 +229,14 @@ tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr bodyStmts
                else acc)
           []
           sites
+      in
       if Array.null entries then
         let
           invNativeVars = Set.filter isInvariantRoot (Map.keys nativeSlices)
           finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) bodyStmts
           masked = eliminateMaskedBounds invNativeVars info finalBody
         in if Array.null masked.guards then Nothing
-           else Just [ GoIfElse (rawGo (String.joinWith " && " masked.guards)) [ GoForRange hdr masked.stmts ] [ GoForRange hdr finalBody ] ]
+           else Just [ GoIfElse (rawGo (String.joinWith " && " masked.guards)) [ wrapLoop masked.stmts ] [ wrapLoop finalBody ] ]
       else
         let
           hoistMap :: Map (Tuple String String) String
@@ -233,15 +252,22 @@ tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr bodyStmts
           hoistedVars = Set.fromFoldable (Map.values hoistMap)
           inPlaceBody = optimizeInPlaceRecordSTArray resolveRoot hoistedVars rewrittenBody
           finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceBody
-          slowLoop = GoForRange hdr finalBody
+          slowLoop = wrapLoop finalBody
           pairs = map _.key entries
-          loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices Nothing info resolveRoot isInvariantRoot pairs hoistMap (GoForRange hdr) rewrittenBody slowLoop
+          loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices Nothing info resolveRoot isInvariantRoot pairs hoistMap wrapLoop rewrittenBody slowLoop
         in
           Just (Array.concat decls <> loopStmts)
 
 rewriteSliceChecks :: (String -> String) -> Map (Tuple String String) String -> GoExpr -> GoExpr
 rewriteSliceChecks resolveRoot hoistMap = go
   where
+  refreshInt32Stmts = Array.mapMaybe
+    (\(Tuple (Tuple root sliceFn) hVar) ->
+      if sliceFn == "gopurs_runtime.STArrayInt32s" then
+        Just (rawGo (hVar <> " = gopurs_runtime.STArrayInt32s(" <> root <> ")"))
+      else Nothing)
+    (Map.toUnfoldable hoistMap :: Array (Tuple (Tuple String String) String))
+
   go = case _ of
     GoIfElse cond@(GoRaw { text }) yes no ->
       case matchSliceCond text of
@@ -257,7 +283,7 @@ rewriteSliceChecks resolveRoot hoistMap = go
                 yes' = map (replaceSliceVar site.slVar hVar <<< go) yes
                 no' = case site.int32ValVar of
                   Nothing -> map go no
-                  Just _ -> map go no <> [ rawGo (hVar <> " = gopurs_runtime.STArrayInt32s(" <> root <> ")") ]
+                  Just _ -> map go no <> refreshInt32Stmts
               in GoIfElse newCond yes' no'
             Nothing -> GoIfElse cond (map go yes) (map go no)
         Nothing -> GoIfElse cond (map go yes) (map go no)
@@ -520,7 +546,7 @@ renameDefinedLabels definedLabels suffix =
   labelList :: Array String
   labelList = Set.toUnfoldable definedLabels
 
-  ren l = if Set.member l definedLabels then l <> suffix else l
+  ren l = if l /= "" && Set.member l definedLabels then l <> suffix else l
 
   rewriteRawText text =
     let t = String.trim text

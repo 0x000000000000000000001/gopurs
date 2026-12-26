@@ -300,3 +300,89 @@ func TestStringCharAtCUShortASCIIFastPath(t *testing.T) {
 		t.Fatalf("short ASCII StringCharAtCU allocated %v", allocs)
 	}
 }
+
+func TestStringFromCharArrayToCodePointArrayAndContainsCU(t *testing.T) {
+	// 1. StringFromCharArray & StringFromCharArrayValue across ASCII, UTF-8, and WTF-8 surrogates.
+	hiSurr := "\xed\xa0\xbd" // U+D83D
+	loSurr := "\xed\xb8\x80" // U+DE00
+	cases := []struct {
+		chars []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"a", "b", "c", "1", "2", "3"}, "abc123"},
+		{[]string{"a", "é", "中", "z"}, "aé中z"},
+		{[]string{"x", hiSurr, loSurr, "y"}, "x😀y"},
+		{[]string{hiSurr}, hiSurr},
+		{[]string{loSurr, hiSurr}, loSurr + hiSurr},
+		{[]string{"a", "b", hiSurr, "c", hiSurr, loSurr}, "ab" + hiSurr + "c😀"},
+	}
+	for _, tc := range cases {
+		if got := StringFromCharArray(tc.chars); got != tc.want {
+			t.Fatalf("StringFromCharArray(%q) = %x, want %x", tc.chars, got, tc.want)
+		}
+		if got := StringFromCharArrayValue(StringArray(tc.chars)); got != tc.want {
+			t.Fatalf("StringFromCharArrayValue(StringArray(%q)) = %x, want %x", tc.chars, got, tc.want)
+		}
+		boxed := make([]Value, len(tc.chars))
+		for i, c := range tc.chars {
+			boxed[i] = Str(c)
+		}
+		if got := StringFromCharArrayValue(Array(boxed)); got != tc.want {
+			t.Fatalf("StringFromCharArrayValue(Array(%q)) = %x, want %x", tc.chars, got, tc.want)
+		}
+	}
+
+	// 2. StringToCodePointArray across ASCII, UTF-8, WTF-8 surrogate pairs, isolated surrogates, and malformed UTF-8.
+	cpCases := []struct {
+		in   string
+		want []int64
+	}{
+		{"", []int64{}},
+		{"Hello, 0123!", []int64{'H', 'e', 'l', 'l', 'o', ',', ' ', '0', '1', '2', '3', '!'}},
+		{"aé中😀z", []int64{'a', 0xe9, 0x4e2d, 0x1f600, 'z'}},
+		{"x" + hiSurr + loSurr + "y", []int64{'x', 0x1f600, 'y'}},
+		{"x" + hiSurr + "y", []int64{'x', 0xd83d, 'y'}},
+		{"\xff\x80", []int64{0xfffd, 0xfffd}},
+	}
+	for _, tc := range cpCases {
+		got := StringToCodePointArray(tc.in)
+		if len(got) != len(tc.want) {
+			t.Fatalf("StringToCodePointArray(%x) len=%d, want %d (%v)", tc.in, len(got), len(tc.want), got)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Fatalf("StringToCodePointArray(%x)[%d] = 0x%x, want 0x%x", tc.in, i, got[i], tc.want[i])
+			}
+		}
+	}
+
+	// 3. StringContainsCU across ASCII, UTF-8, and WTF-8 surrogate half matching.
+	if !StringContainsCU("", "abc") || !StringContainsCU("bc", "abcd") || StringContainsCU("\x00", "abcd") {
+		t.Fatal("ASCII StringContainsCU mismatch")
+	}
+	if !StringContainsCU("\x00", "ab\x00cd") || !StringContainsCU("é", "aé😀z") || !StringContainsCU("😀", "aé😀z") {
+		t.Fatal("UTF-8 StringContainsCU mismatch")
+	}
+	// Searching for a lone high or low WTF-8 surrogate inside a 4-byte UTF-8 emoji matches under UTF-16 semantics.
+	if !StringContainsCU(hiSurr, "a😀b") || !StringContainsCU(loSurr, "a😀b") {
+		t.Fatal("WTF-8 surrogate StringContainsCU mismatch")
+	}
+	if StringContainsCU(hiSurr, "abc") {
+		t.Fatal("unexpected surrogate match in ASCII string")
+	}
+
+	// 4. Cached ASCII doc substring hits fast path in StringCharAtCU without rescanning.
+	doc := strings.Repeat("key = \"value\"\n", 30) // > 256 bytes, caches in lastDocASCII
+	if !StringIsASCII(doc) {
+		t.Fatal("expected doc ASCII")
+	}
+	sub := doc[10:25]
+	if allocs := testing.AllocsPerRun(100, func() {
+		for i := int64(0); i < int64(len(sub)); i++ {
+			charAtCUSink, charAtCUOkSink = StringCharAtCU(i, sub)
+		}
+	}); allocs != 0 {
+		t.Fatalf("cached ASCII substring StringCharAtCU allocated %v", allocs)
+	}
+}

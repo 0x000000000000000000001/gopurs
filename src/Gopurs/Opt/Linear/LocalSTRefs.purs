@@ -73,6 +73,7 @@ type RefAnalysis =
   , writes :: Map String (Array GoExpr)
   , readAliases :: Map String String
   , badVars :: Set String
+  , mutatedVars :: Set String
   }
 
 emptyAnalysis :: RefAnalysis
@@ -82,6 +83,7 @@ emptyAnalysis =
   , writes: Map.empty
   , readAliases: Map.empty
   , badVars: Set.empty
+  , mutatedVars: Set.empty
   }
 
 incDecl :: String -> RefAnalysis -> RefAnalysis
@@ -91,10 +93,13 @@ incDecl v st =
 markBad :: String -> RefAnalysis -> RefAnalysis
 markBad v st = st { badVars = Set.insert v st.badVars }
 
+markMutated :: String -> RefAnalysis -> RefAnalysis
+markMutated v st = st { mutatedVars = Set.insert v st.mutatedVars, badVars = Set.insert v st.badVars }
+
 analyzeRefs :: Set String -> GoExpr -> RefAnalysis
 analyzeRefs paramNames root =
   let
-    st1 = visitStmt root (emptyAnalysis { badVars = paramNames })
+    st1 = visitStmt root (emptyAnalysis { badVars = paramNames, mutatedVars = paramNames })
     rawTexts = collectRawTexts root
     allCandidates = Array.fromFoldable (Map.keys st1.newRefs)
     badFromRaw = foldl
@@ -103,11 +108,13 @@ analyzeRefs paramNames root =
         else bad)
       st1.badVars
       allCandidates
-    -- Also check that no readAlias is declared more than once or mutated.
+    -- A readAlias is clean iff it is declared once, never mutated/shadowed,
+    -- and never referenced in raw Go text. Reading it in WriteSTRef or other
+    -- expressions does NOT invalidate its type alias.
     cleanAliases = Map.filterWithKey
       (\alias _ ->
         Map.lookup alias st1.declCounts == Just 1
-          && not (Set.member alias badFromRaw)
+          && not (Set.member alias st1.mutatedVars)
           && not (any (\t -> containsIdent alias t) rawTexts))
       st1.readAliases
   in
@@ -136,7 +143,7 @@ analyzeRefs paramNames root =
 
     GoMutate lhs rhs ->
       let
-        st0 = if lhs /= "_" then markBad lhs st else st
+        st0 = if lhs /= "_" then markMutated lhs st else st
       in
         visitExpr rhs st0
 
@@ -176,27 +183,27 @@ analyzeRefs paramNames root =
 
     GoFuncBlock ps ss _ ->
       let
-        st0 = foldl (\acc (Tuple p _) -> markBad p (incDecl p acc)) st ps
+        st0 = foldl (\acc (Tuple p _) -> markMutated p (incDecl p acc)) st ps
       in
         foldl (flip visitStmt) st0 ss
 
     GoFuncLit ps ss ret _ ->
       let
-        st0 = foldl (\acc (Tuple p _) -> markBad p (incDecl p acc)) st ps
+        st0 = foldl (\acc (Tuple p _) -> markMutated p (incDecl p acc)) st ps
         st1 = foldl (flip visitStmt) st0 ss
       in
         visitExpr ret st1
 
     GoIIFE v b body ->
       let
-        st0 = markBad v (incDecl v st)
+        st0 = markMutated v (incDecl v st)
         st1 = visitExpr b st0
       in
         visitExpr body st1
 
     GoLetRec bs body ->
       let
-        st0 = foldl (\acc (Tuple k _) -> markBad k (incDecl k acc)) st bs
+        st0 = foldl (\acc (Tuple k _) -> markMutated k (incDecl k acc)) st bs
         st1 = foldl (\acc (Tuple _ e) -> visitExpr e acc) st0 bs
       in
         visitExpr body st1
@@ -495,12 +502,14 @@ rewriteRefs kinds = rewriteExpr
       , matchingUnboxRec boxSym unboxSym ->
           GoVar refName
 
-    GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPush") [ arrExpr, rhs ]
-      | Just refName <- matchReadSTRef rhs
+    GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ arrExpr, rhs ]
+      | fnName == "STArrayPush" || fnName == "STArrayPushFast"
+      , Just refName <- matchReadSTRef rhs
       , Just kind <- Map.lookup refName kinds ->
-          case pushHelperForKind kind of
+          let helperOf = if fnName == "STArrayPushFast" then pushFastHelperForKind else pushHelperForKind
+          in case helperOf kind of
             Just helper -> GoCall (GoSelector (GoVar "gopurs_runtime") helper) [ rewriteExpr arrExpr, GoVar refName ]
-            Nothing -> GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPush") [ rewriteExpr arrExpr, boxForKind kind (GoVar refName) ]
+            Nothing -> GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ rewriteExpr arrExpr, boxForKind kind (GoVar refName) ]
 
     _ | Just refName <- matchReadSTRef expr
       , Just kind <- Map.lookup refName kinds ->
@@ -521,6 +530,14 @@ pushHelperForKind = case _ of
   RefFloat64 -> Just "STArrayPushFloat"
   RefBool -> Just "STArrayPushBool"
   RefString -> Just "STArrayPushString"
+  _ -> Nothing
+
+pushFastHelperForKind :: RefKind -> Maybe String
+pushFastHelperForKind = case _ of
+  RefInt64 -> Just "STArrayPushIntFast"
+  RefFloat64 -> Just "STArrayPushFloatFast"
+  RefBool -> Just "STArrayPushBoolFast"
+  RefString -> Just "STArrayPushStringFast"
   _ -> Nothing
 
 -- | Unbox immutable local temporaries produced by `ReadSTRef` scalarization
@@ -615,8 +632,9 @@ checkLocalUses candidates = go Set.empty
       | Just { kind: RefRecord boxSym } <- Map.lookup v candidates
       , matchingUnboxRec boxSym unboxSym ->
           bad
-    GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPush") [ arrExpr, GoVar v ]
-      | Just { kind } <- Map.lookup v candidates
+    GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ arrExpr, GoVar v ]
+      | fnName == "STArrayPush" || fnName == "STArrayPushFast"
+      , Just { kind } <- Map.lookup v candidates
       , Just _ <- pushHelperForKind kind ->
           go bad arrExpr
     GoVar v | Map.member v candidates ->
@@ -657,9 +675,10 @@ rewriteUnboxedLocals good = go
       | Just { kind: RefRecord boxSym } <- Map.lookup v good
       , matchingUnboxRec boxSym unboxSym ->
           GoVar v
-    GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPush") [ arrExpr, GoVar v ]
-      | Just { kind } <- Map.lookup v good
-      , Just helper <- pushHelperForKind kind ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ arrExpr, GoVar v ]
+      | fnName == "STArrayPush" || fnName == "STArrayPushFast"
+      , Just { kind } <- Map.lookup v good
+      , Just helper <- (if fnName == "STArrayPushFast" then pushFastHelperForKind else pushHelperForKind) kind ->
           GoCall (GoSelector (GoVar "gopurs_runtime") helper) [ go arrExpr, GoVar v ]
     other -> mapGoExprChildren go other
 
