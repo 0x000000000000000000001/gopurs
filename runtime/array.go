@@ -97,7 +97,7 @@ func FloatArray(v []float64) Value {
 // without scanning or reallocating to int32.
 func IntArrayRaw(v []int64) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		return Value{Type: TypeIntArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt64Slice)}
 	}
 	return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
@@ -109,22 +109,14 @@ func UnaryFunc(v Value) (func(Value) Value, bool) {
 	return nil, false
 }
 
+// IntArray boxes an owned []int64 slice directly as TypeIntArray in O(1)
+// without compacting to TypeInt32Array, preventing O(N) compaction/widening
+// ping-pong across BoxRec/UnboxRec and BorrowIntArray boundaries.
 func IntArray(v []int64) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		return Value{Type: TypeIntArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt64Slice)}
 	}
-	if len(v) <= 16 {
-		return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
-	}
-	compact := make([]int32, len(v))
-	for i, x := range v {
-		n := int32(x)
-		if int64(n) != x {
-			return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
-		}
-		compact[i] = n
-	}
-	return Value{Type: TypeInt32Array, IntVal: int64(len(compact)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(compact))}
+	return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 // Int64Array boxes an owned []int64 slice directly as TypeIntArray without
@@ -660,8 +652,14 @@ func UnboxIntArray(arr Value) []int64 {
 // BorrowIntArray returns a read-only []int64 view for pure PureScript workers
 // without copying when the boxed value already holds a []int64 backing slice.
 func BorrowIntArray(arr Value) []int64 {
-	if arr.Type == TypeIntArray && arr.UnsafePtr != nil {
+	if arr.Type == TypeIntArray {
+		if arr.IntVal <= 0 || arr.UnsafePtr == nil {
+			return emptyInt64Slice
+		}
 		return unsafe.Slice((*int64)(arr.UnsafePtr), int(arr.IntVal))
+	}
+	if arr.Type == TypeInt32Array && arr.IntVal <= 0 {
+		return emptyInt64Slice
 	}
 	return UnboxIntArray(arr)
 }

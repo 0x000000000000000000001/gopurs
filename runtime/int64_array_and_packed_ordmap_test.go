@@ -26,6 +26,43 @@ func TestInt64ArrayZeroCopy(t *testing.T) {
 	}
 }
 
+func TestIntArrayBorrowZeroCopyNoPingPong(t *testing.T) {
+	if empty := IntArray(nil); empty.Type != TypeIntArray || empty.IntVal != 0 {
+		t.Fatalf("IntArray(nil) expected TypeIntArray len 0, got Type=%d len=%d", empty.Type, empty.IntVal)
+	}
+	if got := BorrowIntArray(IntArray(nil)); len(got) != 0 {
+		t.Fatalf("BorrowIntArray(IntArray(nil)) expected empty, got len=%d", len(got))
+	}
+	for _, n := range []int{1, 16, 17, 256, 4096} {
+		src := make([]int64, n)
+		for i := range src {
+			src[i] = int64(i - 5)
+		}
+		v := IntArray(src)
+		if v.Type != TypeIntArray || v.IntVal != int64(n) {
+			t.Fatalf("IntArray(%d) expected TypeIntArray, got Type=%d len=%d", n, v.Type, v.IntVal)
+		}
+		borrowed := BorrowIntArray(v)
+		if len(borrowed) != n || unsafe.SliceData(borrowed) != unsafe.SliceData(src) {
+			t.Fatalf("BorrowIntArray(IntArray(%d)) must be zero-copy", n)
+		}
+		var sink []int64
+		allocs := testing.AllocsPerRun(50, func() {
+			sink = BorrowIntArray(IntArray(src))
+		})
+		if allocs != 0 || len(sink) != n {
+			t.Fatalf("BorrowIntArray(IntArray(%d)) allocated %.1f times/op, want 0", n, allocs)
+		}
+	}
+	// Wide int64 values outside int32 range must also round-trip zero-copy.
+	wide := make([]int64, 64)
+	wide[0] = 1 << 40
+	wide[63] = -(1 << 41)
+	if borrowed := BorrowIntArray(IntArray(wide)); len(borrowed) != 64 || borrowed[0] != 1<<40 || borrowed[63] != -(1<<41) || unsafe.SliceData(borrowed) != unsafe.SliceData(wide) {
+		t.Fatalf("wide IntArray/BorrowIntArray round-trip failed")
+	}
+}
+
 func TestLookupPackedAndInsertPackedBCEFree(t *testing.T) {
 	// Empty view must safely return miss.
 	var emptyView OrdStrShortView
