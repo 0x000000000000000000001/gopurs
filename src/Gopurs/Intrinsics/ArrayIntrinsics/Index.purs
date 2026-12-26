@@ -1,4 +1,10 @@
-module Gopurs.Intrinsics.ArrayIntrinsics.Index (safeIndex, unsafeIndex) where
+module Gopurs.Intrinsics.ArrayIntrinsics.Index
+  ( safeIndex
+  , safeIndexCurried
+  , unsafeIndex
+  , unsafeIndexCurried
+  , unsafeIndexUncurried
+  ) where
 
 import Prelude
 
@@ -30,6 +36,61 @@ safeIndex :: TranslateExpr -> ExprContext -> Int -> Maybe CallTarget -> Array Tc
 safeIndex translate context nextId target args =
   emitSafeIndex translate context nextId <$> recognizeSafeIndex context.modNameStr target args
 
+-- Lower curried `Data.Array.index arr idx` directly so `--dev` and non-inlined
+-- `--release` call sites index native slices (`[]int64`, `[]float64`, `[]string`,
+-- `[]Record`, etc.) and boxed arrays in O(1) without boxing the entire array
+-- via `ArrayValues` to call `Call_Data_Array_index([]Value, int64)`.
+safeIndexCurried :: TranslateExpr -> ExprContext -> Int -> Maybe CallTarget -> Array TcoExpr -> Maybe ExprResult
+safeIndexCurried translate context nextId target args = case target, args of
+  Just { mbMod, name: "index" }, [ arrayArg, indexArg ]
+    | mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && context.modNameStr == "Data_Array") ->
+        Just (emitCanonicalSafeIndex translate context nextId arrayArg indexArg)
+  _, _ -> Nothing
+
+-- Lower curried `Data.Array.unsafeIndex dict arr idx` directly in O(1) without
+-- boxing the array into `[]Value` for `Call_Data_Array_unsafeIndex`.
+unsafeIndexCurried :: TranslateExpr -> ExprContext -> Int -> Maybe CallTarget -> Array TcoExpr -> Maybe ExprResult
+unsafeIndexCurried translate context@{ codegenStateRef, modNameStr } nextId target args = case target of
+  Just { mbMod, name: "unsafeIndex" }
+    | mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && context.modNameStr == "Data_Array")
+    , Just dictArg <- Array.index args 0
+    , Just arrayArg <- Array.index args 1
+    , Just indexArg <- Array.index args 2 ->
+        let
+          dictRes = translate (childContext context Nothing) nextId dictArg
+          dictDiscard = case dictRes.expr of
+            GoVar _ -> StmtEmpty
+            _ -> StmtLeaf (GoMutate "_" dictRes.expr)
+          indexed = unsafeIndex translate context dictRes.nextId arrayArg indexArg
+          baseResult = indexed { stmts = dictRes.stmts <> dictDiscard <> indexed.stmts }
+          remaining = Array.drop 3 args
+        in
+          Just $
+            if Array.null remaining then baseResult
+            else
+              let
+                name = "arrayUnsafe_result_" <> show baseResult.nextId
+                extras = CallArguments.capture { prefix: "arrayUnsafe_extra_", markUsed: false }
+                  (\_ currentId arg ->
+                    let value = translate (childContext context Nothing) currentId arg
+                    in value { expr = boxGoExpr codegenStateRef modNameStr value.expr value.exprType, exprType = TypeValue })
+                  (baseResult.nextId + 1) remaining
+              in
+                { stmts: baseResult.stmts <> StmtLeaf (GoAssign name (boxGoExpr codegenStateRef modNameStr baseResult.expr baseResult.exprType)) <> extras.stmts
+                , expr: applyBoxed (GoVar name) extras.exprs
+                , exprType: TypeValue
+                , nextId: extras.nextId
+                }
+  _ -> Nothing
+
+-- Lower uncurried `Data.Array.unsafeIndexImpl arr idx` directly in O(1).
+unsafeIndexUncurried :: TranslateExpr -> ExprContext -> Int -> Maybe CallTarget -> Array TcoExpr -> Maybe ExprResult
+unsafeIndexUncurried translate context nextId target args = case target, args of
+  Just { mbMod, name: "unsafeIndexImpl" }, [ arrayArg, indexArg ]
+    | mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && context.modNameStr == "Data_Array") ->
+        Just (unsafeIndex translate context nextId arrayArg indexArg)
+  _, _ -> Nothing
+
 recognizeSafeIndex :: String -> Maybe CallTarget -> Array TcoExpr -> Maybe IndexCall
 recognizeSafeIndex modNameStr target args = case target, args of
   Just { mbMod, name: "indexImpl" }, [ justArg, nothingArg, arrayArg, indexArg ]
@@ -49,9 +110,52 @@ isCanonicalNothing expr = case unwrapTcoExpr expr of
   _ -> false
 
 emitSafeIndex :: TranslateExpr -> ExprContext -> Int -> IndexCall -> ExprResult
-emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg }
-  | isCanonicalJust justArg && isCanonicalNothing nothingArg
-  , Lit (LitArray elems) <- unwrapTcoExpr (withoutArrayAnnotation arrayArg)
+emitSafeIndex translate context nextId { justArg, nothingArg, arrayArg, indexArg }
+  | isCanonicalJust justArg && isCanonicalNothing nothingArg =
+      emitCanonicalSafeIndex translate context nextId arrayArg indexArg
+emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg } =
+  let
+    captured = CallArguments.capture { prefix: "arrayIndex_arg_", markUsed: false }
+      (\idx cid a ->
+        let r = translate (childContext context Nothing) cid a
+        in if idx == 2 then unwrapBoxedArray r else r
+      ) nextId
+      [ justArg, nothingArg, withoutArrayAnnotation arrayArg, indexArg ]
+    arg n = fromMaybe (rawGo "nil") (Array.index captured.exprs n)
+    argType n = fromMaybe TypeValue (Array.index captured.exprTypes n)
+    boxed n = boxGoExpr codegenStateRef modNameStr (arg n) (argType n)
+    arrayName = "arrayIndex_source_" <> show captured.nextId
+    -- Native arrays index directly; boxed arrays use O(1) ArrayLength/ArrayAccess
+    -- so both TypeArray and TypeIntArray avoid copying the container.
+    isNative = case argType 2 of
+      TypeNativeArray _ -> true
+      _ -> false
+    source = arraySource "arrayIndex_value" arrayName (argType 2)
+    elementType = selectedType context arrayArg source.elementType
+    index = coerceGoExpr codegenStateRef modNameStr (arg 3) (argType 3) TypeInt64
+    element = if isNative then GoIndex (rawGo ("(" <> source.target <> ")")) index
+      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ GoVar "arrayIndex_value", GoCall (GoVar "int") [ index ] ]
+    converted = coerceGoExpr codegenStateRef modNameStr element source.elementType elementType
+    selected = boxGoExpr codegenStateRef modNameStr converted elementType
+    onFound = case argType 0 of
+      TypeFunc [ inputType ] outputType -> boxGoExpr codegenStateRef modNameStr
+        (GoCall (arg 0) [ coerceGoExpr codegenStateRef modNameStr converted elementType inputType ]) outputType
+      _ -> applyBoxed (boxed 0) [ selected ]
+    arrayLen = if isNative then GoCall (GoVar "len") [ rawGo source.target ]
+      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar "arrayIndex_value" ]
+    inBounds = GoBinOp "&&"
+      (GoBinOp ">=" index (rawGo "0"))
+      (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
+    setupStmts = if isNative then [ GoAssign "arrayIndex_value" (arg 2), source.assignment ]
+      else [ GoAssign "arrayIndex_value" (arg 2) ]
+    expr = GoCall (GoFuncLit []
+      (setupStmts <> [ GoIfElse inBounds [ GoReturn onFound ] [] ]) (boxed 1) TypeValue) []
+  in
+    { stmts: captured.stmts, expr, exprType: TypeValue, nextId: captured.nextId }
+
+emitCanonicalSafeIndex :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> ExprResult
+emitCanonicalSafeIndex translate context@{ codegenStateRef, modNameStr } nextId arrayArg indexArg
+  | Lit (LitArray elems) <- unwrapTcoExpr (withoutArrayAnnotation arrayArg)
   , Array.length elems <= 32 =
       let
         n = Array.length elems
@@ -103,95 +207,55 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
               <> StmtLeaf (GoIfElse inBounds [ GoMutate resName justVal ] [])
       in
         { stmts: bodyStmts, expr: GoVar resName, exprType: maybeStructTy, nextId: idxRes.nextId + 1 }
-emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg }
-  | isCanonicalJust justArg && isCanonicalNothing nothingArg =
-      let
-        captured = CallArguments.capture { prefix: "arrayIndex_arg_", markUsed: false }
-          (\idx cid a ->
-            let r = translate (childContext context Nothing) cid a
-            in if idx == 0 then unwrapBoxedArray r else r
-          ) nextId
-          [ withoutArrayAnnotation arrayArg, indexArg ]
-        arg n = fromMaybe (rawGo "nil") (Array.index captured.exprs n)
-        argType n = fromMaybe TypeValue (Array.index captured.exprTypes n)
-        valName = "arrayIndex_val_" <> show captured.nextId
-        arrayName = "arrayIndex_source_" <> show captured.nextId
-        resName = "arrayIndex_res_" <> show captured.nextId
-        isNative = case argType 0 of
-          TypeNativeArray _ -> true
-          _ -> false
-        source = arraySource valName arrayName (argType 0)
-        elementType = selectedType context arrayArg source.elementType
-        slotTy = case elementType of
-          TypeRecord _ -> elementType
-          TypeNativeArray _ -> elementType
-          TypeInt64 -> TypeInt64
-          TypeFloat64 -> TypeFloat64
-          TypeBool -> TypeBool
-          TypeString -> TypeString
-          TypeUint32 -> TypeUint32
-          TypeStructValue _ slots | isFlatSumSlots slots -> elementType
-          TypeChurchSum _ _ -> elementType
-          _ -> TypeValue
-        maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
-        index = coerceGoExpr codegenStateRef modNameStr (arg 1) (argType 1) TypeInt64
-        element = if isNative then GoIndex (arg 0) index
-          else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ GoVar valName, GoCall (GoVar "int") [ index ] ]
-        converted = coerceGoExpr codegenStateRef modNameStr element source.elementType elementType
-        payload = coerceGoExpr codegenStateRef modNameStr converted elementType slotTy
-        arrayLen = if isNative then GoCall (GoVar "len") [ arg 0 ]
-          else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar valName ]
-        inBounds = if isNative then
-          GoBinOp "<" (GoCall (GoVar "uint64") [ index ]) (GoCall (GoVar "uint64") [ arrayLen ])
-          else GoBinOp "&&"
-            (GoBinOp ">=" index (rawGo "0"))
-            (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
-        setupStmts = if isNative then [] else [ GoAssign valName (arg 0) ]
-        justVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ payload, rawGo "true" ]
-        nothingVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ zeroGoExpr slotTy, rawGo "false" ]
-        indexStmts = foldl (\acc s -> acc <> StmtLeaf s) StmtEmpty
-          (setupStmts <> [ GoAssign resName nothingVal, GoIfElse inBounds [ GoMutate resName justVal ] [] ])
-      in
-        { stmts: captured.stmts <> indexStmts, expr: GoVar resName, exprType: maybeStructTy, nextId: captured.nextId + 1 }
-emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg, nothingArg, arrayArg, indexArg } =
+emitCanonicalSafeIndex translate context@{ codegenStateRef, modNameStr } nextId arrayArg indexArg =
   let
     captured = CallArguments.capture { prefix: "arrayIndex_arg_", markUsed: false }
       (\idx cid a ->
         let r = translate (childContext context Nothing) cid a
-        in if idx == 2 then unwrapBoxedArray r else r
+        in if idx == 0 then unwrapBoxedArray r else r
       ) nextId
-      [ justArg, nothingArg, withoutArrayAnnotation arrayArg, indexArg ]
+      [ withoutArrayAnnotation arrayArg, indexArg ]
     arg n = fromMaybe (rawGo "nil") (Array.index captured.exprs n)
     argType n = fromMaybe TypeValue (Array.index captured.exprTypes n)
-    boxed n = boxGoExpr codegenStateRef modNameStr (arg n) (argType n)
+    valName = "arrayIndex_val_" <> show captured.nextId
     arrayName = "arrayIndex_source_" <> show captured.nextId
-    -- Native arrays index directly; boxed arrays use O(1) ArrayLength/ArrayAccess
-    -- so both TypeArray and TypeIntArray avoid copying the container.
-    isNative = case argType 2 of
+    resName = "arrayIndex_res_" <> show captured.nextId
+    isNative = case argType 0 of
       TypeNativeArray _ -> true
       _ -> false
-    source = arraySource "arrayIndex_value" arrayName (argType 2)
+    source = arraySource valName arrayName (argType 0)
     elementType = selectedType context arrayArg source.elementType
-    index = coerceGoExpr codegenStateRef modNameStr (arg 3) (argType 3) TypeInt64
-    element = if isNative then GoIndex (rawGo ("(" <> source.target <> ")")) index
-      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ GoVar "arrayIndex_value", GoCall (GoVar "int") [ index ] ]
+    slotTy = case elementType of
+      TypeRecord _ -> elementType
+      TypeNativeArray _ -> elementType
+      TypeInt64 -> TypeInt64
+      TypeFloat64 -> TypeFloat64
+      TypeBool -> TypeBool
+      TypeString -> TypeString
+      TypeUint32 -> TypeUint32
+      TypeStructValue _ slots | isFlatSumSlots slots -> elementType
+      TypeChurchSum _ _ -> elementType
+      _ -> TypeValue
+    maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
+    index = coerceGoExpr codegenStateRef modNameStr (arg 1) (argType 1) TypeInt64
+    element = if isNative then GoIndex (arg 0) index
+      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ GoVar valName, GoCall (GoVar "int") [ index ] ]
     converted = coerceGoExpr codegenStateRef modNameStr element source.elementType elementType
-    selected = boxGoExpr codegenStateRef modNameStr converted elementType
-    onFound = case argType 0 of
-      TypeFunc [ inputType ] outputType -> boxGoExpr codegenStateRef modNameStr
-        (GoCall (arg 0) [ coerceGoExpr codegenStateRef modNameStr converted elementType inputType ]) outputType
-      _ -> applyBoxed (boxed 0) [ selected ]
-    arrayLen = if isNative then GoCall (GoVar "len") [ rawGo source.target ]
-      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar "arrayIndex_value" ]
-    inBounds = GoBinOp "&&"
-      (GoBinOp ">=" index (rawGo "0"))
-      (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
-    setupStmts = if isNative then [ GoAssign "arrayIndex_value" (arg 2), source.assignment ]
-      else [ GoAssign "arrayIndex_value" (arg 2) ]
-    expr = GoCall (GoFuncLit []
-      (setupStmts <> [ GoIfElse inBounds [ GoReturn onFound ] [] ]) (boxed 1) TypeValue) []
+    payload = coerceGoExpr codegenStateRef modNameStr converted elementType slotTy
+    arrayLen = if isNative then GoCall (GoVar "len") [ arg 0 ]
+      else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar valName ]
+    inBounds = if isNative then
+      GoBinOp "<" (GoCall (GoVar "uint64") [ index ]) (GoCall (GoVar "uint64") [ arrayLen ])
+      else GoBinOp "&&"
+        (GoBinOp ">=" index (rawGo "0"))
+        (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
+    setupStmts = if isNative then [] else [ GoAssign valName (arg 0) ]
+    justVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ payload, rawGo "true" ]
+    nothingVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ zeroGoExpr slotTy, rawGo "false" ]
+    indexStmts = foldl (\acc s -> acc <> StmtLeaf s) StmtEmpty
+      (setupStmts <> [ GoAssign resName nothingVal, GoIfElse inBounds [ GoMutate resName justVal ] [] ])
   in
-    { stmts: captured.stmts, expr, exprType: TypeValue, nextId: captured.nextId }
+    { stmts: captured.stmts <> indexStmts, expr: GoVar resName, exprType: maybeStructTy, nextId: captured.nextId + 1 }
 
 -- OpArrayIndex requires an in-bounds index. Its source binding precedes the
 -- index's statements; unlike safeIndex, it does not defer both into an IIFE.

@@ -10,7 +10,7 @@ module Gopurs.Intrinsics.ArrayIntrinsics
 import Prelude
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
-import Gopurs.Intrinsics.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
+import Gopurs.Intrinsics.ArrayIntrinsics.Index (safeIndex, safeIndexCurried, unsafeIndex, unsafeIndexCurried, unsafeIndexUncurried) as Index
 import Gopurs.Codegen.CallAnalysis (CallTarget)
 import Gopurs.Codegen.CallArguments (applyBoxed)
 import Gopurs.Codegen.CallArguments as CallArguments

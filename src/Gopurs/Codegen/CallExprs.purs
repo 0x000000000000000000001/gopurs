@@ -312,7 +312,13 @@ application translate context nextId expression =
         Just result -> result
         Nothing ->
           let target = curriedTarget context.bound fn
-          in case ArrayIntrinsics.recognize ArrayIntrinsics.Curried context.modNameStr target (Array.length args) of
+          in case ArrayIntrinsics.safeIndexCurried translate context nextId target args of
+            Just result -> result
+            Nothing -> case ArrayIntrinsics.unsafeIndexCurried translate context nextId target args of
+              Just result -> result
+              Nothing -> arrayApplicationRecognized fn args target
+
+  arrayApplicationRecognized fn args target = case ArrayIntrinsics.recognize ArrayIntrinsics.Curried context.modNameStr target (Array.length args) of
             Just intrinsic ->
               ArrayIntrinsics.emitCurried translate context nextId fn args intrinsic
             Nothing -> case inlineLoopFunction context target (Array.length args) of
@@ -774,9 +780,16 @@ uncurriedArrayApplication translate context nextId expression fn args =
 
 uncurriedArrayApplicationRest :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> ExprResult
 uncurriedArrayApplicationRest translate context nextId expression fn args =
-  case ArrayIntrinsics.safeIndex translate context nextId (qualifiedTarget fn) args of
+  let target = qualifiedTarget fn
+  in case ArrayIntrinsics.safeIndex translate context nextId target args of
       Just result -> result
-      Nothing -> case ArrayIntrinsics.recognize ArrayIntrinsics.Uncurried context.modNameStr (qualifiedTarget fn) (Array.length args) of
+      Nothing -> case ArrayIntrinsics.unsafeIndexUncurried translate context nextId target args of
+        Just result -> result
+        Nothing -> uncurriedArrayApplicationRecognized translate context nextId expression fn args target
+
+uncurriedArrayApplicationRecognized :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe CallTarget -> ExprResult
+uncurriedArrayApplicationRecognized translate context nextId expression fn args callTarget =
+  case ArrayIntrinsics.recognize ArrayIntrinsics.Uncurried context.modNameStr callTarget (Array.length args) of
         Just intrinsic ->
           ArrayIntrinsics.emitUncurried translate context nextId args intrinsic
         Nothing ->
