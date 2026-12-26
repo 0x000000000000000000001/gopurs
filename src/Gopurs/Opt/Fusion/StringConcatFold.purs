@@ -94,7 +94,9 @@ emitCaseFold translate context nextId descriptor producer = do
     offVar = "caseFold_off_" <> suffix
     ptVar = "caseFold_pt_" <> suffix
     wVar = "caseFold_w_" <> suffix
-    stringsFn = GoRaw { text: if isLower then "strings.ToLower" else "strings.ToUpper", imports: [ "strings" ] }
+    stringsFn =
+      if isLower then GoRaw { text: "strings.ToLower", imports: [ "strings" ] }
+      else GoSelector (GoVar "gopurs_runtime") "StringToUpperUnicode"
     caseMapStmt =
       if isLower then
         GoIfElse (rawGo (bVar <> " >= 'A' && " <> bVar <> " <= 'Z'")) [ GoMutate bVar (rawGo (bVar <> " + 32")) ] []

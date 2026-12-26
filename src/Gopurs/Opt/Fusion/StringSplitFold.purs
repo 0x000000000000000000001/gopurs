@@ -204,9 +204,9 @@ emitFused translate context nextId sepExpr textExpr seedMode cpDesc lastLevel =
     stringsIndex = GoRaw { text: "strings.Index", imports: [ "strings" ] }
     emptySepLoop =
       [ GoForRange ("len(" <> remName <> ") > 0")
-          ([ GoRaw { text: "_, w := utf8.DecodeRuneInString(" <> remName <> ")", imports: [ "unicode/utf8" ] } ]
-            <> addPart (rawGo (remName <> "[:w]"))
-            <> [ GoMutate remName (rawGo (remName <> "[w:]")) ])
+          ([ rawGo ("_cuHead, _cuTail, _ := gopurs_runtime.StringUnconsCU(" <> remName <> ")") ]
+            <> addPart (GoVar "_cuHead")
+            <> [ GoMutate remName (GoVar "_cuTail") ])
       ]
     singleByteAsciiScan =
       [ GoAssign sepByteName (rawGo (sepName <> "[0]"))

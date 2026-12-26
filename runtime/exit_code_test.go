@@ -131,3 +131,23 @@ func TestProcessExitCodeState(t *testing.T) {
 		t.Fatalf("hookCalled = %d, want 7", hookCalled)
 	}
 }
+
+func TestStringSplitLengthAndUpperUnicode(t *testing.T) {
+	if got := StringSplitLength("", "a\U0001F600b"); got != 4 {
+		t.Fatalf("StringSplitLength(\"\", astral) = %d, want 4", got)
+	}
+	if got := StringSplitLength("", ""); got != 0 {
+		t.Fatalf("StringSplitLength(\"\", \"\") = %d, want 0", got)
+	}
+	if got := StringSplitLength(",", "a,b,c"); got != 3 {
+		t.Fatalf("StringSplitLength(\",\", \"a,b,c\") = %d, want 3", got)
+	}
+	if got := StringToUpperUnicode("caf\u00e9-\u00df-\u03b1-\ufb01"); got != "CAF\u00c9-SS-\u0391-FI" {
+		t.Fatalf("StringToUpperUnicode got %q, want %q", got, "CAF\u00c9-SS-\u0391-FI")
+	}
+	// Preserve WTF-8 lone surrogate unchanged.
+	lone := string([]byte{0xed, 0xa0, 0xbd})
+	if got := StringToUpperUnicode("a" + lone + "\u00df"); got != "A"+lone+"SS" {
+		t.Fatalf("StringToUpperUnicode lone surrogate got %x, want %x", got, "A"+lone+"SS")
+	}
+}
