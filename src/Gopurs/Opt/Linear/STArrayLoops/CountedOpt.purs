@@ -35,6 +35,7 @@ import Gopurs.Opt.Linear.STArrayLoops.CountedOpt.Analysis
   ( collectDefinedLabels
   , matchHoistedBoundsTop
   , mentionsVar
+  , pruneUnusedLabels
   , rawMentionsWord
   ) as AnalysisExport
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range (CountedIV, SubSlicePlan, buildSubSliceExpr, formatOffset, intLitOf, optimizeLoopIntRangeMuls)
@@ -118,7 +119,7 @@ optimizeCountedFastLoop label info resolveRoot isInvariantRoot hoistedKinds hois
           invIdxPairs = map (\e -> Tuple e.key e.varName) invIdxEntries
           -- Rewrite loop body.
           rewritten = rewriteCountedBody civ resolveRoot isInv' hoistedVars localExprs planMap stridedMap invIdxPairs ivStartVar body1
-          folded = foldKnownJustBranches rewritten.knownJust rewritten.stmts
+          folded = AnalysisExport.pruneUnusedLabels (foldKnownJustBranches rewritten.knownJust rewritten.stmts)
           unwrapped = map (unwrapUnitIVArith civ.iv civ.ivLoop) folded
           noNoopMuts = dropInvariantSelfMutates resolveRoot isInvariantRoot unwrapped
           pruned = pruneDeadPureLoopAssigns noNoopMuts

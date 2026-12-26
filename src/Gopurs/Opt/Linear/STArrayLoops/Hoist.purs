@@ -20,7 +20,7 @@ import Gopurs.Ast.GoAst (GoExpr(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.Walk (allGoExprChildren, isSimpleIdent, mapGoExprChildren)
 import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, loopIsResizeFree, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods)
-import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, optimizeCountedFastLoop, rawMentionsWord)
+import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, optimizeCountedFastLoop, pruneUnusedLabels, rawMentionsWord)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.FastBody (eliminateMaskedBounds, stripSlowFallbacks)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.FastBody (unboxDeadLocalMaybe) as FastBodyExport
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.RecordAccum (optimizeInPlaceRecordSTArray, optimizeLoopRecordUpdates)
@@ -139,7 +139,7 @@ trySpecializeNativeCountedFor rfFns ksFns ks64Fns nativeSlices label info resolv
     slowLoop = GoFor label finalBody
     wrapFast beforeStmts guards preStmts optStmts =
       let
-        fastLoop0 = GoFor label optStmts
+        fastLoop0 = GoFor label (pruneUnusedLabels optStmts)
         definedLabels = collectDefinedLabels fastLoop0
         suffix = pickFreshLabelSuffix definedLabels 0
       in case renameDefinedLabels definedLabels suffix fastLoop0 of
@@ -328,7 +328,7 @@ specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices mbForLabel info reso
               Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot kindsToUse varsToUse fastFinalBody0
               Nothing -> { beforeGuard: [], extraGuards: [], preLoopStmts: [], optBody: fastFinalBody0 }
             masked = eliminateMaskedBounds varsToUse info counted.optBody
-            fastLoop0 = wrapLoop masked.stmts
+            fastLoop0 = wrapLoop (pruneUnusedLabels masked.stmts)
             definedLabels = collectDefinedLabels fastLoop0
             suffix = pickFreshLabelSuffix definedLabels suffixStart
           in
@@ -429,7 +429,7 @@ tryPromoteInt32FastLoop rfFns ksFns ks64Fns nativeSlices info resolveRoot rootTo
         inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot promotedVars promotedStmts
         fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceFast
         masked = eliminateMaskedBounds promotedVars info fastFinalBody0
-        fastLoop0 = wrapLoop masked.stmts
+        fastLoop0 = wrapLoop (pruneUnusedLabels masked.stmts)
         definedLabels = collectDefinedLabels fastLoop0
         suffix = pickFreshLabelSuffix definedLabels 0
         h64ToRoot = Array.mapMaybe

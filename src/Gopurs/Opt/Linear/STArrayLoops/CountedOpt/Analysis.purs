@@ -16,6 +16,7 @@ module Gopurs.Opt.Linear.STArrayLoops.CountedOpt.Analysis
   , matchHoistedBoundsTop
   , matchSafeNativeIndex
   , mentionsVar
+  , pruneUnusedLabels
   , rawMentionsWord
   ) where
 
@@ -118,6 +119,58 @@ collectDefinedLabels = go Set.empty
     GoFuncBlock _ _ _ -> acc
     GoFuncLit _ _ _ _ -> acc
     _ -> acc
+
+collectReferencedLabels :: Set String -> Array GoExpr -> Set String
+collectReferencedLabels defined = foldl go Set.empty
+  where
+  definedArr = Array.fromFoldable defined
+  go acc = case _ of
+    GoContinue lbl -> Set.insert lbl acc
+    GoFor _ ss -> foldl go acc ss
+    GoForRange hdr ss ->
+      let acc1 = foldl (\a l -> if rawMentionsWord l hdr then Set.insert l a else a) acc definedArr
+      in foldl go acc1 ss
+    GoBlock ss -> foldl go acc ss
+    GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+    GoRaw { text } -> case parseLabelDecl text of
+      Just _ -> acc
+      Nothing ->
+        let t = String.trim text
+        in case String.stripPrefix (Pattern "goto ") t of
+          Just lbl -> Set.insert (String.trim lbl) acc
+          Nothing -> case String.stripPrefix (Pattern "continue ") t of
+            Just lbl -> Set.insert (String.trim lbl) acc
+            Nothing -> case String.stripPrefix (Pattern "break ") t of
+              Just lbl -> Set.insert (String.trim lbl) acc
+              Nothing ->
+                foldl (\a l -> if rawMentionsWord l text then Set.insert l a else a) acc definedArr
+    GoFuncBlock _ _ _ -> acc
+    GoFuncLit _ _ _ _ -> acc
+    other -> foldGoExprChildren go acc other
+
+-- Remove standalone Go label declarations (`lbl:` / `lbl: ;`) that no longer
+-- have any jump targeting them after branch folding or fast-path specialization.
+pruneUnusedLabels :: Array GoExpr -> Array GoExpr
+pruneUnusedLabels stmts =
+  let
+    defined = collectDefinedLabels (GoBlock stmts)
+  in
+    if Set.isEmpty defined then stmts
+    else
+      let
+        referenced = collectReferencedLabels defined stmts
+        dead = Set.difference defined referenced
+      in
+        if Set.isEmpty dead then stmts
+        else dropDead dead stmts
+  where
+  dropDead dead = Array.concatMap case _ of
+    GoRaw { text } | Just lbl <- parseLabelDecl text, Set.member lbl dead -> []
+    GoBlock ss -> [ GoBlock (dropDead dead ss) ]
+    GoIfElse c y n -> [ GoIfElse c (dropDead dead y) (dropDead dead n) ]
+    GoFor lbl ss -> [ GoFor lbl (dropDead dead ss) ]
+    GoForRange hdr ss -> [ GoForRange hdr (dropDead dead ss) ]
+    other -> [ other ]
 
 detectCountedIV :: LoopInfo -> (String -> String) -> (String -> Boolean) -> Array GoExpr -> Maybe CountedIV
 detectCountedIV info resolveRoot isInvariantRoot stmts =
