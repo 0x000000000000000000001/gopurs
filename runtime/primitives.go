@@ -383,6 +383,38 @@ func intClampFloat(v float64) int64 {
 // ordNumber) so Array.sortBy / sortWith can perform an O(N)-projection
 // Schwarzian decorate-sort-undecorate without re-evaluating f on every comparison.
 
+// NumberPow implements ECMAScript Math.pow semantics (IEEE-754 except
+// pow(1, NaN) == NaN and pow(+/-1, +/-Inf) == NaN, matching PureScript/JS).
+func NumberPow(a, b float64) float64 {
+	if math.IsNaN(b) {
+		return math.NaN()
+	}
+	if (a == 1 || a == -1) && math.IsInf(b, 0) {
+		return math.NaN()
+	}
+	return math.Pow(a, b)
+}
+
+// NumberRound implements ECMAScript Math.round semantics (round half toward
+// +Inf, preserving -0.0 on [-0.5, -0.0], exact at 0.5 - 2^-54 and |x| >= 2^52).
+func NumberRound(x float64) float64 {
+	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 {
+		return x
+	}
+	if x >= -0.5 && x < 0 {
+		return math.Copysign(0, -1)
+	}
+	const two52 = 4503599627370496.0
+	if x >= two52 || x <= -two52 {
+		return x
+	}
+	f := math.Floor(x)
+	if x-f >= 0.5 {
+		return f + 1
+	}
+	return f
+}
+
 func IntFloor(n float64) int64 {
 	return intClampFloat(math.Floor(n))
 }
@@ -392,5 +424,5 @@ func IntCeil(n float64) int64 {
 }
 
 func IntRound(n float64) int64 {
-	return intClampFloat(math.Round(n))
+	return intClampFloat(NumberRound(n))
 }

@@ -390,7 +390,6 @@ mathUnaryName = case _ of
   "exp" -> Just "Exp"
   "floor" -> Just "Floor"
   "log" -> Just "Log"
-  "round" -> Just "Round"
   "sin" -> Just "Sin"
   "sqrt" -> Just "Sqrt"
   "tan" -> Just "Tan"
@@ -402,7 +401,6 @@ mathBinaryName = case _ of
   "atan2" -> Just "Atan2"
   "max" -> Just "Max"
   "min" -> Just "Min"
-  "pow" -> Just "Pow"
   "remainder" -> Just "Mod"
   _ -> Nothing
 
@@ -422,6 +420,20 @@ emitNumberOps translate context@{ codegenStateRef, modNameStr } nextId fn args =
         xf = coerceGoExpr codegenStateRef modNameStr rx.expr rx.exprType TypeFloat64
       in
         Just { stmts: rx.stmts, expr: GoCall (GoSelector (GoVar "math") "IsNaN") [ xf ], exprType: TypeBool, nextId: rx.nextId }
+    "round", [ x ] ->
+      let
+        rx = translate (childContext context (Just Number)) nextId x
+        xf = coerceGoExpr codegenStateRef modNameStr rx.expr rx.exprType TypeFloat64
+      in
+        Just { stmts: rx.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "NumberRound") [ xf ], exprType: TypeFloat64, nextId: rx.nextId }
+    "pow", [ a, b ] ->
+      let
+        ra = translate (childContext context (Just Number)) nextId a
+        rb = translate (childContext context (Just Number)) ra.nextId b
+        af = coerceGoExpr codegenStateRef modNameStr ra.expr ra.exprType TypeFloat64
+        bf = coerceGoExpr codegenStateRef modNameStr rb.expr rb.exprType TypeFloat64
+      in
+        Just { stmts: ra.stmts <> rb.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "NumberPow") [ af, bf ], exprType: TypeFloat64, nextId: rb.nextId }
     name, [ x ] | Just goFn <- mathUnaryName name ->
       let
         rx = translate (childContext context (Just Number)) nextId x

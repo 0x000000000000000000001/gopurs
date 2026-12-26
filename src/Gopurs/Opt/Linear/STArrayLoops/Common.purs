@@ -93,7 +93,7 @@ resizeFreeRuntimeMethods = Set.fromFoldable
   , "MakeRangeSliceInt32", "MakeRangeSliceInt64"
   , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32", "IntNeg", "IntNegate", "IntAbs"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntBitAnd", "IntBitOr", "IntBitXor", "IntComplement", "IntBitNot"
-  , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod", "FloatNegate", "FloatAbs"
+  , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod", "FloatNegate", "FloatAbs", "NumberPow", "NumberRound", "IntFloor", "IntCeil", "IntRound"
   , "IntEq", "IntLt", "IntGt", "IntLe", "IntGe", "FloatEq", "FloatLt", "FloatGt", "FloatLe", "FloatGe"
   , "BoolAnd", "BoolOr", "BoolNot"
   , "Int", "Float", "Bool", "Str", "Box", "Unbox", "Fail", "CoerceToStruct"
