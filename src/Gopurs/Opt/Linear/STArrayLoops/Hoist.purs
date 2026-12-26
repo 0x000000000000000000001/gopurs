@@ -483,6 +483,7 @@ bodyIsKindStable allowIntPoke ksFns = Array.all go
     String.contains (Pattern "STArrayPokeIntSlow") text
       && not (String.contains (Pattern "STArrayPokeFloat") text)
       && not (String.contains (Pattern "STArrayPokeBool") text)
+      && not (String.contains (Pattern "STArrayPokeString") text)
       && not (String.contains (Pattern "STArrayPokeValue") text)
       && not (String.contains (Pattern "STArrayPokeTyped") text)
       && not (String.contains (Pattern "STArrayPoke(") text)

@@ -53,3 +53,67 @@ func TestMakeAndCloneSlices(t *testing.T) {
 		t.Fatalf("unexpected MakeRangeSliceInt64 desc: %v", rDesc)
 	}
 }
+
+func TestSTArrayPartialPeekAndStrings(t *testing.T) {
+	// String thaw, replicate, push, aliasing, peek, poke, and OOB fallback.
+	orig := []string{"a", "b", "c"}
+	stStr := STArrayThawStrings(orig)
+	if s := STArrayStrs(stStr); len(s) != 3 || s[1] != "b" {
+		t.Fatalf("unexpected STArrayStrs: %v", s)
+	}
+	if !STArrayPokeStringSlow(stStr, 1, "B") {
+		t.Fatal("STArrayPokeStringSlow failed")
+	}
+	if orig[1] != "b" {
+		t.Fatal("STArrayThawStrings aliased source slice")
+	}
+	if got := STArrayPartialPeekStringSlow(stStr, 1); got != "B" {
+		t.Fatalf("STArrayPartialPeekStringSlow got %q, want %q", got, "B")
+	}
+	if got := STArrayPartialPeekStringSlow(stStr, 99); got != "" {
+		t.Fatalf("STArrayPartialPeekStringSlow OOB got %q, want empty", got)
+	}
+	if n := STArrayPushString(stStr, "d"); n != 4 {
+		t.Fatalf("STArrayPushString len=%d, want 4", n)
+	}
+	repStr := STArrayReplicateString(5, "hi")
+	if s := STArrayStrs(repStr); len(s) != 5 || s[0] != "hi" || s[4] != "hi" {
+		t.Fatalf("unexpected STArrayReplicateString: %v", s)
+	}
+
+	// Int32 promotion on wide int64 poke + partial peek.
+	stInt := STArrayReplicateInt(stArrayInt32MinLen, 7)
+	wide := int64(1) << 40
+	if !STArrayPokeIntSlow(stInt, 3, wide) {
+		t.Fatal("STArrayPokeIntSlow wide failed")
+	}
+	if got := STArrayPartialPeekIntSlow(stInt, 3); got != wide {
+		t.Fatalf("STArrayPartialPeekIntSlow wide got %d, want %d", got, wide)
+	}
+	if got := STArrayPartialPeekIntSlow(stInt, -1); got != 0 {
+		t.Fatalf("STArrayPartialPeekIntSlow OOB got %d, want 0", got)
+	}
+
+	// Float IEEE-754 NaN / -0.0 / +/-Inf preservation.
+	negZero := math.Copysign(0, -1)
+	stF := STArrayThawFloats([]float64{math.NaN(), negZero, math.Inf(1), math.Inf(-1)})
+	if !math.IsNaN(STArrayPartialPeekFloatSlow(stF, 0)) {
+		t.Fatal("expected NaN")
+	}
+	if f1 := STArrayPartialPeekFloatSlow(stF, 1); f1 != 0 || !math.Signbit(f1) {
+		t.Fatalf("expected -0.0, got %v", f1)
+	}
+	if !math.IsInf(STArrayPartialPeekFloatSlow(stF, 2), 1) || !math.IsInf(STArrayPartialPeekFloatSlow(stF, 3), -1) {
+		t.Fatal("expected +/-Inf")
+	}
+
+	// Bool & Value fallback.
+	stB := STArrayThawBools([]bool{true, false})
+	if !STArrayPartialPeekBoolSlow(stB, 0) || STArrayPartialPeekBoolSlow(stB, 1) || STArrayPartialPeekBoolSlow(stB, 9) {
+		t.Fatal("unexpected STArrayPartialPeekBoolSlow result")
+	}
+	stV := STArrayThaw(Array([]Value{Int(10), Str("ok")}))
+	if v := STArrayPartialPeekValueSlow(stV, 1); StrValue(v) != "ok" {
+		t.Fatalf("unexpected STArrayPartialPeekValueSlow: %v", v)
+	}
+}

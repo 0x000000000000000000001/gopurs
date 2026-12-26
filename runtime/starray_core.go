@@ -237,6 +237,29 @@ func STArrayThawBools(xs []bool) Value {
 	return wrapSTArray(&STArray{Kind: stArrayBools, Bools: buf})
 }
 
+func STArrayThawStrings(xs []string) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	buf := make([]string, len(xs))
+	copy(buf, xs)
+	return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
+}
+
+func STArrayReplicateString(count int64, x string) Value {
+	if count < 1 {
+		return wrapSTArray(&STArray{})
+	}
+	buf := make([]string, count)
+	if x != "" {
+		buf[0] = x
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
+		}
+	}
+	return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
+}
+
 func STArrayReplicateBool(count int64, x bool) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})

@@ -27,7 +27,7 @@ import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Opt.Effects.ImmediateEffectCombinators as ImmediateEffectCombinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..)) as CoreFn
-import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Boolean, Int, Number), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Boolean, Int, Number, String), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendOperator(Op1), BackendOperator1(OpIsTag), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -88,33 +88,60 @@ unboxElemFn :: ExprContext -> GoType -> GoExpr
 unboxElemFn { codegenStateRef, modNameStr } elemGo =
   GoFuncLit [ Tuple "_stVal" TypeValue ] [] (coerceGoExpr codegenStateRef modNameStr (GoVar "_stVal") TypeValue elemGo) elemGo
 
-stArrayElemGo :: ExprContext -> TcoExpr -> TcoExpr -> Maybe GoType
-stArrayElemGo context@{ modNameStr } arrExpr justExpr =
+classifySTArrayElem :: ExprContext -> CoreFn.ExprType -> Maybe GoType
+classifySTArrayElem context@{ modNameStr } = case _ of
+  Int -> Just TypeInt64
+  Number -> Just TypeFloat64
+  Boolean -> Just TypeBool
+  String -> Just TypeString
+  ty -> case goTypeOf context.metadata modNameStr ty of
+    TypeInt64 -> Just TypeInt64
+    TypeFloat64 -> Just TypeFloat64
+    TypeBool -> Just TypeBool
+    TypeString -> Just TypeString
+    gt | isTypedRecordGo gt -> Just gt
+    _ -> Nothing
+
+stArrayElemFromArr :: ExprContext -> TcoExpr -> Maybe CoreFn.ExprType
+stArrayElemFromArr context arrExpr =
   let
-    toGoTy = goTypeOf context.metadata modNameStr
     fromArrType = case _ of
       ADT "Data.Array.ST.STArray" _ [ _, elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ [ _ ]) [ elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ []) [ _, elem ] -> Just elem
       _ -> Nothing
-    fromArr = case fromArrType (getExprType arrExpr) of
-      Just e -> Just e
-      Nothing -> case unwrapTcoExpr arrExpr of
-        Local ident lvl -> Map.lookup (localId ident lvl) context.localExprTypes >>= fromArrType
-        _ -> Nothing
+  in case fromArrType (getExprType arrExpr) of
+    Just e -> Just e
+    Nothing -> case unwrapTcoExpr arrExpr of
+      Local ident lvl -> Map.lookup (localId ident lvl) context.localExprTypes >>= fromArrType
+      _ -> Nothing
+
+stArrayElemGo :: ExprContext -> TcoExpr -> TcoExpr -> Maybe GoType
+stArrayElemGo context arrExpr justExpr =
+  let
     fromJust = case extractExprFuncType (getExprType justExpr) of
       Just { fArgs: [ elem ] } -> Just elem
       _ -> Nothing
-    classifyExprTy ty = case ty of
-      Int -> Just TypeInt64
-      Number -> Just TypeFloat64
-      Boolean -> Just TypeBool
-      _ -> case toGoTy ty of
-        gt | isTypedRecordGo gt -> Just gt
-        _ -> Nothing
-  in case fromArr >>= classifyExprTy of
+  in case stArrayElemFromArr context arrExpr >>= classifySTArrayElem context of
     Just gt -> Just gt
-    Nothing -> fromJust >>= classifyExprTy
+    Nothing -> fromJust >>= classifySTArrayElem context
+
+stArrayPartialElemGo :: ExprContext -> TcoExpr -> TcoExpr -> Maybe GoType
+stArrayPartialElemGo context arrExpr fnExpr =
+  let
+    fromSTFn2 = case _ of
+      ADT "Control.Monad.ST.Uncurried.STFn2" _ [ _, _, _, ret ] -> Just ret
+      CoreFn.TypeApp (ADT "Control.Monad.ST.Uncurried.STFn2" _ _) [ _, _, _, ret ] -> Just ret
+      CoreFn.ForAll _ inner -> fromSTFn2 inner
+      _ -> Nothing
+    fromFnRet = case fromSTFn2 (getExprType fnExpr) of
+      Just r -> Just r
+      Nothing -> case extractExprFuncType (getExprType fnExpr) of
+        Just { fRet } -> DirectEffects.effectInnerType fRet
+        Nothing -> Nothing
+  in case stArrayElemFromArr context arrExpr >>= classifySTArrayElem context of
+    Just gt -> Just gt
+    Nothing -> fromFnRet >>= classifySTArrayElem context
 
 matchReplicate :: TcoExpr -> Maybe (Tuple TcoExpr TcoExpr)
 matchReplicate expr = case unwrapTcoExpr expr of
@@ -142,60 +169,69 @@ rtCall fnName = GoSelector (GoVar "gopurs_runtime") fnName
 emitEffectST :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   target <- qualifiedTarget fn
-  guard (target.mbMod == Just (ModuleName "Data.Array.ST"))
-  let
-    tr1 a = translate (childContext context Nothing) nextId a
-    box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
-    asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
-  case target.name, args of
-    "newImpl", [] ->
-      Just { stmts: StmtEmpty, expr: GoCall (rtCall "STArrayNew") [], exprType: TypeValue, nextId }
-    "new", [] ->
-      Just { stmts: StmtEmpty, expr: GoCall (rtCall "STArrayNew") [], exprType: TypeValue, nextId }
-    "thawImpl", [ xs ] ->
-      Just (emitSTThaw translate context nextId xs)
-    "unsafeThawImpl", [ xs ] ->
-      let r = tr1 xs
-      in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
-    "freezeImpl", [ arr ] ->
-      let r = tr1 arr
-      in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
-    "unsafeFreezeImpl", [ arr ] ->
-      let r = tr1 arr
-      in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
-    "cloneImpl", [ arr ] ->
-      let r = tr1 arr
-      in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayClone") [ box r ], exprType: TypeValue, nextId: r.nextId }
-    "lengthImpl", [ arr ] ->
-      let r = tr1 arr
-      in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayLength") [ box r ], exprType: TypeInt64, nextId: r.nextId }
-    "pushImpl", [ val, arr ] ->
-      Just (emitSTPush translate context nextId val arr)
-    "pokeImpl", [ idx, val, arr ] ->
-      Just (emitSTPoke translate context nextId idx val arr)
-    "peekImpl", [ justFn, nothingVal, idx, arr ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
-      Just (emitSTPeek translate context nextId justFn idx arr)
-    "popImpl", [ justFn, nothingVal, arr ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
-      Just (emitSTPop translate context nextId justFn arr)
-    "spliceImpl", [ start, count, xs, arr ] ->
+  case target.mbMod of
+    Just (ModuleName "Data.Array.ST.Partial") ->
+      case target.name, args of
+        "peekImpl", [ idx, arr ] ->
+          Just (emitSTPartialPeek translate context nextId fn idx arr)
+        "pokeImpl", [ idx, val, arr ] ->
+          Just (emitSTPartialPoke translate context nextId idx val arr)
+        _, _ -> Nothing
+    Just (ModuleName "Data.Array.ST") -> do
       let
-        rs = translate (childContext context Nothing) nextId start
-        rc = translate (childContext context Nothing) rs.nextId count
-        rx = translate (childContext context Nothing) rc.nextId xs
-        ra = translate (childContext context Nothing) rx.nextId arr
-      in Just
-        { stmts: rs.stmts <> rc.stmts <> rx.stmts <> ra.stmts
-        , expr: GoCall (rtCall "STArraySplice") [ asInt rs, asInt rc, box rx, box ra ]
-        , exprType: TypeValue
-        , nextId: ra.nextId
-        }
-    "sortByImpl", [ comp, toInt, arr ] -> do
-      sortFn <- stSortFnFromComp comp
-      conv <- ArraySort.staticOrderingConversion toInt
-      guard (conv.lt < 0 && conv.eq == 0 && conv.gt > 0)
-      let r = tr1 arr
-      pure { stmts: r.stmts, expr: GoCall (rtCall sortFn) [ box r ], exprType: TypeValue, nextId: r.nextId }
-    _, _ -> Nothing
+        tr1 a = translate (childContext context Nothing) nextId a
+        box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
+        asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+      case target.name, args of
+        "newImpl", [] ->
+          Just { stmts: StmtEmpty, expr: GoCall (rtCall "STArrayNew") [], exprType: TypeValue, nextId }
+        "new", [] ->
+          Just { stmts: StmtEmpty, expr: GoCall (rtCall "STArrayNew") [], exprType: TypeValue, nextId }
+        "thawImpl", [ xs ] ->
+          Just (emitSTThaw translate context nextId xs)
+        "unsafeThawImpl", [ xs ] ->
+          let r = tr1 xs
+          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
+        "freezeImpl", [ arr ] ->
+          let r = tr1 arr
+          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
+        "unsafeFreezeImpl", [ arr ] ->
+          let r = tr1 arr
+          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
+        "cloneImpl", [ arr ] ->
+          let r = tr1 arr
+          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayClone") [ box r ], exprType: TypeValue, nextId: r.nextId }
+        "lengthImpl", [ arr ] ->
+          let r = tr1 arr
+          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayLength") [ box r ], exprType: TypeInt64, nextId: r.nextId }
+        "pushImpl", [ val, arr ] ->
+          Just (emitSTPush translate context nextId val arr)
+        "pokeImpl", [ idx, val, arr ] ->
+          Just (emitSTPoke translate context nextId idx val arr)
+        "peekImpl", [ justFn, nothingVal, idx, arr ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
+          Just (emitSTPeek translate context nextId justFn idx arr)
+        "popImpl", [ justFn, nothingVal, arr ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
+          Just (emitSTPop translate context nextId justFn arr)
+        "spliceImpl", [ start, count, xs, arr ] ->
+          let
+            rs = translate (childContext context Nothing) nextId start
+            rc = translate (childContext context Nothing) rs.nextId count
+            rx = translate (childContext context Nothing) rc.nextId xs
+            ra = translate (childContext context Nothing) rx.nextId arr
+          in Just
+            { stmts: rs.stmts <> rc.stmts <> rx.stmts <> ra.stmts
+            , expr: GoCall (rtCall "STArraySplice") [ asInt rs, asInt rc, box rx, box ra ]
+            , exprType: TypeValue
+            , nextId: ra.nextId
+            }
+        "sortByImpl", [ comp, toInt, arr ] -> do
+          sortFn <- stSortFnFromComp comp
+          conv <- ArraySort.staticOrderingConversion toInt
+          guard (conv.lt < 0 && conv.eq == 0 && conv.gt > 0)
+          let r = tr1 arr
+          pure { stmts: r.stmts, expr: GoCall (rtCall sortFn) [ box r ], exprType: TypeValue, nextId: r.nextId }
+        _, _ -> Nothing
+    _ -> Nothing
 
 emitSTThaw :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 emitSTThaw translate context@{ codegenStateRef, modNameStr } nextId xs =
@@ -211,6 +247,7 @@ emitSTThaw translate context@{ codegenStateRef, modNameStr } nextId xs =
           TypeInt64 -> GoCall (rtCall "STArrayReplicateInt") [ asInt rc, rv.expr ]
           TypeFloat64 -> GoCall (rtCall "STArrayReplicateFloat") [ asInt rc, rv.expr ]
           TypeBool -> GoCall (rtCall "STArrayReplicateBool") [ asInt rc, rv.expr ]
+          TypeString -> GoCall (rtCall "STArrayReplicateString") [ asInt rc, rv.expr ]
           elemGo | isTypedRecordGo elemGo ->
             GoCall (GoTypeApply (rtCall "STArrayReplicateTyped") [ elemGo ]) [ asInt rc, rv.expr, boxElemFn context elemGo ]
           _ -> GoCall (rtCall "STArrayReplicate") [ asInt rc, box rv ]
@@ -231,6 +268,8 @@ emitSTThaw translate context@{ codegenStateRef, modNameStr } nextId xs =
               GoCall (rtCall "STArrayThawFloats") [ r.expr ]
             TypeNativeArray TypeBool ->
               GoCall (rtCall "STArrayThawBools") [ r.expr ]
+            TypeNativeArray TypeString ->
+              GoCall (rtCall "STArrayThawStrings") [ r.expr ]
             TypeNativeArray elemGo | isTypedRecordGo elemGo ->
               GoCall (GoTypeApply (rtCall "STArrayThawTyped") [ elemGo ]) [ r.expr, boxElemFn context elemGo ]
             _ -> GoCall (rtCall "STArrayThaw") [ box r ]
@@ -246,6 +285,7 @@ emitSTPush translate context@{ codegenStateRef, modNameStr } nextId val arr =
       TypeInt64 -> GoCall (rtCall "STArrayPushInt") [ box ra, rv.expr ]
       TypeFloat64 -> GoCall (rtCall "STArrayPushFloat") [ box ra, rv.expr ]
       TypeBool -> GoCall (rtCall "STArrayPushBool") [ box ra, rv.expr ]
+      TypeString -> GoCall (rtCall "STArrayPushString") [ box ra, rv.expr ]
       elemGo | isTypedRecordGo elemGo ->
         GoCall (GoTypeApply (rtCall "STArrayPushTyped") [ elemGo ]) [ box ra, rv.expr, boxElemFn context elemGo ]
       _ -> GoCall (rtCall "STArrayPush") [ box ra, box rv ]
@@ -307,6 +347,9 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
     TypeBool ->
       emitInlinePoke "gopurs_runtime.STArrayBools"
         (GoCall (rtCall "STArrayPokeBoolSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
+    TypeString ->
+      emitInlinePoke "gopurs_runtime.STArrayStrs"
+        (GoCall (rtCall "STArrayPokeStringSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
     elemGo | isTypedRecordGo elemGo ->
       let tyStr = goTypeToStr elemGo
       in emitInlinePoke ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
@@ -376,6 +419,9 @@ emitSTPeek translate context@{ codegenStateRef, modNameStr } nextId justFn idx a
     Just TypeBool ->
       emitInlinePeek TypeBool "gopurs_runtime.STArrayBools"
         (GoCall (rtCall "STArrayPeekBoolMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
+    Just TypeString ->
+      emitInlinePeek TypeString "gopurs_runtime.STArrayStrs"
+        (GoCall (rtCall "STArrayPeekStringMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
     Just elemGo | isTypedRecordGo elemGo ->
       let tyStr = goTypeToStr elemGo
       in emitInlinePeek elemGo ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
@@ -383,6 +429,69 @@ emitSTPeek translate context@{ codegenStateRef, modNameStr } nextId justFn idx a
     _ ->
       emitInlinePeek TypeValue "gopurs_runtime.STArrayVals"
         (GoCall (rtCall "STArrayPeekValueMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
+
+emitSTPartialPoke :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> TcoExpr -> ExprResult
+emitSTPartialPoke translate context nextId idx val arr =
+  let r = emitSTPoke translate context nextId idx val arr
+  in { stmts: r.stmts <> StmtLeaf (GoMutate "_" r.expr), expr: rawGo "gopurs_runtime.Value{}", exprType: TypeValue, nextId: r.nextId }
+
+emitSTPartialPeek :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> TcoExpr -> ExprResult
+emitSTPartialPeek translate context@{ codegenStateRef, modNameStr } nextId fnExpr idx arr =
+  let
+    ri = translate (childContext context Nothing) nextId idx
+    rarr = translate (childContext context Nothing) ri.nextId arr
+    box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
+    asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+    suffix = show rarr.nextId
+    arrVar = "__stPkArr_" <> suffix
+    idxVar = "__stPkIdx_" <> suffix
+    slVar = "__stPkSl_" <> suffix
+    resVar = "__stPkRes_" <> suffix
+    emitInlinePartialPeek elemGo sliceFn slowCall =
+      let
+        tyStr = goTypeToStr elemGo
+        pre = ri.stmts <> rarr.stmts
+          <> StmtLeaf (GoAssign idxVar (asInt ri))
+          <> StmtLeaf (GoAssign arrVar (box rarr))
+          <> StmtLeaf (rawGo ("var " <> resVar <> " " <> tyStr))
+          <> StmtLeaf (GoIfElse
+                (rawGo (slVar <> " := " <> sliceFn <> "(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
+                [ GoMutate resVar (rawGo (slVar <> "[" <> idxVar <> "]")) ]
+                [ GoMutate resVar slowCall ])
+      in { stmts: pre, expr: GoVar resVar, exprType: elemGo, nextId: rarr.nextId + 1 }
+  in case stArrayPartialElemGo context arr fnExpr of
+    Just TypeInt64 ->
+      let
+        sl64Var = "__stPkSl64_" <> suffix
+        pre = ri.stmts <> rarr.stmts
+          <> StmtLeaf (GoAssign idxVar (asInt ri))
+          <> StmtLeaf (GoAssign arrVar (box rarr))
+          <> StmtLeaf (rawGo ("var " <> resVar <> " int64"))
+          <> StmtLeaf (GoIfElse
+                (rawGo (slVar <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
+                [ GoMutate resVar (rawGo ("int64(" <> slVar <> "[" <> idxVar <> "])")) ]
+                [ GoIfElse
+                    (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                    [ GoMutate resVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
+                    [ GoMutate resVar (GoCall (rtCall "STArrayPartialPeekIntSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                ])
+      in { stmts: pre, expr: GoVar resVar, exprType: TypeInt64, nextId: rarr.nextId + 1 }
+    Just TypeFloat64 ->
+      emitInlinePartialPeek TypeFloat64 "gopurs_runtime.STArrayFloats"
+        (GoCall (rtCall "STArrayPartialPeekFloatSlow") [ GoVar arrVar, GoVar idxVar ])
+    Just TypeBool ->
+      emitInlinePartialPeek TypeBool "gopurs_runtime.STArrayBools"
+        (GoCall (rtCall "STArrayPartialPeekBoolSlow") [ GoVar arrVar, GoVar idxVar ])
+    Just TypeString ->
+      emitInlinePartialPeek TypeString "gopurs_runtime.STArrayStrs"
+        (GoCall (rtCall "STArrayPartialPeekStringSlow") [ GoVar arrVar, GoVar idxVar ])
+    Just elemGo | isTypedRecordGo elemGo ->
+      let tyStr = goTypeToStr elemGo
+      in emitInlinePartialPeek elemGo ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
+        (GoCall (GoTypeApply (rtCall "STArrayPartialPeekTypedSlow") [ elemGo ]) [ GoVar arrVar, GoVar idxVar, unboxElemFn context elemGo ])
+    _ ->
+      emitInlinePartialPeek TypeValue "gopurs_runtime.STArrayVals"
+        (GoCall (rtCall "STArrayPartialPeekValueSlow") [ GoVar arrVar, GoVar idxVar ])
 
 emitSTPop :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> ExprResult
 emitSTPop translate context@{ codegenStateRef, modNameStr } nextId justFn arr =
@@ -496,6 +605,7 @@ emitBindSTReplicate translate context@{ codegenStateRef, modNameStr, bound } nex
       TypeInt64 -> GoCall (rtCall "STArrayReplicateInt") [ asInt rc, rv.expr ]
       TypeFloat64 -> GoCall (rtCall "STArrayReplicateFloat") [ asInt rc, rv.expr ]
       TypeBool -> GoCall (rtCall "STArrayReplicateBool") [ asInt rc, rv.expr ]
+      TypeString -> GoCall (rtCall "STArrayReplicateString") [ asInt rc, rv.expr ]
       elemGo | isTypedRecordGo elemGo ->
         GoCall (GoTypeApply (rtCall "STArrayReplicateTyped") [ elemGo ]) [ asInt rc, rv.expr, boxElemFn context elemGo ]
       _ -> GoCall (rtCall "STArrayReplicate") [ asInt rc, box rv ]
@@ -546,6 +656,7 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, modNameStr, bound } n
         Int -> TypeInt64
         Number -> TypeFloat64
         Boolean -> TypeBool
+        String -> TypeString
         _ -> TypeValue
     ri = translate (childContext context (Just Int)) nextId idx
     rarr = translate (childContext context Nothing) ri.nextId arr
@@ -564,6 +675,7 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, modNameStr, bound } n
       TypeInt64 -> Tuple "gopurs_runtime.STArrayInt32s" (GoCall (rtCall "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
       TypeFloat64 -> Tuple "gopurs_runtime.STArrayFloats" (GoCall (rtCall "STArrayPeekFloatMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
       TypeBool -> Tuple "gopurs_runtime.STArrayBools" (GoCall (rtCall "STArrayPeekBoolMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
+      TypeString -> Tuple "gopurs_runtime.STArrayStrs" (GoCall (rtCall "STArrayPeekStringMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
       TypeValue -> Tuple "gopurs_runtime.STArrayVals" (GoCall (rtCall "STArrayPeekValueMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
       _ -> Tuple ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
         (GoCall (GoTypeApply (rtCall "STArrayPeekTypedMaybeSlow") [ elemGo ]) [ GoVar arrVar, GoVar idxVar, unboxElemFn context elemGo ])
@@ -700,6 +812,12 @@ emitBindSTGeneral translate context@{ codegenStateRef, depth, modNameStr, bound 
   else case args of
     [] | named "Data.Array.ST" "newImpl" fn || named "Data.Array.ST" "new" fn ->
       pure (finishWith StmtEmpty (GoCall (rtCall "STArrayNew") []) TypeValue (nextId + 1))
+    [ _dict, idx, arr ] | named "Data.Array.ST.Partial" "peek" fn ->
+      let r = emitSTPartialPeek translate context (nextId + 1) fn idx arr
+      in Just (finishWith r.stmts r.expr r.exprType r.nextId)
+    [ _dict, idx, val, arr ] | named "Data.Array.ST.Partial" "poke" fn ->
+      let r = emitSTPartialPoke translate context (nextId + 1) idx val arr
+      in Just (finishWith r.stmts r.expr r.exprType r.nextId)
     [ start, count, xs, arr ]
       | namedPrefix "Data.Array.ST" "splice" fn || named "Data.Array.ST" "spliceImpl" fn ->
           let

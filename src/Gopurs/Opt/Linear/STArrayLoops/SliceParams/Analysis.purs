@@ -345,8 +345,9 @@ matchIntPeek site yes no = case yes, no of
     , s64.sliceFn == "gopurs_runtime.STArrayInts"
     , s64.arrVar == site.arrVar && s64.idxVar == site.idxVar ->
         case slowBranch of
-          [ GoMutate resVar3 (GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPeekIntMaybeSlow") [ GoVar arrS, GoVar idxS ]) ]
-            | resVar3 == resVar && arrS == site.arrVar && idxS == site.idxVar ->
+          [ GoMutate resVar3 (GoCall (GoSelector (GoVar "gopurs_runtime") slowFn) [ GoVar arrS, GoVar idxS ]) ]
+            | (slowFn == "STArrayPeekIntMaybeSlow" || slowFn == "STArrayPartialPeekIntSlow")
+            , resVar3 == resVar && arrS == site.arrVar && idxS == site.idxVar ->
                 Just (OpIntPeekMaybe { arrVar: site.arrVar, idxVar: site.idxVar, resVar, sl32Var: site.slVar, fast32Text, sl64Var: s64.slVar, fast64Text })
           [ GoAssign slowVar (GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayPeekIntMaybeSlow") [ GoVar arrS, GoVar idxS ])
           , GoIfElse (GoSelector (GoVar slowVar1) "V1")
@@ -369,10 +370,15 @@ matchSimplePeek site fn yes no =
       "gopurs_runtime.STArrayBools" -> "STArrayPeekBoolMaybeSlow"
       "gopurs_runtime.STArrayVals" -> "STArrayPeekValueMaybeSlow"
       _ -> ""
+    expectedPartialSlow = case fn of
+      "gopurs_runtime.STArrayFloats" -> "STArrayPartialPeekFloatSlow"
+      "gopurs_runtime.STArrayBools" -> "STArrayPartialPeekBoolSlow"
+      "gopurs_runtime.STArrayVals" -> "STArrayPartialPeekValueSlow"
+      _ -> ""
   in case yes, no of
     [ GoMutate resVar (GoRaw { text: fastText }) ]
     , [ GoMutate resVar2 (GoCall (GoSelector (GoVar "gopurs_runtime") slowFn) [ GoVar arrS, GoVar idxS ]) ]
-      | slowFn == expectedSlow
+      | (slowFn == expectedSlow || slowFn == expectedPartialSlow) && slowFn /= ""
       , resVar2 == resVar && arrS == site.arrVar && idxS == site.idxVar ->
           Just (OpSimplePeekMaybe { sliceFn: fn, arrVar: site.arrVar, idxVar: site.idxVar, resVar, slVar: site.slVar, fastText })
     [ GoMutate valVar (GoRaw { text: fastText }) ]

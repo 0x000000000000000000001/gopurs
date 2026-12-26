@@ -17,6 +17,23 @@ func STArrayPushBool(arr Value, x bool) int64 {
 	return int64(len(st.Vals))
 }
 
+func STArrayPushString(arr Value, x string) int64 {
+	st := asSTArray(arr)
+	if st.Kind == stArrayStrs {
+		st.Strs = append(st.Strs, x)
+		return int64(len(st.Strs))
+	}
+	if st.Kind == stArrayEmpty {
+		st.Kind = stArrayStrs
+		st.Strs = make([]string, 1, 16)
+		st.Strs[0] = x
+		return 1
+	}
+	st.promoteToVals()
+	st.Vals = append(st.Vals, Str(x))
+	return int64(len(st.Vals))
+}
+
 func STArrayPushTyped[T any](arr Value, x T, boxElem func(T) Value) int64 {
 	st := asSTArray(arr)
 	if st.Kind == stArrayTyped {

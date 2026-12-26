@@ -52,6 +52,7 @@ matchSliceCond rawText = do
               || fn == "gopurs_runtime.STArrayInt32s"
               || fn == "gopurs_runtime.STArrayFloats"
               || fn == "gopurs_runtime.STArrayBools"
+              || fn == "gopurs_runtime.STArrayStrs"
               || fn == "gopurs_runtime.STArrayVals"
               || (String.stripPrefix (Pattern "gopurs_runtime.STArrayTyped[") fn /= Nothing
                     && String.stripSuffix (Pattern "]") fn /= Nothing)
@@ -82,9 +83,10 @@ matchSliceCond rawText = do
       _ -> Nothing
 resizeFreeRuntimeMethods :: Set String
 resizeFreeRuntimeMethods = Set.fromFoldable
-  [ "STArrayInts", "STArrayInt32s", "STArrayFloats", "STArrayBools", "STArrayVals", "STArrayTyped"
-  , "STArrayPeekIntMaybeSlow", "STArrayPeekFloatMaybeSlow", "STArrayPeekBoolMaybeSlow", "STArrayPeekValueMaybeSlow", "STArrayPeekTypedMaybeSlow"
-  , "STArrayPokeIntSlow", "STArrayPokeFloatSlow", "STArrayPokeBoolSlow", "STArrayPokeValueSlow", "STArrayPokeTypedSlow"
+  [ "STArrayInts", "STArrayInt32s", "STArrayFloats", "STArrayBools", "STArrayStrs", "STArrayVals", "STArrayTyped"
+  , "STArrayPeekIntMaybeSlow", "STArrayPeekFloatMaybeSlow", "STArrayPeekBoolMaybeSlow", "STArrayPeekStringMaybeSlow", "STArrayPeekValueMaybeSlow", "STArrayPeekTypedMaybeSlow"
+  , "STArrayPartialPeekIntSlow", "STArrayPartialPeekFloatSlow", "STArrayPartialPeekBoolSlow", "STArrayPartialPeekStringSlow", "STArrayPartialPeekValueSlow", "STArrayPartialPeekTypedSlow"
+  , "STArrayPokeIntSlow", "STArrayPokeFloatSlow", "STArrayPokeBoolSlow", "STArrayPokeStringSlow", "STArrayPokeValueSlow", "STArrayPokeTypedSlow"
   , "STArrayLength"
   , "MakeSliceInt32", "MakeSliceInt64", "MakeSliceFloat64", "MakeSliceBool"
   , "CloneSliceInt64", "CloneSliceFloat64", "CloneSliceBool"
@@ -280,6 +282,7 @@ slowPokeArrVar = case _ of
     | m == "STArrayPokeIntSlow"
         || m == "STArrayPokeFloatSlow"
         || m == "STArrayPokeBoolSlow"
+        || m == "STArrayPokeStringSlow"
         || m == "STArrayPokeValueSlow" ->
         case Array.index args 0 of
           Just (GoVar arrV) -> Just arrV
@@ -296,11 +299,18 @@ slowPeekMaybeArrVar = case _ of
     | m == "STArrayPeekIntMaybeSlow"
         || m == "STArrayPeekFloatMaybeSlow"
         || m == "STArrayPeekBoolMaybeSlow"
-        || m == "STArrayPeekValueMaybeSlow" ->
+        || m == "STArrayPeekStringMaybeSlow"
+        || m == "STArrayPeekValueMaybeSlow"
+        || m == "STArrayPartialPeekIntSlow"
+        || m == "STArrayPartialPeekFloatSlow"
+        || m == "STArrayPartialPeekBoolSlow"
+        || m == "STArrayPartialPeekStringSlow"
+        || m == "STArrayPartialPeekValueSlow" ->
         case Array.index args 0 of
           Just (GoVar arrV) -> Just arrV
           _ -> Nothing
-  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "STArrayPeekTypedMaybeSlow") _) args ->
+  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") m) _) args
+    | m == "STArrayPeekTypedMaybeSlow" || m == "STArrayPartialPeekTypedSlow" ->
     case Array.index args 0 of
       Just (GoVar arrV) -> Just arrV
       _ -> Nothing

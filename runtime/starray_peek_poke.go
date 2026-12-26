@@ -53,6 +53,13 @@ func STArrayBools(arr Value) []bool {
 	return nil
 }
 
+func STArrayStrs(arr Value) []string {
+	if arr.Type == TypeSTArray {
+		return (*STArray)(arr.UnsafePtr).Strs
+	}
+	return nil
+}
+
 func STArrayTyped[T any](arr Value) []T {
 	if arr.Type == TypeSTArray {
 		if p, ok := (*STArray)(arr.UnsafePtr).TypedData.(*[]T); ok {
@@ -188,6 +195,66 @@ func STArrayPeekBoolMaybeSlow(arr Value, i int64) struct {
 }
 
 //go:noinline
+func STArrayPeekStringMaybeSlow(arr Value, i int64) struct {
+	V0 string
+	V1 bool
+} {
+	st := asSTArray(arr)
+	if st.Kind == stArrayStrs {
+		if uint64(i) < uint64(len(st.Strs)) {
+			return struct {
+				V0 string
+				V1 bool
+			}{st.Strs[i], true}
+		}
+		return struct {
+			V0 string
+			V1 bool
+		}{}
+	}
+	if st.Kind == stArrayVals && uint64(i) < uint64(len(st.Vals)) {
+		return struct {
+			V0 string
+			V1 bool
+		}{StrValue(st.Vals[i]), true}
+	}
+	return struct {
+		V0 string
+		V1 bool
+	}{}
+}
+
+//go:noinline
+func STArrayPartialPeekIntSlow(arr Value, i int64) int64 {
+	return STArrayPeekIntMaybeSlow(arr, i).V0
+}
+
+//go:noinline
+func STArrayPartialPeekFloatSlow(arr Value, i int64) float64 {
+	return STArrayPeekFloatMaybeSlow(arr, i).V0
+}
+
+//go:noinline
+func STArrayPartialPeekBoolSlow(arr Value, i int64) bool {
+	return STArrayPeekBoolMaybeSlow(arr, i).V0
+}
+
+//go:noinline
+func STArrayPartialPeekStringSlow(arr Value, i int64) string {
+	return STArrayPeekStringMaybeSlow(arr, i).V0
+}
+
+//go:noinline
+func STArrayPartialPeekTypedSlow[T any](arr Value, i int64, unbox func(Value) T) T {
+	return STArrayPeekTypedMaybeSlow(arr, i, unbox).V0
+}
+
+//go:noinline
+func STArrayPartialPeekValueSlow(arr Value, i int64) Value {
+	return STArrayPeekValueMaybeSlow(arr, i).V0
+}
+
+//go:noinline
 func STArrayPeekTypedMaybeSlow[T any](arr Value, i int64, unbox func(Value) T) struct {
 	V0 T
 	V1 bool
@@ -254,6 +321,24 @@ func STArrayPokeBoolSlow(arr Value, i int64, x bool) bool {
 	if uint64(i) < uint64(st.Len()) {
 		st.promoteToVals()
 		st.Vals[i] = Bool(x)
+		return true
+	}
+	return false
+}
+
+//go:noinline
+func STArrayPokeStringSlow(arr Value, i int64, x string) bool {
+	st := asSTArray(arr)
+	if st.Kind == stArrayStrs {
+		if uint64(i) < uint64(len(st.Strs)) {
+			st.Strs[i] = x
+			return true
+		}
+		return false
+	}
+	if uint64(i) < uint64(st.Len()) {
+		st.promoteToVals()
+		st.Vals[i] = Str(x)
 		return true
 	}
 	return false

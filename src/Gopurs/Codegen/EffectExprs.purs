@@ -22,9 +22,9 @@ import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Intrinsics.ArrayOps as ArrayOps
 import Gopurs.Intrinsics.FoldableOps as FoldableOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident)
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(Abs, EffectDefer, Let, LetRec), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(Abs, EffectDefer, Let, LetRec, Lit, Local, UncurriedEffectApp), Level)
 
 bindEffect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 bindEffect translate context nextId mbIdent lvl binding body =
@@ -67,7 +67,9 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
     newBound = Map.insert originalName { name, goType: bindingGoType } bound
     newLocalExprTypes = case effectInnerType (getExprType realBinding) of
       Just innerTy -> Map.insert originalName innerTy context.localExprTypes
-      Nothing -> context.localExprTypes
+      Nothing -> case inferSTArrayExprType context realBinding resBinding.expr of
+        Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+        Nothing -> context.localExprTypes
     bodyContext = context { depth = (depth + 1), bound = newBound, localExprTypes = newLocalExprTypes, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
     executedBody = ImmediateEffectBranches.emit translate bodyContext resBinding.nextId body
     opaqueBody = case executedBody of
@@ -204,6 +206,57 @@ effectInnerType = case _ of
   TypeApp (ADT "Control.Monad.ST.Internal.ST" _ [ _ ]) [ inner ] -> Just inner
   TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, inner ] -> Just inner
   _ -> Nothing
+
+inferSTArrayExprType :: ExprContext -> TcoExpr -> GoExpr -> Maybe ExprType
+inferSTArrayExprType context realBinding goExpr = case goExpr of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fnName) _ -> case fnName of
+    "STArrayThawInts" -> Just (stArrayOf Int)
+    "STArrayReplicateInt" -> Just (stArrayOf Int)
+    "STArrayRangeInt" -> Just (stArrayOf Int)
+    "STArrayThawFloats" -> Just (stArrayOf Number)
+    "STArrayReplicateFloat" -> Just (stArrayOf Number)
+    "STArrayThawBools" -> Just (stArrayOf Boolean)
+    "STArrayReplicateBool" -> Just (stArrayOf Boolean)
+    "STArrayThawStrings" -> Just (stArrayOf String)
+    "STArrayReplicateString" -> Just (stArrayOf String)
+    "STArrayClone" -> case unwrapTcoExpr realBinding of
+      UncurriedEffectApp _ [ arrArg ] -> case unwrapTcoExpr arrArg of
+        Local ident lvl -> Map.lookup (localId ident lvl) context.localExprTypes
+        _ -> Nothing
+      _ -> Nothing
+    "STArrayUnsafeThaw" -> inferFromThawArg realBinding
+    "STArrayThaw" -> inferFromThawArg realBinding
+    _ -> Nothing
+  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") fnName) _) _
+    | fnName == "STArrayThawTyped" || fnName == "STArrayReplicateTyped" ->
+        inferFromThawArg realBinding
+  _ -> Nothing
+  where
+  stArrayOf elem = ADT "Data.Array.ST.STArray" [] [ Any, elem ]
+  fromArrayTy = case _ of
+    Array elem -> Just elem
+    TypeApp (Array _) [ elem ] -> Just elem
+    _ -> Nothing
+  inferFromThawArg e = case unwrapTcoExpr e of
+    UncurriedEffectApp _ [ xs ] ->
+      let
+        fromXsTy = fromArrayTy (getExprType xs)
+        fromLocal = case unwrapTcoExpr xs of
+          Local ident lvl -> Map.lookup (localId ident lvl) context.localExprTypes >>= fromArrayTy
+          _ -> Nothing
+        fromLit = case unwrapTcoExpr xs of
+          Lit (LitArray elems) -> case Array.head elems of
+            Just firstElem -> case getExprType firstElem of
+              Any -> Nothing
+              et -> Just et
+            Nothing -> Nothing
+          _ -> Nothing
+      in map stArrayOf (case fromXsTy of
+           Just t -> Just t
+           Nothing -> case fromLocal of
+             Just t -> Just t
+             Nothing -> fromLit)
+    _ -> Nothing
 
 wrapIntAction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 wrapIntAction translate context nextId expression =
