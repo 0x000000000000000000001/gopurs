@@ -589,7 +589,7 @@ emitBindSTRange translate context@{ codegenStateRef, modNameStr, bound } nextId 
     newBound = Map.insert originalName { name, goType: TypeValue } bound
     newLocalExprTypes = case DirectEffects.effectInnerType actionExprTy of
       Just innerTy -> Map.insert originalName innerTy context.localExprTypes
-      Nothing -> context.localExprTypes
+      Nothing -> Map.insert originalName (ADT "Data.Array.ST.STArray" [] [ CoreFn.Any, Int ]) context.localExprTypes
     contRes = runSTContinuation translate context newBound newLocalExprTypes rh.nextId continuation
   in
     Just (contRes { stmts = rl.stmts <> rh.stmts <> StmtLeaf (GoAssign name callExpr) <> contRes.stmts })
@@ -612,9 +612,17 @@ emitBindSTReplicate translate context@{ codegenStateRef, modNameStr, bound } nex
     originalName = localId mbIdent lvl
     name = originalName <> "_" <> show nextId
     newBound = Map.insert originalName { name, goType: TypeValue } bound
+    inferredElemTy = case rv.exprType of
+      TypeInt64 -> Just Int
+      TypeFloat64 -> Just Number
+      TypeBool -> Just Boolean
+      TypeString -> Just String
+      _ -> Nothing
     newLocalExprTypes = case DirectEffects.effectInnerType actionExprTy of
       Just innerTy -> Map.insert originalName innerTy context.localExprTypes
-      Nothing -> context.localExprTypes
+      Nothing -> case inferredElemTy of
+        Just elemTy -> Map.insert originalName (ADT "Data.Array.ST.STArray" [] [ CoreFn.Any, elemTy ]) context.localExprTypes
+        Nothing -> context.localExprTypes
     contRes = runSTContinuation translate context newBound newLocalExprTypes rv.nextId continuation
   in
     Just (contRes { stmts = rc.stmts <> rv.stmts <> StmtLeaf (GoAssign name callExpr) <> contRes.stmts })

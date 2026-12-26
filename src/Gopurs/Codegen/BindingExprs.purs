@@ -359,7 +359,13 @@ emitNonRecursiveDirectEffect translate context@{ codegenStateRef, depth, modName
     allowed = Set.fromFoldable (map fst params)
     hoistPlan = LocalWorkers.planLocalHoist context allowed [ absBody ]
     execLocalExprTypesBase = case hoistPlan of
-      Just _ -> Map.empty
+      Just hp ->
+        foldl
+          (\acc k -> case Map.lookup k context.localExprTypes of
+            Just ty -> Map.insert k ty acc
+            Nothing -> acc)
+          Map.empty
+          hp.outerCaptureKeys
       Nothing -> context.localExprTypes
     execLocalExprTypes = case extractExprFuncType (getExprType binding) of
       Just sig -> foldl
