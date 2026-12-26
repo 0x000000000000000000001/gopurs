@@ -819,14 +819,19 @@ resolveColdBranchLocals context@{ bound, moduleFunctions } def =
       Map.member ("$gopursBoundThunk$" <> key) bound
         || Map.member ("$gopursStatelessThunk$" <> key) bound
     resolve key =
-      if hasThunkBinding key || Map.member key moduleFunctions || Map.member key context.liftedLocals || Map.member key context.inlineLoops then Nothing
+      if hasThunkBinding key
+        || Map.member key moduleFunctions
+        || Map.member key context.liftedLocals
+        || Map.member key context.inlineLoops
+        || Map.member key context.directEffects then Nothing
       else case Map.lookup key bound of
         Just binding
           | isConcreteGoType binding.goType
           , not (isDeferredCellName binding.name)
           , not (Map.member binding.name moduleFunctions)
           , not (Map.member binding.name context.liftedLocals)
-          , not (Map.member binding.name context.inlineLoops) ->
+          , not (Map.member binding.name context.inlineLoops)
+          , not (Map.member binding.name context.directEffects) ->
               Just { key, binding }
         _ -> Nothing
     resolved = Array.mapMaybe resolve keys
