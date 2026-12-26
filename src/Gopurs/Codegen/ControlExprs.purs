@@ -30,6 +30,7 @@ import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendSyntax(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -105,7 +106,8 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
         , Array.null context.recVars
         , hasHeavyFallback def
         , not (hasHeavyFallback fastBody)
-        , not (isTrivialStatePassThrough fastBody) ->
+        , not (isTrivialStatePassThrough fastBody)
+        , not (hasMutableEffectOp def) ->
             resolveColdBranchLocals context def
       _ -> Nothing
 
@@ -775,9 +777,10 @@ hasHeavyFallback (TcoExpr _ syntax) = case syntax of
   LetRec _ _ _ -> true
   _ -> Syn.anySyntaxChild hasHeavyFallback syntax
 
--- | Guards like `if skip then acc else <main update>` or
--- | `if invalid then st { rejected = st.rejected + 1 } else <main update>`
--- | are early exits in folds/reducers, not hot fast-paths that should force
+-- | Guards like `if skip then acc else <main update>`,
+-- | `if invalid then st { rejected = st.rejected + 1 } else <main update>`,
+-- | or effectful early exits like `if stopped then pure false else <main step>`
+-- | are early exits in folds/reducers/loops, not hot fast-paths that should force
 -- | the main body into a `//go:noinline` cold helper.
 isTrivialStatePassThrough :: TcoExpr -> Boolean
 isTrivialStatePassThrough expr = case unwrapTcoExpr expr of
@@ -785,7 +788,44 @@ isTrivialStatePassThrough expr = case unwrapTcoExpr expr of
   Update base _ -> case unwrapTcoExpr base of
     Local _ _ -> true
     _ -> false
+  EffectDefer inner -> isTrivialStatePassThrough inner
+  EffectPure inner -> case unwrapTcoExpr inner of
+    Lit _ -> true
+    Local _ _ -> true
+    Var _ -> true
+    CtorSaturated _ _ _ _ [] -> true
+    Update base _ -> case unwrapTcoExpr base of
+      Local _ _ -> true
+      _ -> false
+    _ -> false
   _ -> false
+
+isMutableHandleType :: ExprType -> Boolean
+isMutableHandleType = case _ of
+  ADT name _ _ ->
+    name == "Control.Monad.ST.Internal.STRef"
+      || name == "Effect.Ref.Ref"
+      || name == "Data.Array.ST.STArray"
+  CoreFn.TypeApp fn _ -> isMutableHandleType fn
+  _ -> false
+
+-- | Outlining a branch that directly touches local mutable state (STRef, Ref,
+-- | STArray) into a `//go:noinline` helper forces those handles to escape across
+-- | a non-inlined call boundary and blocks loop/slice hoisting optimizations.
+hasMutableEffectOp :: TcoExpr -> Boolean
+hasMutableEffectOp (TcoExpr _ syntax) = case syntax of
+  PrimEffect _ -> true
+  UncurriedEffectApp fn _ -> case unwrapTcoExpr fn of
+    Var (Qualified (Just (ModuleName modName)) _) ->
+      modName == "Data.Array.ST"
+        || modName == "Data.Array.ST.Partial"
+        || modName == "Control.Monad.ST.Internal"
+        || modName == "Effect.Ref"
+    _ -> false
+  Abs _ _ -> false
+  UncurriedAbs _ _ -> false
+  UncurriedEffectAbs _ _ -> false
+  _ -> Syn.anySyntaxChild hasMutableEffectOp syntax
 
 freeLocals :: Set String -> TcoExpr -> Set String
 freeLocals bound (TcoExpr _ syntax) = case syntax of
@@ -818,8 +858,12 @@ resolveColdBranchLocals context@{ bound, moduleFunctions } def =
     hasThunkBinding key =
       Map.member ("$gopursBoundThunk$" <> key) bound
         || Map.member ("$gopursStatelessThunk$" <> key) bound
+    hasMutableHandle key = case Map.lookup key context.localExprTypes of
+      Just ty -> isMutableHandleType ty
+      Nothing -> false
     resolve key =
       if hasThunkBinding key
+        || hasMutableHandle key
         || Map.member key moduleFunctions
         || Map.member key context.liftedLocals
         || Map.member key context.inlineLoops
