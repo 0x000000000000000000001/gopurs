@@ -359,3 +359,70 @@ func main() {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.stdout.trim(), "private ST semantics passed");
 });
+
+test("private ST regions execute opaque UncurriedEffectApp actions with inEffectBlock=true", () => {
+  const ctx = {
+    metadata: withReboxFields({
+      pointerAdtPaths: Map.empty,
+      pointerAdtNodes: emptySet,
+      pointerAdtLeaves: Map.empty,
+      enumAdts: emptySet,
+      enumCtors: emptySet,
+      elidedCtors: emptySet,
+      ctorTypes: Map.empty,
+      classDeclsFields: Map.empty,
+      globalTypes: Map.empty,
+      globalFunctions: Map.empty,
+    }),
+    codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+    depth: 0,
+    modNameStr: "Probe",
+    recVars: [],
+    moduleFunctions: Map.empty,
+    bound: Map.empty,
+    tcoIdent: Nothing.value,
+    loopCtx: [],
+    options: { isTail: false, inEffectBlock: false },
+    mbExpectedExprType: Nothing.value,
+    mbExpectedGoType: Nothing.value,
+  };
+  let observedInEffectBlock = null;
+  const translate = (childCtx) => (nextId) => (value) => {
+    const node = value.value1;
+    if (node instanceof S.UncurriedEffectApp) {
+      observedInEffectBlock = childCtx.options.inEffectBlock;
+      return {
+        stmts: StmtEmpty.value,
+        expr: Go.rawGo("gopurs_runtime.STArrayLength(stack)"),
+        exprType: Go.TypeInt64.value,
+        nextId,
+      };
+    }
+    if (node instanceof S.Local) {
+      const binding = Map.lookup(ordString)(localId(node.value0)(node.value1))(childCtx.bound);
+      assert.ok(binding instanceof Just, "missing local binding");
+      return { stmts: StmtEmpty.value, expr: new Go.GoVar(binding.value0.name), exprType: binding.value0.goType, nextId };
+    }
+    if (node instanceof S.Lit && node.value0 instanceof C.LitInt) {
+      return { stmts: StmtEmpty.value, expr: new Go.GoInt(node.value0.value0), exprType: Go.TypeInt64.value, nextId };
+    }
+    assert.fail(`unexpected node: ${JSON.stringify(node)}`);
+  };
+  const body = bind(
+    0,
+    global("Data.Array.ST", "new"),
+    bind(
+      1,
+      effectApp("Data.Array.ST", "lengthImpl", local(99, "stack")),
+      bind(2, push(local(1)), freeze()),
+    ),
+  );
+  const result = emit(translate)(ctx)(0)(global("Control.Monad.ST.Internal", "run"))([body]);
+  assert.ok(result instanceof Just, "region should admit independent UncurriedEffectApp");
+  assert.equal(observedInEffectBlock, true, "opaque UncurriedEffectApp must execute with inEffectBlock=true");
+  const generated = [...flattenStmts(result.value0.stmts), new Go.GoReturn(result.value0.expr)]
+    .map(printGoExpr)
+    .join("\n");
+  assert.match(generated, /STArrayLength\(stack\)/);
+  assert.doesNotMatch(generated, /\.Func\(|\.Apply\(/);
+});

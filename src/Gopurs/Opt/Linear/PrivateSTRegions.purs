@@ -11,7 +11,7 @@ import Data.Maybe (Maybe(..), isJust)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, unwrapTcoExpr)
+import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalBinding, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
@@ -212,8 +212,11 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
         , nextId
         }
       Nothing ->
-        let result = translate (context { options = { isTail: false, inEffectBlock: false } }) nextId expression
-        in result { expr = executeIfOpaque expression (boxed result), exprType = TypeValue }
+        if isEffectNode expression then
+          translate (context { options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId expression
+        else
+          let result = translate (context { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId expression
+          in result { expr = executeIfOpaque expression (boxed result), exprType = TypeValue }
     Bind ident level value body -> continue ident level (generate translate context locals nextId value) body
     LetValue ident level value body -> continue ident level (pureValue nextId value) body
     NewRef level initial body ->
