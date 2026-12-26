@@ -91,6 +91,46 @@ func TestNumberPowAndRoundECMAScript(t *testing.T) {
 	if got := IntRound(nan); got != 0 {
 		t.Fatalf("IntRound(NaN) = %d, want 0", got)
 	}
+	// PureScript Data.Int.unsafeClamp maps NaN and +/-Infinity to 0, while
+	// clamping finite out-of-range values to +/-2147483647/-2147483648.
+	for _, tc := range []struct {
+		name                           string
+		in                             float64
+		wantRound, wantFloor, wantCeil int64
+	}{
+		{"NaN", nan, 0, 0, 0},
+		{"+Inf", posInf, 0, 0, 0},
+		{"-Inf", negInf, 0, 0, 0},
+		{"+0.0", 0.0, 0, 0, 0},
+		{"-0.0", negZero, 0, 0, 0},
+		{"-0.5", -0.5, 0, -1, 0},
+		{"-0.1", -0.1, 0, -1, 0},
+		{"0.5", 0.5, 1, 0, 1},
+		{"-1.5", -1.5, -1, -2, -1},
+		{"1.5", 1.5, 2, 1, 2},
+		{"2147483646.5", 2147483646.5, 2147483647, 2147483646, 2147483647},
+		{"2147483647.0", 2147483647.0, 2147483647, 2147483647, 2147483647},
+		{"2147483647.4", 2147483647.4, 2147483647, 2147483647, 2147483647},
+		{"2147483648.0", 2147483648.0, 2147483647, 2147483647, 2147483647},
+		{"-2147483647.5", -2147483647.5, -2147483647, -2147483648, -2147483647},
+		{"-2147483648.0", -2147483648.0, -2147483648, -2147483648, -2147483648},
+		{"-2147483648.5", -2147483648.5, -2147483648, -2147483648, -2147483648},
+		{"-2147483649.0", -2147483649.0, -2147483648, -2147483648, -2147483648},
+		{"1e20", 1e20, 2147483647, 2147483647, 2147483647},
+		{"-1e20", -1e20, -2147483648, -2147483648, -2147483648},
+		{"MaxFloat64", math.MaxFloat64, 2147483647, 2147483647, 2147483647},
+		{"-MaxFloat64", -math.MaxFloat64, -2147483648, -2147483648, -2147483648},
+	} {
+		if got := IntRound(tc.in); got != tc.wantRound {
+			t.Fatalf("IntRound(%s) = %d, want %d", tc.name, got, tc.wantRound)
+		}
+		if got := IntFloor(tc.in); got != tc.wantFloor {
+			t.Fatalf("IntFloor(%s) = %d, want %d", tc.name, got, tc.wantFloor)
+		}
+		if got := IntCeil(tc.in); got != tc.wantCeil {
+			t.Fatalf("IntCeil(%s) = %d, want %d", tc.name, got, tc.wantCeil)
+		}
+	}
 }
 
 func TestProcessExitCodeState(t *testing.T) {

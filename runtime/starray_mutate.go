@@ -227,7 +227,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 				return int64(st.Len())
 			}
 			if st.Kind == stArrayEmpty {
-				st.Kind = stArrayInt32s
+				st.Kind = stArrayInts
 			} else if st.Kind == stArrayInt32s {
 				st.promoteInt32ToInt64()
 			}

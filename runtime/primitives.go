@@ -365,8 +365,11 @@ func Float64Slice(v Value) []float64 {
 	return unsafe.Slice((*float64)(v.UnsafePtr), int(v.IntVal))
 }
 
+// intClampFloat implements PureScript Data.Int.unsafeClamp semantics:
+// non-finite values (NaN, +Inf, -Inf) return 0, while finite values outside
+// the int32 range still clamp to 2147483647 / -2147483648.
 func intClampFloat(v float64) int64 {
-	if math.IsNaN(v) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0
 	}
 	if v >= 2147483647.0 {

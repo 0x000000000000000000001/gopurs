@@ -22,6 +22,8 @@
 11. `96c702ec` `fix(runtime,fusion,patches): align UTF-16 split/toUpper runtime and add verified sibling FFI patches`
 12. `39b279b9` `test(opt): align string-split-fold empty-separator oracle with UTF-16 code-unit split`
 13. `5e3109db` `perf(codegen): propagate STArray element types across replicate/range binds and hoisted local effect workers`
+14. `6f44a22e` `docs: add FIX_REPORT.md summarizing all gopurs fixes, benchmarks, patches, and merge notes`
+15. *(hardening commit)* `fix(runtime): clamp +/-Inf to 0 in intClampFloat and keep STArrayPushAll(TypeIntArray) unboxed`
 
 ---
 
@@ -117,6 +119,20 @@ Audit of `gopurs` intrinsics and runtime revealed places where `gopurs` itself b
   - Added standalone `runtime/exit_code.go` (`SetProcessExitCode`, `GetProcessExitCode`, `SetProcessExitHook`, `ExitIfProcessExitCodeSet`) so there is zero conflict with `runtime/aff_eventloop.go` on `blitz-24h/gopurs-cache-fuzz`, and invoked `gopurs_runtime.ExitIfProcessExitCodeSet()` at the end of `main()` in `src/Gopurs/Driver/Output.purs` (`renderEntryPoint`).
 - **Regression Tests:** `runtime/exit_code_test.go` (`TestNumberPowAndRoundECMAScript`, `TestProcessExitCodeState`, `TestStringSplitLengthAndUpperUnicode`) and `tools/tests/opt/string-split-fold.test.mjs`.
 
+### 2.11 Adversarial Hardening Fixes (`intClampFloat` on `+/-Infinity` & `STArrayPushAll` Boxing Regression)
+
+Adversarial multi-type probing caught two runtime issues, both empirically reproduced and resolved:
+
+- **`RC-G4` (`Data.Int.{round,floor,ceil}` on `+/-Infinity` in `--dev` / non-inlined calls):**
+  - **Before:** In `runtime/primitives.go`, `intClampFloat(v float64)` checked `if math.IsNaN(v) { return 0 }` but omitted `|| math.IsInf(v, 0)`. Consequently, direct `Data.Int.{round,floor,ceil}` calls lowered by `NumericOps.emitIntOps` in `--dev` returned `2147483647` / `-2147483648` for `+Infinity` / `-Infinity` instead of `0`, diverging from PureScript's `Data.Int.unsafeClamp` (`not (isFinite x) = 0`), the official `/opt/homebrew/bin/purs` JS oracle, and `--release` (where PBO inlines `unsafeClamp`).
+  - **Fix:** Updated `intClampFloat` in `runtime/primitives.go` to check `if math.IsNaN(v) || math.IsInf(v, 0) { return 0 }` (preserving clamping of finite values outside int32 range to `2147483647` / `-2147483648`) and regenerated the embedded runtime.
+  - **Verification:** Re-ran the E2E multi-type probe (`Data.Int.{round,floor,ceil,trunc}` direct and higher-order across `NaN`, `+Inf`, `-Inf`, `-0.0`, `+0.0`, fractional halves, int32 boundaries, `+/-1e20`, `+/-MaxFloat64`) against `/opt/homebrew/bin/purs` JS oracle: **0 diff lines** in both `--dev` and `--release`.
+- **Perf Regression Exposed by `b6090171` (`STArrayPushAll` boxing on empty `STArray`):**
+  - **Before:** Commit `b6090171` changed `IntArray(v)` to keep all `[]int64` slices (including `len > 16`) as `TypeIntArray`. In `runtime/starray_mutate.go`, `STArrayPushAll`'s `case TypeIntArray:` set `if st.Kind == stArrayEmpty { st.Kind = stArrayInt32s }` right before `if st.Kind == stArrayInts`, which then always evaluated false and fell through to `ArrayValues(xs); st.promoteToVals()`, boxing all `IntArray` elements into `[]Value` (`Type=12` `TypeArray` instead of `Type=28` `TypeIntArray`).
+  - **Fix:** Fixed `runtime/starray_mutate.go` to set `st.Kind = stArrayInts` for `st.Kind == stArrayEmpty` under `case TypeIntArray:` and regenerated the embedded runtime.
+  - **Verification:** Empirically confirmed `STArrayUnsafeFreeze(st)` after `STArrayPushAll(IntArray(make([]int64, 100)), STArrayNew())` returns `Type=28` (`TypeIntArray`) instead of `Type=12` (`TypeArray`), across lengths `0, 1, 16, 17, 100, 1024`, wide int64s, chained `pushAll`, promotion from `stArrayInt32s`, non-aliasing, `StringArray`, and `FloatArray` (`NaN`, `-0.0`, `+/-Inf`).
+- **Regression Tests:** Expanded `runtime/exit_code_test.go` (`TestNumberPowAndRoundECMAScript` for `IntRound`/`IntFloor`/`IntCeil` on `NaN`, `+/-Inf`, and finite int32 bounds), added `TestSTArrayPushAllIntArrayStaysUnboxed` in `runtime/starray_slice_test.go`, and added `tools/tests/runtime/int-clamp-and-starray-pushall.test.mjs` (verifying `NumericOps` lowering + embedded runtime parity under `go test -race`).
+
 ---
 
 ## 3. Verified Sibling FFI Patches (`patches/`)
@@ -150,8 +166,11 @@ All rewrite verifications were run in isolated `/tmp/e2e-*` copies using this wo
 | `purs-csv` | `--release` | **477/477 + stress PASS** | Previously failed Go compile (`resolveColdBranchLocals`); 0 `cold_branch` in `runDfaTable` `ST.while`; `stream-stress 10000 4096` in **0.02s** |
 | `purs-csv` | `--dev` | **477/477 + stress PASS** | `stream-stress 10000 4096`: **>180s hang -> 0.29s** (>620x speedup), 0 `Call_Data_Array_unsafeIndex` in `Csv_Core.go` |
 | `purs-deflate` | `--release` | **215/215 PASS** (`DIGEST=5a02fc5c`) | **0** `Get_Data_Array_ST_Partial_(peek|poke)Impl` / `UncurriedApp` calls in `Codec_Deflate_*.go`; hoisted `__st_h_*` slices verified |
-| `tools/tests/runtime/*.test.mjs` + `tools/tests/codegen/*.test.mjs` | Node test runner + Go `-race` | **320 / 320 runnable PASS** | 27 skipped/failed solely due to isolated worktree layout (`../gopurs-*` sibling checkouts / `bin/gopurs.js` absent in worktree); 0 real failures |
-| `tools/tests/opt/*.test.mjs` (unit) + `tools/tests/ffi/*.test.mjs` | Node test runner + Go `-race` | **620 / 620 runnable PASS** | 20 skipped/failed solely due to isolated worktree layout (`../gopurs-*` / `node_modules/purescript/purs.bin`); 0 real failures |
+| `Data.Int.{round,floor,ceil,trunc}` + `STArray.pushAll` multi-type probe | `--release` & `--dev` | **100% PASS** (`0` diff vs `purs` JS) | Direct & higher-order `NaN`/`+/-Inf`/`-0.0`/int32 bounds, non-associative floats, BOM/astral strings, `Boolean`, `Record`, `ADT`, `newtype`, aliasing, escaping closures |
+| Go runtime unit & `-race` suite (`runtime/*.go`) | `go test -race -count=1` | **PASS** (2.72s) | Includes new `+/-Inf` clamp assertions and `TestSTArrayPushAllIntArrayStaysUnboxed` |
+| Targeted Node regression suite (11 files, incl. Go `-race`) | Node test runner | **24 / 24 PASS** | Includes new `tools/tests/runtime/int-clamp-and-starray-pushall.test.mjs` |
+| `tools/tests/runtime/*.test.mjs` + `tools/tests/codegen/*.test.mjs` | Node test runner + Go `-race` | **321 / 321 runnable PASS** | 27 failed + 1 skipped solely due to isolated worktree layout (`../gopurs-*` sibling checkouts / `bin/gopurs.js` absent in worktree); 0 real failures |
+| `tools/tests/opt/*.test.mjs` (unit) + `tools/tests/ffi/*.test.mjs` | Node test runner + Go `-race` | **620 / 620 runnable PASS** | 58 failed solely due to isolated worktree layout (`../gopurs-*` / `node_modules/purescript/purs.bin`); 0 real failures |
 
 ---
 

@@ -117,3 +117,89 @@ func TestSTArrayPartialPeekAndStrings(t *testing.T) {
 		t.Fatalf("unexpected STArrayPartialPeekValueSlow: %v", v)
 	}
 }
+
+func TestSTArrayPushAllIntArrayStaysUnboxed(t *testing.T) {
+	// Empty IntArray into empty STArray leaves STArray empty without boxing.
+	emptyST := STArrayNew()
+	if n := STArrayPushAll(IntArray(nil), emptyST); n != 0 {
+		t.Fatalf("STArrayPushAll(nil, empty) = %d, want 0", n)
+	}
+	if asSTArray(emptyST).Kind != stArrayEmpty {
+		t.Fatalf("expected stArrayEmpty after empty pushAll, got kind=%d", asSTArray(emptyST).Kind)
+	}
+
+	// Pushing TypeIntArray of any length (including len > 16) into STArrayNew
+	// must stay unboxed as stArrayInts / TypeIntArray and must not alias src.
+	for _, length := range []int{1, 16, 17, 100, 1024} {
+		src := make([]int64, length)
+		for i := range src {
+			src[i] = int64(i*3 - 10)
+		}
+		st := STArrayNew()
+		if gotLen := STArrayPushAll(IntArray(src), st); gotLen != int64(length) {
+			t.Fatalf("len=%d: STArrayPushAll returned %d, want %d", length, gotLen, length)
+		}
+		if raw := asSTArray(st); raw.Kind != stArrayInts {
+			t.Fatalf("len=%d: expected stArrayInts, got kind=%d", length, raw.Kind)
+		}
+		// Mutate STArray and verify src is not aliased.
+		if !STArrayPokeIntSlow(st, 0, 9876543210) {
+			t.Fatalf("len=%d: STArrayPokeIntSlow(0) failed", length)
+		}
+		if src[0] != -10 {
+			t.Fatalf("len=%d: STArrayPushAll aliased source slice (src[0]=%d)", length, src[0])
+		}
+		// Chained pushAll keeps stArrayInts and preserves wide int64s.
+		wide := []int64{1 << 40, -(1 << 41)}
+		if gotLen := STArrayPushAll(IntArray(wide), st); gotLen != int64(length+2) {
+			t.Fatalf("len=%d: chained STArrayPushAll returned %d, want %d", length, gotLen, length+2)
+		}
+		frozen := STArrayUnsafeFreeze(st)
+		if frozen.Type != TypeIntArray {
+			t.Fatalf("len=%d: STArrayUnsafeFreeze Type=%d, want TypeIntArray (%d)", length, frozen.Type, TypeIntArray)
+		}
+		got := Int64Slice(frozen)
+		if len(got) != length+2 || got[0] != 9876543210 || got[length] != 1<<40 || got[length+1] != -(1<<41) {
+			t.Fatalf("len=%d: unexpected frozen slice values", length)
+		}
+	}
+
+	// Pushing TypeIntArray into an int32-backed STArray promotes cleanly to stArrayInts.
+	st32 := STArrayReplicateInt(stArrayInt32MinLen, 5)
+	if asSTArray(st32).Kind != stArrayInt32s {
+		t.Fatalf("expected stArrayInt32s setup, got kind=%d", asSTArray(st32).Kind)
+	}
+	if n := STArrayPushAll(IntArray([]int64{10, 1 << 40}), st32); n != stArrayInt32MinLen+2 {
+		t.Fatalf("pushAll into stArrayInt32s len=%d, want %d", n, stArrayInt32MinLen+2)
+	}
+	frozenPromoted := STArrayUnsafeFreeze(st32)
+	if frozenPromoted.Type != TypeIntArray {
+		t.Fatalf("promoted STArrayUnsafeFreeze Type=%d, want TypeIntArray (%d)", frozenPromoted.Type, TypeIntArray)
+	}
+	if s := Int64Slice(frozenPromoted); s[0] != 5 || s[stArrayInt32MinLen] != 10 || s[stArrayInt32MinLen+1] != 1<<40 {
+		t.Fatalf("unexpected promoted elements")
+	}
+
+	// Multi-type parity: StringArray and FloatArray (with IEEE-754 edge values) stay unboxed.
+	stStr := STArrayNew()
+	if n := STArrayPushAll(StringArray([]string{"\ufeffhi", "a\U0001F600b"}), stStr); n != 2 {
+		t.Fatalf("StringArray pushAll len=%d, want 2", n)
+	}
+	if frozenStr := STArrayUnsafeFreeze(stStr); frozenStr.Type != TypeStringArray {
+		t.Fatalf("StringArray STArrayUnsafeFreeze Type=%d, want TypeStringArray (%d)", frozenStr.Type, TypeStringArray)
+	}
+
+	negZero := math.Copysign(0, -1)
+	stFlt := STArrayNew()
+	if n := STArrayPushAll(FloatArray([]float64{math.NaN(), negZero, math.Inf(1), math.Inf(-1)}), stFlt); n != 4 {
+		t.Fatalf("FloatArray pushAll len=%d, want 4", n)
+	}
+	frozenFlt := STArrayUnsafeFreeze(stFlt)
+	if frozenFlt.Type != TypeFloatArray {
+		t.Fatalf("FloatArray STArrayUnsafeFreeze Type=%d, want TypeFloatArray (%d)", frozenFlt.Type, TypeFloatArray)
+	}
+	fs := Float64Slice(frozenFlt)
+	if !math.IsNaN(fs[0]) || fs[1] != 0 || !math.Signbit(fs[1]) || !math.IsInf(fs[2], 1) || !math.IsInf(fs[3], -1) {
+		t.Fatalf("FloatArray pushAll failed to preserve IEEE-754 edge values: %v", fs)
+	}
+}
