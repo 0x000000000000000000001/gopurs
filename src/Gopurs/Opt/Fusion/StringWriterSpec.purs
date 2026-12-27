@@ -786,6 +786,34 @@ rewriteFuncBodyToWriter ctx unmutatedParams = case _ of
   dropUnusedPureStrAssigns :: Set String -> Array GoExpr -> Array GoExpr
   dropUnusedPureStrAssigns params xs = go [] xs
     where
+    trySinkIntoSingleBranch v bindStmts remStmts =
+      let
+        indices = Array.mapMaybe
+          (\(Tuple i s) -> if mentionsVar v s then Just i else Nothing)
+          (Array.mapWithIndex Tuple remStmts)
+      in case indices of
+        [ idx ] -> do
+          targetStmt <- Array.index remStmts idx
+          rewritten <- sinkIntoIf v bindStmts targetStmt
+          Array.updateAt idx rewritten remStmts
+        _ -> Nothing
+
+    sinkIntoIf v bindStmts = case _ of
+      GoIfElse cond yes no
+        | not (mentionsVar v cond) ->
+            let
+              inYes = Array.any (mentionsVar v) yes
+              inNo = Array.any (mentionsVar v) no
+            in
+              if inYes && not inNo then
+                Just (GoIfElse cond (dropUnusedPureStrAssigns params (bindStmts <> yes)) no)
+              else if inNo && not inYes then
+                Just (GoIfElse cond yes (dropUnusedPureStrAssigns params (bindStmts <> no)))
+              else Nothing
+      GoBlock [ single ] ->
+        map (\inner -> GoBlock [ inner ]) (sinkIntoIf v bindStmts single)
+      _ -> Nothing
+
     go prefix rem = case Array.uncons rem of
       Nothing -> prefix
       Just { head: stmt, tail: rest } -> case stmt of
@@ -795,11 +823,13 @@ rewriteFuncBodyToWriter ctx unmutatedParams = case _ of
                 Tuple afterDiscard tailRest = case Array.uncons rest of
                   Just { head: GoMutate "_" (GoVar u), tail: t2 } | u == v -> Tuple true t2
                   _ -> Tuple false rest
+                bindStmts = if afterDiscard then [ stmt, GoMutate "_" (GoVar v) ] else [ stmt ]
               in
                 if not (Array.any (mentionsVar v) tailRest) then
                   go prefix (if afterDiscard then tailRest else rest)
-                else
-                  go (Array.snoc prefix stmt) rest
+                else case trySinkIntoSingleBranch v bindStmts tailRest of
+                  Just sunkRest -> go prefix sunkRest
+                  Nothing -> go (Array.snoc prefix stmt) rest
         _ -> go (Array.snoc prefix stmt) rest
 
 -- ---- Core Expression Writer Emitter ----

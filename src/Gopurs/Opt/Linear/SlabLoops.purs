@@ -58,7 +58,7 @@ optimizeRecursive modNameStr workerName rslabName params resultType body
           slabCount = Array.length res.state.slabTypes
           sliceCount = Array.length res.state.sliceSlabTypes
         in
-          if slabCount + sliceCount < 1 || slabCount > 8 || sliceCount > 4 then
+          if slabCount + sliceCount < 1 || slabCount > 16 || sliceCount > 4 then
             Nothing
           else
             let
@@ -232,17 +232,75 @@ optimizeDecls modNameStr decls =
           else
             let
               helpers = collectAllocHelpers acc.claimed scc
+              pruneReachableAlloc keptSet =
+                let
+                  sccSet = Set.fromFoldable scc
+                  keptHelpers = Array.filter (\h -> Set.member h keptSet && not (Set.member h sccSet)) helpers
+                  seed = Set.fromFoldable (Array.filter (\h -> fromMaybe false (Map.lookup h directAllocMap)) keptHelpers)
+                  grow cur =
+                    let
+                      next1 = foldl
+                        (\s h ->
+                          if Set.member h s then s
+                          else
+                            let callees = case Map.lookup h eligibleMap of
+                                  Just fn -> collectDirectSyncCalleeFns eligibleMap fn.body
+                                  Nothing -> []
+                            in if Array.any (\c -> Set.member c s) callees then Set.insert h s else s)
+                        cur
+                        keptHelpers
+                      next2 = foldl
+                        (\s h ->
+                          if Set.member h s then
+                            foldl (flip Set.insert) s (fromMaybe [ h ] (Map.lookup h sccOf))
+                          else s)
+                        next1
+                        keptHelpers
+                    in if Set.size next2 == Set.size cur then cur else grow next2
+                  useful = grow seed
+                in Array.filter (\h -> Set.member h useful) keptHelpers
+              greedyExpand =
+                let
+                  capped = Array.take 16 helpers
+                  step gAcc h =
+                    if Set.member h gAcc.seen then gAcc
+                    else
+                      let
+                        grp = Array.filter (\m -> not (Set.member m gAcc.seen)) (fromMaybe [ h ] (Map.lookup h sccOf))
+                        candNames = gAcc.names <> grp
+                        candDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) candNames
+                      in case optimizeRecursiveGroup modNameStr candDecls of
+                        Just gRes ->
+                          { names: candNames
+                          , seen: foldl (flip Set.insert) gAcc.seen grp
+                          , best: Just gRes
+                          }
+                        Nothing ->
+                          gAcc { seen = foldl (flip Set.insert) gAcc.seen grp }
+                  res = foldl step { names: scc, seen: Set.fromFoldable scc, best: Nothing } capped
+                  pruned = pruneReachableAlloc (Set.fromFoldable res.names)
+                in
+                  if Array.null pruned then Nothing
+                  else if Array.length pruned + Array.length scc == Array.length res.names then res.best
+                  else optimizeRecursiveGroup modNameStr (Array.mapMaybe (\u -> Map.lookup u eligibleMap) (scc <> pruned))
               expandedNames =
-                if Array.null helpers || Array.length scc + Array.length helpers > 12 then scc
+                if Array.null helpers || Array.length scc + Array.length helpers > 24 then scc
                 else scc <> helpers
               expandedDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) expandedNames
               bareDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) scc
-              attempt = case optimizeRecursiveGroup modNameStr expandedDecls of
-                Just res -> Just res
-                Nothing ->
-                  if Array.length expandedNames > Array.length scc then
-                    optimizeRecursiveGroup modNameStr bareDecls
-                  else Nothing
+              attempt =
+                if Array.null helpers then
+                  optimizeRecursiveGroup modNameStr bareDecls
+                else if Array.length scc + Array.length helpers <= 24 then
+                  case optimizeRecursiveGroup modNameStr expandedDecls of
+                    Just res -> Just res
+                    Nothing -> case greedyExpand of
+                      Just res -> Just res
+                      Nothing -> optimizeRecursiveGroup modNameStr bareDecls
+                else
+                  case greedyExpand of
+                    Just res -> Just res
+                    Nothing -> optimizeRecursiveGroup modNameStr bareDecls
             in case attempt of
               Just res ->
                 { replacements: Map.union res.replacements acc.replacements
@@ -329,7 +387,7 @@ optimizeRecursiveGroup modNameStr fns = do
       slabCount = Array.length slabbed.state.slabTypes
       sliceCount = Array.length slabbed.state.sliceSlabTypes
     in
-      if slabCount + sliceCount < 1 || slabCount > 8 || sliceCount > 4 then
+      if slabCount + sliceCount < 1 || slabCount > 16 || sliceCount > 4 then
         Nothing
       else
         let
@@ -432,6 +490,11 @@ exprHasSlabAlloc = go
     GoConstructor _ _ _ _ -> true
     GoAssign _ (GoCall (GoVar "make") [ GoRaw { text }, _ ]) ->
       String.stripPrefix (Pattern "[]") text /= Nothing
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoCall (GoSelector (GoVar "gopurs_runtime") fn) elems ]
+      | (fn == "Array1" && Array.length elems == 1)
+        || (fn == "Array2" && Array.length elems == 2)
+        || (fn == "Array3" && Array.length elems == 3)
+        || (fn == "Array4" && Array.length elems == 4) -> true
     GoCall (GoFuncBlock [] body _) [] -> Array.any go body
     GoCall (GoFuncLit [] body ret _) [] -> Array.any go body || go ret
     GoFuncBlock _ _ _ -> false
