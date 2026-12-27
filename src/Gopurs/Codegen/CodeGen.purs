@@ -109,6 +109,7 @@ import Gopurs.Opt.Linear.LinearArraySnoc as LinearArraySnoc
 import Gopurs.Opt.Linear.OwnedArrayPipelines as OwnedArrayPipelines
 import Gopurs.Opt.Linear.LinearStringBuilder as LinearStringBuilder
 import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
+import Gopurs.Opt.Calls.ReboxOpt as ReboxOpt
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
 import Gopurs.Opt.Fusion.SliceProducerFusion as SliceProducerFusion
 import Gopurs.Opt.Linear.STArrayLoops as STArrayLoops
@@ -447,6 +448,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
                   } modNameStr
               # runWhen (hasAny (DeclFeatures.bitNativeArray .|. DeclFeatures.bitNativeArrayReturn)) (OwnedArrayPipelines.optimizeDecls modNameStr)
               # runWhen hasLoop SliceBce.optimizeDecls
+              # runWhen (not (Array.null reboxDecls)) (ReboxOpt.optimizeDecls modNameStr reboxDecls)
           finalizeDecls =
             if has DeclFeatures.bitRecord then Int32Loops.collapseDecls <<< map RecordReadGroups.declaration
             else Int32Loops.collapseDecls
