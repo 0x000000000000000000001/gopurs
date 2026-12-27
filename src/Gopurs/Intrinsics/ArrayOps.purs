@@ -31,7 +31,7 @@ import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTar
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
-import Gopurs.Ast.GoConversions (coerceGoExpr)
+import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
@@ -74,41 +74,49 @@ emitSlice translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     rS = translate (childContext context (Just Int)) nextId sArg
     rE = translate (childContext context (Just Int)) rS.nextId eArg
     rXs = translate (childContext context Nothing) rE.nextId xsArg
-  elemGoTy <- case rXs.exprType of
-    TypeNativeArray inner -> Just inner
-    _ -> Nothing
-  let
-    sfx = show rXs.nextId
-    srcVar = "sliceNat_src_" <> sfx
-    nVar = "sliceNat_n_" <> sfx
-    sVar = "sliceNat_s_" <> sfx
-    eVar = "sliceNat_e_" <> sfx
-    outVar = "sliceNat_out_" <> sfx
     sExpr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeInt64
     eExpr = coerceGoExpr codegenStateRef modNameStr rE.expr rE.exprType TypeInt64
-    sliceTy = TypeNativeArray elemGoTy
-    sliceTyStr = goTypeToStr sliceTy
-    bodyStmts =
-      [ GoAssign srcVar rXs.expr
-      , GoAssign nVar (GoCall (GoVar "len") [ GoVar srcVar ])
-      , GoAssign sVar (GoCall (GoVar "int") [ sExpr ])
-      , GoAssign eVar (GoCall (GoVar "int") [ eExpr ])
-      , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (rawGo (nVar <> " + " <> sVar)) ] []
-      , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (rawGo (nVar <> " + " <> eVar)) ] []
-      , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (GoInt 0) ] []
-      , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (GoInt 0) ] []
-      , GoIfElse (rawGo (sVar <> " > " <> nVar)) [ GoMutate sVar (GoVar nVar) ] []
-      , GoIfElse (rawGo (eVar <> " > " <> nVar)) [ GoMutate eVar (GoVar nVar) ] []
-      , GoIfElse (rawGo (sVar <> " >= " <> eVar)) [ GoReturn (rawGo (sliceTyStr <> "{}")) ] []
-      , GoAssign outVar (rawGo ("make(" <> sliceTyStr <> ", " <> eVar <> " - " <> sVar <> ")"))
-      , rawGo ("copy(" <> outVar <> ", " <> srcVar <> "[" <> sVar <> ":" <> eVar <> "])")
-      ]
-  pure
-    { stmts: rS.stmts <> rE.stmts <> rXs.stmts
-    , expr: GoCall (GoFuncLit [] bodyStmts (GoVar outVar) sliceTy) []
-    , exprType: sliceTy
-    , nextId: rXs.nextId + 1
-    }
+  case rXs.exprType of
+    TypeNativeArray elemGoTy ->
+      let
+        sfx = show rXs.nextId
+        srcVar = "sliceNat_src_" <> sfx
+        nVar = "sliceNat_n_" <> sfx
+        sVar = "sliceNat_s_" <> sfx
+        eVar = "sliceNat_e_" <> sfx
+        outVar = "sliceNat_out_" <> sfx
+        sliceTy = TypeNativeArray elemGoTy
+        sliceTyStr = goTypeToStr sliceTy
+        bodyStmts =
+          [ GoAssign srcVar rXs.expr
+          , GoAssign nVar (GoCall (GoVar "len") [ GoVar srcVar ])
+          , GoAssign sVar (GoCall (GoVar "int") [ sExpr ])
+          , GoAssign eVar (GoCall (GoVar "int") [ eExpr ])
+          , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (rawGo (nVar <> " + " <> sVar)) ] []
+          , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (rawGo (nVar <> " + " <> eVar)) ] []
+          , GoIfElse (rawGo (sVar <> " < 0")) [ GoMutate sVar (GoInt 0) ] []
+          , GoIfElse (rawGo (eVar <> " < 0")) [ GoMutate eVar (GoInt 0) ] []
+          , GoIfElse (rawGo (sVar <> " > " <> nVar)) [ GoMutate sVar (GoVar nVar) ] []
+          , GoIfElse (rawGo (eVar <> " > " <> nVar)) [ GoMutate eVar (GoVar nVar) ] []
+          , GoIfElse (rawGo (sVar <> " >= " <> eVar)) [ GoReturn (rawGo (sliceTyStr <> "{}")) ] []
+          , GoAssign outVar (rawGo ("make(" <> sliceTyStr <> ", " <> eVar <> " - " <> sVar <> ")"))
+          , rawGo ("copy(" <> outVar <> ", " <> srcVar <> "[" <> sVar <> ":" <> eVar <> "])")
+          ]
+      in
+        pure
+          { stmts: rS.stmts <> rE.stmts <> rXs.stmts
+          , expr: GoCall (GoFuncLit [] bodyStmts (GoVar outVar) sliceTy) []
+          , exprType: sliceTy
+          , nextId: rXs.nextId + 1
+          }
+    _ ->
+      pure
+        { stmts: rS.stmts <> rE.stmts <> rXs.stmts
+        , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySliceValue")
+            [ sExpr, eExpr, boxGoExpr codegenStateRef modNameStr rXs.expr rXs.exprType ]
+        , exprType: TypeValue
+        , nextId: rXs.nextId
+        }
 
 isCanonicalMaybeJust :: TcoExpr -> Boolean
 isCanonicalMaybeJust expr = case unwrapTcoExpr expr of

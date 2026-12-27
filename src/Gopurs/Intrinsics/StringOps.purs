@@ -603,25 +603,61 @@ emitToCodePointArray translate context@{ codegenStateRef, modNameStr } nextId fn
     , nextId: rs.nextId
     }
 
+matchArraySliceArg :: TcoExpr -> Maybe { sArg :: TcoExpr, eArg :: TcoExpr, xsArg :: TcoExpr }
+matchArraySliceArg expr = case unwrapTcoExpr expr of
+  UncurriedApp fn [ sArg, eArg, xsArg ]
+    | named "Data.Array" "sliceImpl" fn || named "Data.Array" "slice" fn ->
+        Just { sArg, eArg, xsArg }
+  _ ->
+    let Tuple fn spine = collectGoSpine expr
+    in case getGoSpineArgs spine of
+      [ sArg, eArg, xsArg ]
+        | named "Data.Array" "slice" fn || named "Data.Array" "sliceImpl" fn ->
+            Just { sArg, eArg, xsArg }
+      _ -> Nothing
+
 emitFromCodePointArray :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitFromCodePointArray translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   guard (named "Data.String.CodePoints" "fromCodePointArray" fn)
   arrArg <- case args of
     [ a ] -> Just a
     _ -> Nothing
-  let
-    ra = translate (childContext context Nothing) nextId arrArg
-    callExpr = case ra.exprType of
-      TypeNativeArray TypeInt64 ->
-        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArray") [ ra.expr ]
-      _ ->
-        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArrayValue") [ boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType ]
-  pure
-    { stmts: ra.stmts
-    , expr: callExpr
-    , exprType: TypeString
-    , nextId: ra.nextId
-    }
+  case matchArraySliceArg arrArg of
+    Just { sArg, eArg, xsArg } ->
+      let
+        rS = translate (childContext context (Just Int)) nextId sArg
+        rE = translate (childContext context (Just Int)) rS.nextId eArg
+        rXs = translate (childContext context Nothing) rE.nextId xsArg
+        sInt = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeInt64
+        eInt = coerceGoExpr codegenStateRef modNameStr rE.expr rE.exprType TypeInt64
+        callExpr = case rXs.exprType of
+          TypeNativeArray TypeInt64 ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArraySliceInt64") [ rXs.expr, sInt, eInt ]
+          _ ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArraySliceValue")
+              [ boxGoExpr codegenStateRef modNameStr rXs.expr rXs.exprType, sInt, eInt ]
+      in
+        pure
+          { stmts: rS.stmts <> rE.stmts <> rXs.stmts
+          , expr: callExpr
+          , exprType: TypeString
+          , nextId: rXs.nextId
+          }
+    Nothing ->
+      let
+        ra = translate (childContext context Nothing) nextId arrArg
+        callExpr = case ra.exprType of
+          TypeNativeArray TypeInt64 ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArray") [ ra.expr ]
+          _ ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArrayValue") [ boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType ]
+      in
+        pure
+          { stmts: ra.stmts
+          , expr: callExpr
+          , exprType: TypeString
+          , nextId: ra.nextId
+          }
 
 emitContainsCU :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitContainsCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do

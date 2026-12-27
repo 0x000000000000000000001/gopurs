@@ -454,7 +454,7 @@ sbOnlyWritesAndFinalizes sbVar = check
     GoMutate "_" (GoPrefixOp "&" (GoVar v)) | v == sbVar -> true
     GoCall (GoSelector (GoVar v) m) args
       | v == sbVar ->
-          ((m == "WriteString" || m == "WriteByte" || m == "Write" || m == "WriteInt") && Array.all check args)
+          ((m == "WriteString" || m == "WriteByte" || m == "Write" || m == "WriteInt" || m == "WriteNumber" || isWriteCodePointMethod m) && Array.all check args)
             || ((m == "String" || m == "Finish") && Array.null args)
     GoVar v -> v /= sbVar
     GoAssign k e -> k /= sbVar && check e
@@ -827,6 +827,8 @@ emitWriteExpr ctx localDefs expr = case expr of
   GoCall (GoVar fnVar) [ arg ]
     | Just (LocalStrClosure param paramTy bodyStmts) <- Map.lookup fnVar localDefs ->
         emitInlinedClosureWrite ctx (Map.delete param (Map.delete fnVar localDefs)) param paramTy bodyStmts arg
+  _ | Just cpw <- matchFromCodePointArrayWrite expr ->
+      [ GoCall (GoSelector (GoVar ctx.sbVar) cpw.method) cpw.args ]
   _ -> case matchJoinWithMap expr of
     Just { sepExpr, mapStmts, resVar } ->
       case rewriteArrayMapToWriter ctx localDefs sepExpr resVar mapStmts of
@@ -1045,6 +1047,36 @@ calleeName = case _ of
   GoRef (LocalReference name) -> Just name
   GoVar name -> Just name
   _ -> Nothing
+
+matchFromCodePointArrayWrite :: GoExpr -> Maybe { method :: String, args :: Array GoExpr }
+matchFromCodePointArrayWrite = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fn) args -> case fn of
+    "StringFromCodePointArray" -> Just { method: "WriteCodePointArray", args }
+    "StringFromCodePointArrayInt32" -> Just { method: "WriteCodePointArrayInt32", args }
+    "StringFromCodePointArrayBytes" -> Just { method: "WriteCodePointArrayBytes", args }
+    "StringFromCodePointArrayValues" -> Just { method: "WriteCodePointArrayValues", args }
+    "StringFromCodePointArrayValue" -> Just { method: "WriteCodePointArrayValue", args }
+    "StringFromCodePointArraySliceInt64" -> Just { method: "WriteCodePointSliceInt64", args }
+    "StringFromCodePointArraySliceInt32" -> Just { method: "WriteCodePointSliceInt32", args }
+    "StringFromCodePointArraySliceBytes" -> Just { method: "WriteCodePointSliceBytes", args }
+    "StringFromCodePointArraySliceValues" -> Just { method: "WriteCodePointSliceValues", args }
+    "StringFromCodePointArraySliceValue" -> Just { method: "WriteCodePointSliceValue", args }
+    _ -> Nothing
+  _ -> Nothing
+
+isWriteCodePointMethod :: String -> Boolean
+isWriteCodePointMethod = case _ of
+  "WriteCodePointArray" -> true
+  "WriteCodePointArrayInt32" -> true
+  "WriteCodePointArrayBytes" -> true
+  "WriteCodePointArrayValues" -> true
+  "WriteCodePointArrayValue" -> true
+  "WriteCodePointSliceInt64" -> true
+  "WriteCodePointSliceInt32" -> true
+  "WriteCodePointSliceBytes" -> true
+  "WriteCodePointSliceValues" -> true
+  "WriteCodePointSliceValue" -> true
+  _ -> false
 
 asciiByteOfLit :: String -> Maybe Int
 asciiByteOfLit s = case SCU.toCharArray s of
@@ -1995,7 +2027,7 @@ rewriteBuilderExpr writerMap optWriterMap sbVars = rwExpr
     GoCall fn [ _ ] | calleeName fn == Just "Data_Show_ShowIntImpl" -> true
     GoCall fn [ _ ] | calleeName fn == Just "Data_Show_ShowNumberImpl" -> true
     GoCall fn _ | Just nm <- calleeName fn, Map.member nm writerMap -> true
-    _ -> false
+    other -> isJust (matchFromCodePointArrayWrite other)
 
   -- Fuse single and paired `Call_Opt` calls feeding directly into a StringBuilder.
   fuseWriteOpts :: Array GoExpr -> Array GoExpr
@@ -2054,7 +2086,7 @@ rewriteBuilderExpr writerMap optWriterMap sbVars = rwExpr
 
   isSbWriteStmt sbName = case _ of
     GoCall (GoSelector (GoVar v) m) _
-      | v == sbName && (m == "WriteString" || m == "WriteByte" || m == "WriteInt" || m == "WriteNumber" || m == "WriteJoinWith" || m == "WriteJoinWithValue") ->
+      | v == sbName && (m == "WriteString" || m == "WriteByte" || m == "WriteInt" || m == "WriteNumber" || m == "WriteJoinWith" || m == "WriteJoinWithValue" || isWriteCodePointMethod m) ->
           true
     GoCall fn args
       | Just nm <- calleeName fn

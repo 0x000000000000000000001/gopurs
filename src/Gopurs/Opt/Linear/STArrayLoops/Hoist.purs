@@ -304,8 +304,8 @@ rewriteSliceChecks resolveRoot hoistMap = go
   where
   refreshInt32Stmts = Array.mapMaybe
     (\(Tuple (Tuple root sliceFn) hVar) ->
-      if sliceFn == "gopurs_runtime.STArrayInt32s" then
-        Just (rawGo (hVar <> " = gopurs_runtime.STArrayInt32s(" <> root <> ")"))
+      if sliceFn == "gopurs_runtime.STArrayInt32s" || sliceFn == "gopurs_runtime.STArrayBytes" then
+        Just (rawGo (hVar <> " = " <> sliceFn <> "(" <> root <> ")"))
       else Nothing)
     (Map.toUnfoldable hoistMap :: Array (Tuple (Tuple String String) String))
 
@@ -320,7 +320,11 @@ rewriteSliceChecks resolveRoot hoistMap = go
               let
                 newCond = case site.int32ValVar of
                   Nothing -> rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> "))")
-                  Just valV -> rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> ")) && int64(int32(" <> valV <> ")) == " <> valV)
+                  Just valV ->
+                    if site.sliceFn == "gopurs_runtime.STArrayBytes" then
+                      rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> ")) && uint64(" <> valV <> ") <= 255")
+                    else
+                      rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> ")) && int64(int32(" <> valV <> ")) == " <> valV)
                 yes' = map (replaceSliceVar site.slVar hVar <<< go) yes
                 no' = case site.int32ValVar of
                   Nothing -> map go no

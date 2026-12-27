@@ -253,7 +253,7 @@ collectSliceSites = Array.concatMap go
     GoIfElse (GoRaw { text }) yes no ->
       case matchSliceCond text of
         Just site ->
-          let noRec = if site.sliceFn == "gopurs_runtime.STArrayInt32s" then unwrapInt64Else no else no
+          let noRec = if site.sliceFn == "gopurs_runtime.STArrayInt32s" || site.sliceFn == "gopurs_runtime.STArrayBytes" then unwrapInt64Else no else no
           in [ site ] <> Array.concatMap go yes <> Array.concatMap go noRec
         Nothing -> Array.concatMap go yes <> Array.concatMap go no
     GoIfElse _ yes no -> Array.concatMap go yes <> Array.concatMap go no

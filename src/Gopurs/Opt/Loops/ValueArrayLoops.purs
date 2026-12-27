@@ -401,6 +401,16 @@ verifyInt64Expr localFnNames externalValArrs aliases = go
       case extractAliasVar aliases arg of
         Just _ -> { ok: true, rangeCount: 1, deps: [] }
         Nothing -> go arg
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArray") [ arg ] ->
+      case extractAliasVar aliases arg of
+        Just _ -> { ok: true, rangeCount: 1, deps: [] }
+        Nothing -> go arg
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArraySliceInt64") [ arrArg, loArg, hiArg ] ->
+      case extractAliasVar aliases arrArg of
+        Just _ ->
+          let r = viMerge (go loArg) (go hiArg)
+          in r { rangeCount = r.rangeCount + 1 }
+        Nothing -> viMerge (go arrArg) (viMerge (go loArg) (go hiArg))
     GoCall (GoRef (SymbolReference sym)) args ->
       let
         hits = Array.mapMaybe
@@ -716,7 +726,7 @@ buildCompanions targets externalValArrs fn target spec = case Map.lookup spec.pa
             , params: replaceParamType (TypeNativeArray (TypeInterface "byte"))
             , result: fn.result
             , body: (rewriteExpr targets externalValArrs
-                (rewriteInt64Body (resolveDepSym "_u8") "[]byte" aliases
+                (rewriteInt64Body (resolveDepSym "_u8") "Bytes" "[]byte" aliases
                   (\srcVar idxVar elemVar loopStmts ->
                     GoForRange (idxVar <> ", _va_v8 := range " <> srcVar)
                       ((if elemVar == "_" then [] else [ GoAssign elemVar (GoCall (GoVar "int64") [ GoVar "_va_v8" ]) ]) <> loopStmts))
@@ -728,7 +738,7 @@ buildCompanions targets externalValArrs fn target spec = case Map.lookup spec.pa
             , params: replaceParamType (TypeNativeArray (TypeInterface "int32"))
             , result: fn.result
             , body: (rewriteExpr targets externalValArrs
-                (rewriteInt64Body (resolveDepSym "_i32") "[]int32" aliases
+                (rewriteInt64Body (resolveDepSym "_i32") "Int32" "[]int32" aliases
                   (\srcVar idxVar elemVar loopStmts ->
                     GoForRange (idxVar <> ", _va_v32 := range " <> srcVar)
                       ((if elemVar == "_" then [] else [ GoAssign elemVar (GoCall (GoVar "int64") [ GoVar "_va_v32" ]) ]) <> loopStmts))
@@ -740,7 +750,7 @@ buildCompanions targets externalValArrs fn target spec = case Map.lookup spec.pa
             , params: replaceParamType (TypeNativeArray TypeValue)
             , result: fn.result
             , body: (rewriteExpr targets externalValArrs
-                (rewriteInt64Body (resolveDepSym "_val") "[]gopurs_runtime.Value" aliases
+                (rewriteInt64Body (resolveDepSym "_val") "Values" "[]gopurs_runtime.Value" aliases
                   (\srcVar idxVar elemVar loopStmts ->
                     GoForRange (idxVar <> ", _va_vv := range " <> srcVar)
                       ((if elemVar == "_" then [] else [ GoAssign elemVar (GoSelector (GoVar "_va_vv") "IntVal") ]) <> loopStmts))
@@ -877,12 +887,13 @@ buildCompanions targets externalValArrs fn target spec = case Map.lookup spec.pa
 rewriteInt64Body
   :: (GoSymbol -> Int -> Maybe GoSymbol)
   -> String
+  -> String
   -> Set String
   -> (String -> String -> String -> Array GoExpr -> GoExpr)
   -> (String -> GoExpr -> GoExpr)
   -> GoExpr
   -> GoExpr
-rewriteInt64Body resolveDepSym sliceTyStr aliases mkLoop mkIndex = goExpr
+rewriteInt64Body resolveDepSym cpTierSuffix sliceTyStr aliases mkLoop mkIndex = goExpr
   where
   goExpr = case _ of
     GoRaw { text }
@@ -895,6 +906,12 @@ rewriteInt64Body resolveDepSym sliceTyStr aliases mkLoop mkIndex = goExpr
     GoCall (GoVar "len") [ arg ]
       | Just a <- extractAliasVar aliases arg ->
           GoCall (GoVar "len") [ GoVar a ]
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArray") [ arg ]
+      | Just a <- extractAliasVar aliases arg ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") ("StringFromCodePointArray" <> cpTierSuffix)) [ GoVar a ]
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArraySliceInt64") [ arrArg, loArg, hiArg ]
+      | Just a <- extractAliasVar aliases arrArg ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") ("StringFromCodePointArraySlice" <> cpTierSuffix)) [ GoVar a, goExpr loArg, goExpr hiArg ]
     GoCall (GoRef (SymbolReference sym)) args ->
       let
         hits = Array.mapMaybe

@@ -2,6 +2,7 @@ package gopurs_runtime
 
 import (
 	"bytes"
+	"encoding/binary"
 	"math"
 	"slices"
 	"sync"
@@ -738,16 +739,66 @@ func fillByteRuntime(dst []byte, val byte) {
 func widenByteToInt64Runtime(dst []int64, src []byte) {
 	n := len(src)
 	i := 0
-	for ; i+4 <= n; i += 4 {
-		s := src[i : i+4 : i+4]
-		d := dst[i : i+4 : i+4]
-		d[0] = int64(s[0])
-		d[1] = int64(s[1])
-		d[2] = int64(s[2])
-		d[3] = int64(s[3])
+	for ; i+8 <= n; i += 8 {
+		u := binary.LittleEndian.Uint64(src[i : i+8])
+		d := dst[i : i+8 : i+8]
+		d[0] = int64(u & 0xff)
+		d[1] = int64((u >> 8) & 0xff)
+		d[2] = int64((u >> 16) & 0xff)
+		d[3] = int64((u >> 24) & 0xff)
+		d[4] = int64((u >> 32) & 0xff)
+		d[5] = int64((u >> 40) & 0xff)
+		d[6] = int64((u >> 48) & 0xff)
+		d[7] = int64(u >> 56)
 	}
 	for ; i < n; i++ {
 		dst[i] = int64(src[i])
+	}
+}
+
+// ArraySliceValue implements Data.Array.slice on boxed Value arrays while
+// preserving compact representations (TypeByteArray, TypeInt32Array,
+// TypeIntArray, TypeStringArray, TypeFloatArray) with exact ECMAScript bounds.
+func ArraySliceValue(start, end int64, arr Value) Value {
+	n := ArrayLength(arr)
+	s, e := normalizeSliceBounds(n, start, end)
+	if s >= e {
+		if arr.Type == TypeByteArray {
+			return ByteArray(nil)
+		}
+		return Array(nil)
+	}
+	switch arr.Type {
+	case TypeByteArray:
+		src := ByteSlice(arr)
+		out := make([]byte, e-s)
+		copy(out, src[s:e])
+		return ByteArray(out)
+	case TypeInt32Array:
+		src := Int32Slice(arr)
+		out := make([]int32, e-s)
+		copy(out, src[s:e])
+		return Int32Array(out)
+	case TypeIntArray:
+		src := Int64Slice(arr)
+		out := make([]int64, e-s)
+		copy(out, src[s:e])
+		return IntArrayRaw(out)
+	case TypeStringArray:
+		src := StringSlice(arr)
+		out := make([]string, e-s)
+		copy(out, src[s:e])
+		return StringArray(out)
+	case TypeFloatArray:
+		src := Float64Slice(arr)
+		out := make([]float64, e-s)
+		copy(out, src[s:e])
+		return FloatArray(out)
+	default:
+		src := ArrayValues(arr)
+		out := make([]Value, e-s)
+		copy(out, src[s:e])
+		return Array(out)
 	}
 }
 

@@ -270,8 +270,12 @@ refineProvenInt32Factories modNameStr allAnalyzedFns analyses fnDataMap reachByF
           nodePokesOk (Tuple fnName r) =
             case Map.lookup fnName analyses >>= \a -> Map.lookup r a.usage of
               Just u ->
-                not u.hasFreeze
-                  && Array.all (\pv -> Set.member pv (fromMaybe Set.empty (Map.lookup fnName proven.provenVars))) u.pokeValVars
+                Array.all (\pv -> Set.member pv (fromMaybe Set.empty (Map.lookup fnName proven.provenVars))) u.pokeValVars
+              Nothing -> false
+
+          nodeHasFreeze (Tuple fnName r) =
+            case Map.lookup fnName analyses >>= \a -> Map.lookup r a.usage of
+              Just u -> u.hasFreeze
               Nothing -> false
 
           facOk k@(Tuple fnName _) =
@@ -283,7 +287,13 @@ refineProvenInt32Factories modNameStr allAnalyzedFns analyses fnDataMap reachByF
                     FacRangeInt lo hi -> exprOk fnName lo && exprOk fnName hi
                     _ -> false
                   reach = fromMaybe Set.empty (Map.lookup k reachByFac)
-                  allReachOk = Array.all nodePokesOk (Set.toUnfoldable reach :: Array (Tuple String String))
+                  reachArr = Set.toUnfoldable reach :: Array (Tuple String String)
+                  -- Keep constant GoCachedValue CAF lookup tables as []int64 so
+                  -- repeated BorrowIntArray calls stay zero-copy; allow runtime-
+                  -- allocated non-CAF frozen STArrays to stay compact []int32.
+                  isCachedFac = String.stripPrefix (Pattern "__cached__:") fnName /= Nothing
+                  freezeOk = not isCachedFac || not (Array.any nodeHasFreeze reachArr)
+                  allReachOk = freezeOk && Array.all nodePokesOk reachArr
                   localSwapsIn = case Map.lookup fnName analyses >>= \a -> Map.lookup (snd k) a.usage of
                     Just u -> Array.all (\sw -> Set.member (Tuple fnName sw) candFacs) (Set.toUnfoldable u.swappedWith :: Array String)
                     Nothing -> false

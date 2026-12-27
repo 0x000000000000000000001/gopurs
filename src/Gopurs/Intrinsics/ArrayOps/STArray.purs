@@ -686,7 +686,7 @@ emitLetBindST translate context nextId actionIdent actionLevel factory body =
           guard (not (usesLocalST actionIdent actionLevel continuation))
           emitBindST translate targetCtx nextId resIdent resLevel factory continuation
         UncurriedEffectApp thawFn [ arg ]
-          | named "Data.Array.ST" "thawImpl" thawFn
+          | named "Data.Array.ST" "thawImpl" thawFn || named "Data.Array.ST" "unsafeThawImpl" thawFn
           , case unwrapTcoExpr arg of
               Local ident level -> ident == actionIdent && level == actionLevel
               _ -> false
@@ -946,7 +946,10 @@ emitBindSTGeneral translate context@{ codegenStateRef, depth, modNameStr, bound 
           originalName = localId mbIdent lvl
           name = originalName <> "_" <> show nextId
           newBound = Map.insert originalName { name, goType: resultGoTy } bound
-          contRes = runSTContinuation translate context newBound context.localExprTypes contNextId continuation
+          newLocalExprTypes = case DirectEffects.effectInnerType (getExprType binding) of
+            Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+            Nothing -> context.localExprTypes
+          contRes = runSTContinuation translate context newBound newLocalExprTypes contNextId continuation
         in
           contRes { stmts = prefixStmts <> StmtLeaf (GoAssign name resultExpr) <> contRes.stmts }
       stripDefer (TcoExpr a syn) = case unwrapTcoExpr (TcoExpr a syn) of

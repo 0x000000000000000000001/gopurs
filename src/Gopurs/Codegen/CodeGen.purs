@@ -87,6 +87,7 @@ import Gopurs.Codegen.ModuleDeclarations as ModuleDeclarations
 import Gopurs.Opt.Linear.OwnedListLoops as OwnedListLoops
 import Gopurs.Opt.Loops.CharCodeLoops as CharCodeLoops
 import Gopurs.Opt.Fusion.ListProducerFusion as ListProducerFusion
+import Gopurs.Opt.Fusion.STCodePointBuilderFusion as STCodePointBuilderFusion
 import Gopurs.Opt.Fusion.STStringBuilderFusion as STStringBuilderFusion
 import Gopurs.Opt.Fusion.StringWriterSpec as StringWriterSpec
 import Gopurs.Opt.Loops.Int32Loops as Int32Loops
@@ -407,6 +408,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen (has DeclFeatures.bitOrdMap) LinearOrdMapOwned.hoistShortStrMemberDecls
               # runWhen (has DeclFeatures.bitSTRef) LocalSTRefs.optimizeDecls
               # runWhen (has DeclFeatures.bitSTArray && has DeclFeatures.bitJoinWith) (STStringBuilderFusion.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitFromCodePointArray) (STCodePointBuilderFusion.optimizeDecls modNameStr)
           swRes =
             if hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith) then
               StringWriterSpec.optimizeDeclsWith modNameStr externalWriters preWriterDecls

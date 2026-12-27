@@ -1083,7 +1083,7 @@ func StringFromCharArrayValue(v Value) string {
 
 // StringToCodePointArray decodes a PureScript UTF-8 / WTF-8 string into an
 // owned []int64 slice of Unicode code points, matching Data.String.CodePoints.toCodePointArray
-// with a single-pass mixed ASCII+UTF-8 8-byte SWAR stride and zero append growth.
+// with a single-pass ASCII-first 8-byte SWAR fast path and single-allocation mixed UTF-8 fallback.
 func StringToCodePointArray(s string) []int64 {
 	n := len(s)
 	if n == 0 {
@@ -1091,7 +1091,37 @@ func StringToCodePointArray(s string) []int64 {
 	}
 	out := make([]int64, n)
 	bs := unsafe.Slice(unsafe.StringData(s), n)
-	i, w := 0, 0
+	i := 0
+	for i+8 <= n {
+		u := binary.LittleEndian.Uint64(bs[i:])
+		if u&0x8080808080808080 != 0 {
+			return stringToCodePointArrayMixed(out, bs, i)
+		}
+		dst := out[i : i+8 : i+8]
+		dst[0] = int64(u & 0xff)
+		dst[1] = int64((u >> 8) & 0xff)
+		dst[2] = int64((u >> 16) & 0xff)
+		dst[3] = int64((u >> 24) & 0xff)
+		dst[4] = int64((u >> 32) & 0xff)
+		dst[5] = int64((u >> 40) & 0xff)
+		dst[6] = int64((u >> 48) & 0xff)
+		dst[7] = int64(u >> 56)
+		i += 8
+	}
+	for ; i < n; i++ {
+		b0 := bs[i]
+		if b0 >= utf8.RuneSelf {
+			return stringToCodePointArrayMixed(out, bs, i)
+		}
+		out[i] = int64(b0)
+	}
+	return out
+}
+
+//go:noinline
+func stringToCodePointArrayMixed(out []int64, bs []byte, i int) []int64 {
+	n := len(bs)
+	w := i
 	for i < n {
 		for i+8 <= n && w+8 <= n {
 			u := binary.LittleEndian.Uint64(bs[i:])
@@ -1290,6 +1320,39 @@ func stringFromCodePointArrayBytesSlow(cps []byte, start int) string {
 	return unsafe.String(unsafe.SliceData(out), len(out))
 }
 
+// StringFromCodePointArrayInt32 encodes a []int32 slice of Unicode code points.
+func StringFromCodePointArrayInt32(cps []int32) string {
+	return stringFromCodePointArrayInt32(cps)
+}
+
+// StringFromCodePointArrayBytes encodes a []byte slice of Unicode code points.
+func StringFromCodePointArrayBytes(cps []byte) string {
+	return stringFromCodePointArrayBytes(cps)
+}
+
+// StringFromCodePointArrayValues encodes a []Value slice of boxed CodePoints.
+func StringFromCodePointArrayValues(vals []Value) string {
+	n := len(vals)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	for i, elem := range vals {
+		cp := elem.IntVal
+		if uint64(cp) < 0x80 {
+			buf[i] = byte(cp)
+			continue
+		}
+		out := make([]byte, i, n+16)
+		copy(out, buf[:i])
+		for j := i; j < n; j++ {
+			out = appendCodePointUTF8(out, vals[j].IntVal)
+		}
+		return unsafe.String(unsafe.SliceData(out), len(out))
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
 // StringFromCodePointArrayValue encodes a boxed Array CodePoint directly to a
 // Go string without widening TypeByteArray/TypeInt32Array to []int64 or
 // allocating []int64 from boxed TypeArray.
@@ -1311,26 +1374,102 @@ func StringFromCodePointArrayValue(v Value) string {
 		}
 		return StringFromCodePointArray(Int64Slice(v))
 	}
-	vals := ArrayValues(v)
-	n := len(vals)
-	if n == 0 {
+	return StringFromCodePointArrayValues(ArrayValues(v))
+}
+
+func normalizeSliceBounds(n int, start, end int64) (int, int) {
+	if n <= 0 {
+		return 0, 0
+	}
+	n64 := int64(n)
+	s := start
+	if s < 0 {
+		if s < -n64 {
+			s = 0
+		} else {
+			s += n64
+		}
+	} else if s > n64 {
+		s = n64
+	}
+	e := end
+	if e < 0 {
+		if e < -n64 {
+			e = 0
+		} else {
+			e += n64
+		}
+	} else if e > n64 {
+		e = n64
+	}
+	if s >= e {
+		return 0, 0
+	}
+	return int(s), int(e)
+}
+
+// StringFromCodePointArraySliceInt64 fuses fromCodePointArray (Array.slice start end cps)
+// without allocating an intermediate []int64 slice copy.
+func StringFromCodePointArraySliceInt64(cps []int64, start, end int64) string {
+	s, e := normalizeSliceBounds(len(cps), start, end)
+	if s >= e {
 		return ""
 	}
-	buf := make([]byte, n)
-	for i, elem := range vals {
-		cp := elem.IntVal
-		if uint64(cp) < 0x80 {
-			buf[i] = byte(cp)
-			continue
-		}
-		out := make([]byte, i, n+16)
-		copy(out, buf[:i])
-		for j := i; j < n; j++ {
-			out = appendCodePointUTF8(out, vals[j].IntVal)
-		}
-		return unsafe.String(unsafe.SliceData(out), len(out))
+	return StringFromCodePointArray(cps[s:e])
+}
+
+// StringFromCodePointArraySliceInt32 fuses fromCodePointArray (Array.slice start end cps)
+// on compact []int32 slices with zero intermediate slice allocation.
+func StringFromCodePointArraySliceInt32(cps []int32, start, end int64) string {
+	s, e := normalizeSliceBounds(len(cps), start, end)
+	if s >= e {
+		return ""
 	}
-	return unsafe.String(unsafe.SliceData(buf), n)
+	return stringFromCodePointArrayInt32(cps[s:e])
+}
+
+// StringFromCodePointArraySliceBytes fuses fromCodePointArray (Array.slice start end cps)
+// on compact []byte slices: pure ASCII slices compile to a single string(cps[s:e]) copy.
+func StringFromCodePointArraySliceBytes(cps []byte, start, end int64) string {
+	s, e := normalizeSliceBounds(len(cps), start, end)
+	if s >= e {
+		return ""
+	}
+	return stringFromCodePointArrayBytes(cps[s:e])
+}
+
+// StringFromCodePointArraySliceValues fuses fromCodePointArray (Array.slice start end vals)
+// on boxed []Value slices with zero intermediate slice allocation.
+func StringFromCodePointArraySliceValues(vals []Value, start, end int64) string {
+	s, e := normalizeSliceBounds(len(vals), start, end)
+	if s >= e {
+		return ""
+	}
+	return StringFromCodePointArrayValues(vals[s:e])
+}
+
+// StringFromCodePointArraySliceValue fuses fromCodePointArray (Array.slice start end v)
+// across TypeByteArray, TypeInt32Array, TypeIntArray, and boxed TypeArray with
+// zero intermediate array allocation.
+func StringFromCodePointArraySliceValue(v Value, start, end int64) string {
+	switch v.Type {
+	case TypeByteArray:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return StringFromCodePointArraySliceBytes(ByteSlice(v), start, end)
+	case TypeInt32Array:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return StringFromCodePointArraySliceInt32(Int32Slice(v), start, end)
+	case TypeIntArray:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return StringFromCodePointArraySliceInt64(Int64Slice(v), start, end)
+	}
+	return StringFromCodePointArraySliceValues(ArrayValues(v), start, end)
 }
 
 // StringJoinWith joins a native []string with sep without computing UTF-16

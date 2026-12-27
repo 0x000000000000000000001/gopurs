@@ -31,6 +31,7 @@ module Gopurs.Codegen.DeclFeatures
   , bitEqFn
   , bitIfElse
   , bitSTRef
+  , bitFromCodePointArray
   ) where
 
 import Prelude
@@ -120,6 +121,9 @@ bitIfElse = 4194304
 bitSTRef :: Int
 bitSTRef = 8388608
 
+bitFromCodePointArray :: Int
+bitFromCodePointArray = 16777216
+
 hasFeature :: DeclFeatures -> Int -> Boolean
 hasFeature mask bit = (mask .&. bit) /= 0
 
@@ -188,11 +192,12 @@ scanName acc name =
     a5 = if (a4 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") name || String.contains (Pattern "CharToEnum") name || String.contains (Pattern "StringIsASCII") name || String.contains (Pattern "DecodeCodeUnit") name || String.contains (Pattern "StringUncons") name) then a4 .|. bitCharCode else a4
     a6 = if (a5 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") name then a5 .|. bitAllInt32 else a5
     a7 = if (a6 .&. bitSTRef) == 0 && (name == "NewSTRef" || name == "Bool") then a6 .|. bitSTRef else a6
+    a8 = if (a7 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") name then a7 .|. bitFromCodePointArray else a7
   in
-    if (a7 .&. bitApply) == 0 && name == "Apply" then a7 .|. bitApply else a7
+    if (a8 .&. bitApply) == 0 && name == "Apply" then a8 .|. bitApply else a8
 
 rawBitsMask :: Int
-rawBitsMask = bitSTArray .|. bitOrdMap .|. bitRecord .|. bitStructValue .|. bitJoinWith .|. bitConcatString .|. bitApply .|. bitCharCode .|. bitBoxMaybeRaw .|. bitAllInt32
+rawBitsMask = bitSTArray .|. bitOrdMap .|. bitRecord .|. bitStructValue .|. bitJoinWith .|. bitConcatString .|. bitApply .|. bitCharCode .|. bitBoxMaybeRaw .|. bitAllInt32 .|. bitFromCodePointArray
 
 scanRaw :: Int -> String -> Int
 scanRaw acc text
@@ -208,8 +213,9 @@ scanRaw acc text
         a6 = if (a5 .&. bitApply) == 0 && String.contains (Pattern "Apply(") text then a5 .|. bitApply else a5
         a7 = if (a6 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") text || String.contains (Pattern "CharToEnum") text || String.contains (Pattern "StringIsASCII") text || String.contains (Pattern "DecodeCodeUnit") text || String.contains (Pattern "StringUncons") text) then a6 .|. bitCharCode else a6
         a8 = if (a7 .&. bitBoxMaybeRaw) == 0 && String.contains (Pattern "Constructor_Data_Maybe_Just[") text then a7 .|. bitBoxMaybeRaw else a7
+        a9 = if (a8 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") text then a8 .|. bitFromCodePointArray else a8
       in
-        if (a8 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") text then a8 .|. bitAllInt32 else a8
+        if (a9 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") text then a9 .|. bitAllInt32 else a9
 
 scanExpr :: Int -> GoExpr -> Int
 scanExpr acc expr =
