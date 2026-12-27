@@ -446,7 +446,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen hasLoop (SimdLoops.optimizeDecls modNameStr)
               # AdtMicroOpts.optimizeDeclsWith
                   { hasLoop
-                  , hasEqOrOpt: hasAny (DeclFeatures.bitEqFn .|. DeclFeatures.bitStructDecl .|. DeclFeatures.bitStructValue .|. DeclFeatures.bitSTArray)
+                  , hasEqOrOpt: hasAny (DeclFeatures.bitEqFn .|. DeclFeatures.bitStructDecl .|. DeclFeatures.bitStructValue .|. DeclFeatures.bitSTArray .|. DeclFeatures.bitApply)
                   } modNameStr
               # runWhen (hasAny (DeclFeatures.bitNativeArray .|. DeclFeatures.bitNativeArrayReturn)) (OwnedArrayPipelines.optimizeDecls modNameStr)
               # runWhen hasLoop SliceBce.optimizeDecls

@@ -845,6 +845,27 @@ func CopySlice[T any](xs []T) []T {
 	return out
 }
 
+// CopySliceExtra returns a freshly allocated copy of xs with extra spare capacity
+// so an immediate append/push avoids a second reallocation and copy.
+func CopySliceExtra[T any](xs []T, extra int) []T {
+	if extra < 0 {
+		extra = 0
+	}
+	n := len(xs)
+	if n == 0 && extra == 0 {
+		return []T{}
+	}
+	out := make([]T, n, n+extra)
+	copy(out, xs)
+	return out
+}
+
+// UnsafeThawSlice returns a capacity-clamped view of xs in O(1) so in-place
+// element updates share backing storage while appends allocate safely.
+func UnsafeThawSlice[T any](xs []T) []T {
+	return xs[:len(xs):len(xs)]
+}
+
 // Zero returns the zero value of T.
 func Zero[T any]() (z T) {
 	return

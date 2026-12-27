@@ -38,6 +38,7 @@ data Plan
   | LetValue (Maybe Ident) Level TcoExpr Plan
   | NewRef Level TcoExpr Plan
   | NewArray Level ExprType Plan
+  | ThawArray Level Boolean TcoExpr ExprType Plan
   | ReadRef Level
   | WriteRef Level TcoExpr
   | Push Level TcoExpr
@@ -91,10 +92,13 @@ inspect scope expression = case unwrapTcoExpr expression of
   EffectBind ident level value body -> do
     guard (not (Map.member level scope))
     case allocation value of
-      Just (Just initial) -> do
+      Just (AllocRef initial) -> do
         guard (independent scope initial)
         NewRef level initial <$> inspect (Map.insert level RefHandle scope) body
-      Just Nothing -> NewArray level (getExprType value) <$> inspect (Map.insert level ArrayHandle scope) body
+      Just AllocNewArray -> NewArray level (getExprType value) <$> inspect (Map.insert level ArrayHandle scope) body
+      Just (AllocThawArray isUnsafe src) -> do
+        guard (independent scope src)
+        ThawArray level isUnsafe src (getExprType value) <$> inspect (Map.insert level ArrayHandle scope) body
       Nothing -> Bind ident level <$> inspect scope value <*> inspect scope body
   Let ident level value body -> do
     guard (not (Map.member level scope) && independent scope value)
@@ -210,11 +214,22 @@ directEffectBody expression = case unwrapTcoExpr expression of
   Let _ _ _ body -> directEffectBody body
   _ -> false
 
-allocation :: TcoExpr -> Maybe (Maybe TcoExpr)
+data AllocKind
+  = AllocRef TcoExpr
+  | AllocNewArray
+  | AllocThawArray Boolean TcoExpr
+
+allocation :: TcoExpr -> Maybe AllocKind
 allocation expression = case unwrapTcoExpr expression of
-  PrimEffect (EffectRefNew initial) -> Just (Just initial)
-  _ | Just [ initial ] <- arguments "Control.Monad.ST.Internal" "newImpl" expression -> Just (Just initial)
-  _ | named "Data.Array.ST" "new" expression || named "Data.Array.ST" "newImpl" expression -> Just Nothing
+  PrimEffect (EffectRefNew initial) -> Just (AllocRef initial)
+  UncurriedEffectApp fn [ src ] | named "Data.Array.ST" "thawImpl" fn -> Just (AllocThawArray false src)
+  UncurriedEffectApp fn [ src ] | named "Data.Array.ST" "unsafeThawImpl" fn -> Just (AllocThawArray true src)
+  _ | Just [ initial ] <- arguments "Control.Monad.ST.Internal" "newImpl" expression -> Just (AllocRef initial)
+  _ | named "Data.Array.ST" "new" expression || named "Data.Array.ST" "newImpl" expression -> Just AllocNewArray
+  _ | Just [ src ] <- arguments "Data.Array.ST" "thaw" expression -> Just (AllocThawArray false src)
+  _ | Just [ src ] <- arguments "Data.Array.ST" "thawImpl" expression -> Just (AllocThawArray false src)
+  _ | Just [ src ] <- arguments "Data.Array.ST" "unsafeThaw" expression -> Just (AllocThawArray true src)
+  _ | Just [ src ] <- arguments "Data.Array.ST" "unsafeThawImpl" expression -> Just (AllocThawArray true src)
   _ -> Nothing
 
 handle :: Scope -> Handle -> TcoExpr -> Maybe Level
@@ -260,6 +275,7 @@ allocates :: Plan -> Boolean
 allocates = case _ of
   NewRef _ _ _ -> true
   NewArray _ _ _ -> true
+  ThawArray _ _ _ _ _ -> true
   Bind _ _ a b -> allocates a || allocates b
   LetValue _ _ _ b -> allocates b
   While a b -> allocates a || allocates b
@@ -333,6 +349,25 @@ generate translate outerRetGo context@{ codegenStateRef, modNameStr } locals nex
         canZeroCopyFreeze = not (planMutatesAfterFreeze level body)
         rest = generate translate outerRetGo context (Map.insert level { name, goType: TypeNativeArray elemTy, terminalUnsafeFreeze: canZeroCopyFreeze } locals) (nextId + 1) body
       in rest { stmts = StmtLeaf (GoAssign name initExpr) <> rest.stmts }
+    ThawArray level isUnsafe srcExpr arrExprTy body ->
+      let
+        srcRes = pureValue nextId srcExpr
+        elemTy = case srcRes.exprType of
+          TypeNativeArray inner | isConcreteSliceElem inner -> inner
+          _ -> inferArrayElemType context outerRetGo level arrExprTy body
+        sliceTy = TypeNativeArray elemTy
+        srcSlice = coerceGoExpr codegenStateRef modNameStr srcRes.expr srcRes.exprType sliceTy
+        name = "__st_array" <> show srcRes.nextId
+        initExpr =
+          if isUnsafe then
+            GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "UnsafeThawSlice") [ elemTy ]) [ srcSlice ]
+          else if planPushesTo level body then
+            GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "CopySliceExtra") [ elemTy ]) [ srcSlice, GoInt 1 ]
+          else
+            GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "CopySlice") [ elemTy ]) [ srcSlice ]
+        canZeroCopyFreeze = not (planMutatesAfterFreeze level body)
+        rest = generate translate outerRetGo context (Map.insert level { name, goType: sliceTy, terminalUnsafeFreeze: canZeroCopyFreeze } locals) (srcRes.nextId + 1) body
+      in rest { stmts = srcRes.stmts <> StmtLeaf (GoAssign name initExpr) <> rest.stmts }
     ReadRef level -> localResult level
     WriteRef level expression ->
       let target = cell level
@@ -583,6 +618,7 @@ planReturnsFreeze target = go Map.empty
     LetValue _ _ _ body -> go frozenVars body
     NewRef _ _ body -> go frozenVars body
     NewArray _ _ body -> go frozenVars body
+    ThawArray _ _ _ _ body -> go frozenVars body
     Branches bs def -> any (\(Tuple _ b) -> go frozenVars b) bs || go frozenVars def
     _ -> false
 
@@ -618,6 +654,7 @@ collectArrayWrites target = go
     LetValue _ _ _ b -> go b
     NewRef _ _ b -> go b
     NewArray _ _ b -> go b
+    ThawArray _ _ _ _ b -> go b
     While c b -> go c <> go b
     For _ _ _ _ b -> go b
     Branches bs def -> Array.concatMap (\(Tuple _ b) -> go b) bs <> go def
@@ -634,6 +671,22 @@ planMutatesArray target = go
     LetValue _ _ _ b -> go b
     NewRef _ _ b -> go b
     NewArray _ _ b -> go b
+    ThawArray _ _ _ _ b -> go b
+    While c b -> go c || go b
+    For _ _ _ _ b -> go b
+    Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
+    _ -> false
+
+planPushesTo :: Level -> Plan -> Boolean
+planPushesTo target = go
+  where
+  go = case _ of
+    Push l _ -> l == target
+    Bind _ _ a b -> go a || go b
+    LetValue _ _ _ b -> go b
+    NewRef _ _ b -> go b
+    NewArray _ _ b -> go b
+    ThawArray _ _ _ _ b -> go b
     While c b -> go c || go b
     For _ _ _ _ b -> go b
     Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
@@ -648,6 +701,7 @@ planFreezesArray target = go
     LetValue _ _ _ b -> go b
     NewRef _ _ b -> go b
     NewArray _ _ b -> go b
+    ThawArray _ _ _ _ b -> go b
     While c b -> go c || go b
     For _ _ _ _ b -> go b
     Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
@@ -665,6 +719,7 @@ planMutatesAfterFreeze target = go
     LetValue _ _ _ b -> go b
     NewRef _ _ b -> go b
     NewArray _ _ b -> go b
+    ThawArray _ _ _ _ b -> go b
     While c b ->
       go c || go b || ((planFreezesArray target c || planFreezesArray target b) && (planMutatesArray target c || planMutatesArray target b))
     For _ _ _ _ b ->

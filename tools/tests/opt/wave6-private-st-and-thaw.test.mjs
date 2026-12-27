@@ -231,6 +231,40 @@ func TestWave6DAHelpers(t *testing.T) {
 	if z.K != "" || z.V != 0 {
 		t.Fatalf("Zero mismatch: %v", z)
 	}
+	// 6. CopySliceExtra: pre-sized copy with zero aliasing, negative extra clamped, float edge cases preserved
+	orig := []float64{math.Copysign(0, -1), math.NaN(), math.Inf(1), math.Inf(-1)}
+	ext := CopySliceExtra(orig, 1)
+	if len(ext) != 4 || cap(ext) < 5 {
+		t.Fatalf("CopySliceExtra len/cap mismatch: len=%d cap=%d", len(ext), cap(ext))
+	}
+	ext = append(ext, 42.5)
+	ext[0] = 999.0
+	if !math.Signbit(orig[0]) || orig[0] != 0 || !math.IsNaN(orig[1]) {
+		t.Fatalf("CopySliceExtra aliased source: %v", orig)
+	}
+	if !math.IsNaN(ext[1]) || !math.IsInf(ext[2], 1) || !math.IsInf(ext[3], -1) || ext[4] != 42.5 {
+		t.Fatalf("CopySliceExtra lost float edge cases: %v", ext)
+	}
+	emptyExt := CopySliceExtra([]string{}, -5)
+	if len(emptyExt) != 0 {
+		t.Fatalf("CopySliceExtra negative extra failed: %v", emptyExt)
+	}
+	// 7. UnsafeThawSlice: shares backing storage for in-place writes, clamps cap so append does not overwrite spare slots
+	base := make([]int64, 2, 6)
+	base[0], base[1] = 10, 20
+	base[:3][2] = 777
+	thawed := UnsafeThawSlice(base[:2])
+	if cap(thawed) != 2 {
+		t.Fatalf("UnsafeThawSlice did not clamp cap: got %d", cap(thawed))
+	}
+	thawed[0] = 11
+	if base[0] != 11 {
+		t.Fatalf("UnsafeThawSlice should share backing storage for in-place poke")
+	}
+	thawed = append(thawed, 30)
+	if base[:3][2] != 777 {
+		t.Fatalf("UnsafeThawSlice append overwrote spare capacity beyond slice len: got %d", base[:3][2])
+	}
 }
 `,
     );
@@ -242,5 +276,100 @@ func TestWave6DAHelpers(t *testing.T) {
     assert.equal(res.status, 0, `go test failed:\n${res.stdout}\n${res.stderr}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Number, String, Boolean, Record, and ADT", () => {
+  const recGo = new Go.TypeRecord([new Tuple("k", Go.TypeString.value), new Tuple("v", Go.TypeInt64.value)]);
+  const cases = [
+    { label: "Int", elemGo: Go.TypeInt64.value, lit: te(new S.Lit(new C.LitInt(7))), goExpr: new Go.GoInt(7) },
+    { label: "Number", elemGo: Go.TypeFloat64.value, lit: te(new S.Lit(new C.LitNumber(-0.0))), goExpr: Go.rawGo("float64(-0.0)") },
+    { label: "String", elemGo: Go.TypeString.value, lit: te(new S.Lit(new C.LitString("ok"))), goExpr: new Go.GoString("ok") },
+    { label: "Boolean", elemGo: Go.TypeBool.value, lit: te(new S.Lit(new C.LitBoolean(false))), goExpr: Go.rawGo("false") },
+    { label: "Record", elemGo: recGo, lit: tloc("rec", 99), goExpr: Go.rawGo("rec_99") },
+    { label: "ADT", elemGo: Go.TypeValue.value, lit: tloc("adt", 98), goExpr: Go.rawGo("adt_98") },
+  ];
+
+  for (const tc of cases) {
+    const tr = (_c) => (nextId) => (node) => {
+      if (node.value1 instanceof S.Local && node.value1.value1 === 50) {
+        return {
+          stmts: StmtEmpty.value,
+          expr: new Go.GoVar("src_50"),
+          exprType: new Go.TypeNativeArray(tc.elemGo),
+          nextId,
+        };
+      }
+      if (node.value1 instanceof S.Lit && node.value1.value0 instanceof C.LitInt && node.value1.value0.value0 === 0) {
+        return { stmts: StmtEmpty.value, expr: new Go.GoInt(0), exprType: Go.TypeInt64.value, nextId };
+      }
+      return { stmts: StmtEmpty.value, expr: tc.goExpr, exprType: tc.elemGo, nextId };
+    };
+    const ctx = mkCtx(new Go.TypeNativeArray(tc.elemGo));
+
+    // 1. thaw + push + unsafeFreeze -> CopySliceExtra(src, 1) and zero-copy terminal freeze
+    const thawSnoc = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "thawImpl"), [tloc("src", 50)])),
+        te(
+          new S.EffectBind(
+            Nothing.value,
+            2,
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pushImpl"), [tc.lit, tloc("arr", 1)])),
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+          ),
+        ),
+      ),
+    );
+    const resSnoc = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([thawSnoc]);
+    assert.ok(resSnoc instanceof Just, `${tc.label}: thaw+push should emit`);
+    const codeSnoc = flattenStmts(resSnoc.value0.stmts).map(printGoExpr).join("\n");
+    assert.match(codeSnoc, /CopySliceExtra\[/, `${tc.label}: thaw+push should emit CopySliceExtra`);
+    assert.doesNotMatch(codeSnoc, /CopySlice\[/, `${tc.label}: terminal unsafeFreeze must not add extra CopySlice`);
+
+    // 2. thaw + poke (no push) + unsafeFreeze -> CopySlice(src) (not CopySliceExtra)
+    const thawPoke = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "thawImpl"), [tloc("src", 50)])),
+        te(
+          new S.EffectBind(
+            Nothing.value,
+            2,
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [te(new S.Lit(new C.LitInt(0))), tc.lit, tloc("arr", 1)])),
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+          ),
+        ),
+      ),
+    );
+    const resPoke = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([thawPoke]);
+    assert.ok(resPoke instanceof Just, `${tc.label}: thaw+poke should emit`);
+    const codePoke = flattenStmts(resPoke.value0.stmts).map(printGoExpr).join("\n");
+    assert.match(codePoke, /CopySlice\[/, `${tc.label}: thaw+poke should emit CopySlice`);
+    assert.doesNotMatch(codePoke, /CopySliceExtra\[/, `${tc.label}: thaw+poke without push should not allocate extra cap`);
+
+    // 3. unsafeThaw + poke + unsafeFreeze -> UnsafeThawSlice(src)
+    const unsafeThawPoke = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeThawImpl"), [tloc("src", 50)])),
+        te(
+          new S.EffectBind(
+            Nothing.value,
+            2,
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [te(new S.Lit(new C.LitInt(0))), tc.lit, tloc("arr", 1)])),
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+          ),
+        ),
+      ),
+    );
+    const resUnsafe = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([unsafeThawPoke]);
+    assert.ok(resUnsafe instanceof Just, `${tc.label}: unsafeThaw+poke should emit`);
+    const codeUnsafe = flattenStmts(resUnsafe.value0.stmts).map(printGoExpr).join("\n");
+    assert.match(codeUnsafe, /UnsafeThawSlice\[/, `${tc.label}: unsafeThaw should emit UnsafeThawSlice`);
   }
 });

@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import * as DataTuple from "../../../output/Data.Tuple/index.js";
 import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
@@ -9,6 +13,7 @@ import * as InterpreterArena from "../../../output/Gopurs.Opt.Linear.Interpreter
 import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
 import * as LinearStringBuilder from "../../../output/Gopurs.Opt.Linear.LinearStringBuilder/index.js";
 import * as Int32Loops from "../../../output/Gopurs.Opt.Loops.Int32Loops/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 
 function rtCall(name, args) {
   return new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), name), args);
@@ -450,4 +455,322 @@ test("LinearOrdMapOwned does not wrap non-Value struct returns with OrdMapSealOw
   const text = out.map(printGoDecl).join("\n");
   assert.match(text, /OrdMapEnterOwned\(m_loop\)/, "must still promote dead-on-exit owned map loop");
   assert.doesNotMatch(text, /OrdMapSealOwned\(/, "must not wrap non-Value return with OrdMapSealOwned");
+});
+
+test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches (with redundant !v.V1 guard and Zero init) across types", () => {
+  const mkBoundsCond = (arr, idx) =>
+    new Go.GoBinOp(
+      "<",
+      new Go.GoCall(new Go.GoVar("uint64"), [new Go.GoVar(idx)]),
+      new Go.GoCall(new Go.GoVar("uint64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar(arr)])]),
+    );
+
+  // 1. Single branch with redundant inner `if !mb.V1` + gopurs_runtime.Zero[Maybe] init
+  const recTy = new Go.TypeRecord([new DataTuple.Tuple("order", Go.TypeInt64.value), new DataTuple.Tuple("name", Go.TypeString.value)]);
+  const singleFn = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_singleBranch"),
+    params: [new DataTuple.Tuple("xs", new Go.TypeNativeArray(recTy)), new DataTuple.Tuple("i", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("a_arg", new Go.GoVar("xs")),
+      new Go.GoAssign("i_arg", new Go.GoVar("i")),
+      new Go.GoAssign(
+        "res",
+        new Go.GoCall(
+          new Go.GoTypeApply(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Zero"), [
+            new Go.TypeStructValue("Data.Maybe.Maybe", [recTy, Go.TypeBool.value]),
+          ]),
+          [],
+        ),
+      ),
+      new Go.GoIfElse(
+        mkBoundsCond("a_arg", "i_arg"),
+        [
+          new Go.GoMutate(
+            "res",
+            new Go.GoStructValue(
+              "Data.Maybe.Maybe",
+              [recTy, Go.TypeBool.value],
+              [new Go.GoIndex(new Go.GoVar("a_arg"), new Go.GoVar("i_arg")), Go.rawGo("true")],
+            ),
+          ),
+        ],
+        [],
+      ),
+      new Go.GoAssign("mb", new Go.GoVar("res")),
+      new Go.GoMutate("_", new Go.GoVar("mb")),
+      Go.rawGo("var out int64"),
+      new Go.GoIfElse(
+        new Go.GoSelector(new Go.GoVar("mb"), "V1"),
+        [new Go.GoMutate("out", new Go.GoSelector(new Go.GoSelector(new Go.GoVar("mb"), "V0"), "P_order"))],
+        [
+          new Go.GoIfElse(
+            new Go.GoPrefixOp("!", new Go.GoSelector(new Go.GoVar("mb"), "V1")),
+            [new Go.GoMutate("out", new Go.GoInt(-1))],
+            [new Go.GoMutate("out", Go.rawGo('gopurs_runtime.Fail[int64]("Failed pattern match")'))],
+          ),
+        ],
+      ),
+      new Go.GoReturn(new Go.GoVar("out")),
+    ]),
+  });
+
+  // 2. Pair branch `if mb1.V1 && mb2.V1` with pure intervening bindings (Float64)
+  const pairFn = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_pairBranch"),
+    params: [
+      new DataTuple.Tuple("a", new Go.TypeNativeArray(Go.TypeFloat64.value)),
+      new DataTuple.Tuple("b", new Go.TypeNativeArray(Go.TypeFloat64.value)),
+      new DataTuple.Tuple("i", Go.TypeInt64.value),
+      new DataTuple.Tuple("j", Go.TypeInt64.value),
+    ],
+    result: Go.TypeFloat64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("a1", new Go.GoVar("a")),
+      new Go.GoAssign("i1", new Go.GoVar("i")),
+      new Go.GoAssign(
+        "r1",
+        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [Go.rawGo("float64(0)"), Go.rawGo("false")]),
+      ),
+      new Go.GoIfElse(
+        mkBoundsCond("a1", "i1"),
+        [
+          new Go.GoMutate(
+            "r1",
+            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("a1"), new Go.GoVar("i1")), Go.rawGo("true")]),
+          ),
+        ],
+        [],
+      ),
+      new Go.GoAssign("mb1", new Go.GoVar("r1")),
+      new Go.GoMutate("_", new Go.GoVar("mb1")),
+      new Go.GoAssign("b2", new Go.GoVar("b")),
+      new Go.GoAssign("j2", new Go.GoVar("j")),
+      new Go.GoAssign(
+        "r2",
+        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [Go.rawGo("float64(0)"), Go.rawGo("false")]),
+      ),
+      new Go.GoIfElse(
+        mkBoundsCond("b2", "j2"),
+        [
+          new Go.GoMutate(
+            "r2",
+            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("b2"), new Go.GoVar("j2")), Go.rawGo("true")]),
+          ),
+        ],
+        [],
+      ),
+      new Go.GoAssign("mb2", new Go.GoVar("r2")),
+      new Go.GoMutate("_", new Go.GoVar("mb2")),
+      Go.rawGo("var out float64"),
+      new Go.GoIfElse(
+        new Go.GoBinOp("&&", new Go.GoSelector(new Go.GoVar("mb1"), "V1"), new Go.GoSelector(new Go.GoVar("mb2"), "V1")),
+        [
+          new Go.GoMutate(
+            "out",
+            new Go.GoBinOp("+", new Go.GoSelector(new Go.GoVar("mb1"), "V0"), new Go.GoSelector(new Go.GoVar("mb2"), "V0")),
+          ),
+        ],
+        [new Go.GoMutate("out", Go.rawGo("float64(-1)"))],
+      ),
+      new Go.GoReturn(new Go.GoVar("out")),
+    ]),
+  });
+
+  // 3. Single branch with slice mutation inside justStmts must bind temp (not direct-sub arr[idx])
+  const mutFn = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_mutBranch"),
+    params: [new DataTuple.Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)), new DataTuple.Tuple("i", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("a_arg", new Go.GoVar("xs")),
+      new Go.GoAssign("i_arg", new Go.GoVar("i")),
+      new Go.GoAssign(
+        "res",
+        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoInt(0), Go.rawGo("false")]),
+      ),
+      new Go.GoIfElse(
+        mkBoundsCond("a_arg", "i_arg"),
+        [
+          new Go.GoMutate(
+            "res",
+            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("a_arg"), new Go.GoVar("i_arg")), Go.rawGo("true")]),
+          ),
+        ],
+        [],
+      ),
+      new Go.GoIfElse(
+        new Go.GoSelector(new Go.GoVar("res"), "V1"),
+        [
+          new Go.GoMutate("xs[0]", new Go.GoInt(999)),
+          new Go.GoReturn(new Go.GoSelector(new Go.GoVar("res"), "V0")),
+        ],
+        [new Go.GoReturn(new Go.GoInt(-1))],
+      ),
+    ]),
+  });
+
+  const out = AdtMicroOpts.optimizeDecls("TestMod")([singleFn, pairFn, mutFn]);
+  const singleText = printGoDecl(out[0]);
+  const pairText = printGoDecl(out[1]);
+  const mutText = printGoDecl(out[2]);
+
+  assert.doesNotMatch(singleText, /Zero\[/, "single branch with Zero init and redundant !v.V1 must collapse");
+  assert.doesNotMatch(singleText, /Failed pattern match/, "redundant !v.V1 guard must be unwrapped");
+  assert.match(singleText, /\(a_arg\)\[i_arg\]\.P_order/, "pure read-only index must substitute directly without struct copy");
+  assert.doesNotMatch(pairText, /struct\{V0 float64; V1 bool\}/, "pair Maybe branch must eliminate both Maybe structs");
+  assert.match(pairText, /\(\(a1\)\[i1\]\) \+ \(\(b2\)\[j2\]\)/, "pair Maybe branch must substitute both indices directly");
+  assert.doesNotMatch(mutText, /struct\{V0 int64; V1 bool\}/, "mutating branch must still collapse Maybe");
+  assert.match(mutText, /res__v := \(a_arg\)\[i_arg\]/, "slice mutation in just branch must snapshot element before mutation");
+});
+
+test("Wave 6F-3: AdtMicroOpts fuses chained single-use Apply calls to Apply2..Apply3, fails closed on multi-use/impure args, and passes live go test -race", () => {
+  // 1. Apply + Apply with wrapper -> Apply2
+  const fuse2 = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_fuse2"),
+    params: [new DataTuple.Tuple("f", Go.TypeValue.value), new DataTuple.Tuple("a", Go.TypeValue.value)],
+    result: Go.TypeBool.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),
+      new Go.GoAssign(
+        "ok",
+        new Go.GoBinOp(
+          "!=",
+          new Go.GoSelector(rtCall("Apply", [new Go.GoVar("t1"), Go.rawGo("gopurs_runtime.Value{Type: 9, IntVal: 930809136}")]), "IntVal"),
+          new Go.GoInt(0),
+        ),
+      ),
+      new Go.GoReturn(new Go.GoVar("ok")),
+    ]),
+  });
+
+  // 2. Apply + Apply + Apply -> Apply3
+  const fuse3 = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_fuse3"),
+    params: [
+      new DataTuple.Tuple("f", Go.TypeValue.value),
+      new DataTuple.Tuple("a", Go.TypeValue.value),
+      new DataTuple.Tuple("b", Go.TypeValue.value),
+      new DataTuple.Tuple("c", Go.TypeValue.value),
+    ],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),
+      new Go.GoAssign("t2", rtCall("Apply", [new Go.GoVar("t1"), new Go.GoVar("b")])),
+      new Go.GoReturn(rtCall("Apply", [new Go.GoVar("t2"), new Go.GoVar("c")])),
+    ]),
+  });
+
+  // 3. Negative: multi-use t1 must NOT fuse
+  const negMulti = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_negMulti"),
+    params: [new DataTuple.Tuple("f", Go.TypeValue.value), new DataTuple.Tuple("a", Go.TypeValue.value), new DataTuple.Tuple("b", Go.TypeValue.value)],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),
+      new Go.GoAssign("r", rtCall("Apply", [new Go.GoVar("t1"), new Go.GoVar("b")])),
+      new Go.GoMutate("_", new Go.GoVar("t1")),
+      new Go.GoReturn(new Go.GoVar("r")),
+    ]),
+  });
+
+  // 4. Negative: impure second arg (function call) must NOT fuse (preserves evaluation order)
+  const negImpure = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_negImpure"),
+    params: [new DataTuple.Tuple("f", Go.TypeValue.value), new DataTuple.Tuple("a", Go.TypeValue.value)],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),
+      new Go.GoReturn(rtCall("Apply", [new Go.GoVar("t1"), new Go.GoCall(new Go.GoVar("sideEffect"), [])])),
+    ]),
+  });
+
+  // 5. Negative: self-use Apply(t1, t1) must NOT fuse
+  const negSelf = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_negSelf"),
+    params: [new DataTuple.Tuple("f", Go.TypeValue.value), new DataTuple.Tuple("a", Go.TypeValue.value)],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),
+      new Go.GoReturn(rtCall("Apply", [new Go.GoVar("t1"), new Go.GoVar("t1")])),
+    ]),
+  });
+
+  const out = AdtMicroOpts.optimizeDecls("TestMod")([fuse2, fuse3, negMulti, negImpure, negSelf]);
+  const t2 = printGoDecl(out[0]);
+  const t3 = printGoDecl(out[1]);
+  const tMulti = printGoDecl(out[2]);
+  const tImpure = printGoDecl(out[3]);
+  const tSelf = printGoDecl(out[4]);
+
+  assert.match(t2, /gopurs_runtime\.Apply2\(f, a, gopurs_runtime\.Value\{Type: 9, IntVal: 930809136\}\)/);
+  assert.doesNotMatch(t2, /t1 :=/);
+  assert.match(t3, /gopurs_runtime\.Apply3\(f, a, b, c\)/);
+  assert.doesNotMatch(t3, /t1 :=|t2 :=/);
+  assert.doesNotMatch(tMulti, /Apply2\(/, "multi-use temp must fail closed");
+  assert.doesNotMatch(tImpure, /Apply2\(/, "impure arg must fail closed");
+  assert.doesNotMatch(tSelf, /Apply2\(/, "self-use Apply(t, t) must fail closed");
+
+  // Live Go -race verification of fused code on Func, Func2, Func3, and IEEE-754 edge values
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-wave6f3-"));
+  try {
+    writeFileSync(join(dir, "go.mod"), "module wave6f3\n\ngo 1.24\n");
+    writeFileSync(join(dir, "runtime.go"), runtimeGoCode);
+    writeFileSync(
+      join(dir, "wave6f3_test.go"),
+      `package gopurs_runtime
+
+import (
+	"math"
+	"testing"
+)
+
+func TestWave6F3ApplyFusionSemantics(t *testing.T) {
+	// TypeFunc2 (zero-alloc fast path)
+	f2 := Func2(func(a, b Value) Value {
+		return Bool(a.Type == b.Type && a.IntVal == b.IntVal)
+	})
+	if Apply2(f2, Value{Type: 9, IntVal: 930809136}, Value{Type: 9, IntVal: 930809136}).IntVal == 0 {
+		t.Fatal("Apply2 Func2 expected true")
+	}
+	// TypeFunc (1-arg curried fallback preserves exact behavior)
+	f1 := Func(func(a Value) Value {
+		return Func(func(b Value) Value {
+			return Float(a.FloatVal() + b.FloatVal())
+		})
+	})
+	rNaN := Apply2(f1, Float(math.NaN()), Float(1.0)).FloatVal()
+	if !math.IsNaN(rNaN) {
+		t.Fatalf("Apply2 curried Func lost NaN: %v", rNaN)
+	}
+	rNegZero := Apply2(f1, Float(math.Copysign(0, -1)), Float(math.Copysign(0, -1))).FloatVal()
+	if !math.Signbit(rNegZero) || rNegZero != 0 {
+		t.Fatalf("Apply2 curried Func lost -0.0: %v", rNegZero)
+	}
+	// TypeFunc3 (3-arg fused fast path)
+	f3 := Func3(func(a, b, c Value) Value {
+		return Str(a.StrVal() + b.StrVal() + c.StrVal())
+	})
+	if got := Apply3(f3, Str("a"), Str("b"), Str("c")).StrVal(); got != "abc" {
+		t.Fatalf("Apply3 Func3 mismatch: %q", got)
+	}
+	// Verify zero allocs on TypeFunc2 fast path
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = Apply2(f2, Value{Type: 9, IntVal: 1}, Value{Type: 9, IntVal: 1})
+	})
+	if allocs != 0 {
+		t.Fatalf("Apply2 on TypeFunc2 allocated %.1f times", allocs)
+	}
+}
+`,
+    );
+    const res = spawnSync("go", ["test", "-race", "-count=1", "."], {
+      cwd: dir,
+      env: { ...process.env, GOMAXPROCS: "2" },
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, `go test failed:\n${res.stdout}\n${res.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

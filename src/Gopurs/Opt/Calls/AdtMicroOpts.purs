@@ -29,13 +29,19 @@ import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 -- |    dispatches on a single pure scrutinee that all read the same leading
 -- |    field `V<idx>` from module constructors with identical struct prefix
 -- |    layouts into a single tag-check + single pointer load.
--- | 3. Flat `fromMaybe` & Maybe-branch safe-index collapse:
+-- | 3. Flat `fromMaybe` & Maybe-branch safe-index collapse (single & conjoined pair):
 -- |    - Collapses single-use flat Maybe init + `if !res.V1 { dst = pureDef } else { dst = res.V0 }`
 -- |      into `dst := pureDef; if cond { dst = elem }`.
 -- |    - Collapses single-use flat Maybe init (Array.index or STArray.peek) consumed
 -- |      immediately by `if !res.V1 { nothing } else { just }` or `if res.V1 { just } else { nothing }`
--- |      directly into `if cond { el := elem; just[res.V0 -> el] } else { nothing }`,
--- |      eliminating the 24-40B Maybe struct zero-init and element copy.
+-- |      (unwrapping redundant inner `if !res.V1` guards in the Nothing arm)
+-- |      directly into `if cond { ... } else { nothing }`, eliminating Maybe struct zero-init and copies.
+-- |    - Collapses conjoined pair Maybe checks `if t1.V1 && t2.V1 { just } else { nothing }`.
+-- | 4. Consecutive curried `gopurs_runtime.Apply` fusion:
+-- |    - Fuses single-use `t := gopurs_runtime.Apply(f, a1)` immediately consumed by
+-- |      `gopurs_runtime.Apply(t, a2)` (with pure atomic `a2`) into `Apply2(f, a1, a2)`
+-- |      (and transitively up to `Apply5`), eliminating intermediate closure allocations
+-- |      on `TypeFunc2..5` dictionary methods and curried callbacks.
 
 type StructCatalog = Map String { typeParams :: Array (Tuple String GoType), fields :: Array (Tuple String GoType) }
 
@@ -173,7 +179,8 @@ optExpr structs reflexiveEqFns = go
       step2 = collapseCommonPrefixBranches structs step1
       step3 = collapseFlatFromMaybe step2
       step4 = injectInlineEqPtrFastPath reflexiveEqFns step3
-    in step4
+      step5 = fuseChainedApply step4
+    in step5
 
   go = case _ of
     GoBlock ss -> GoBlock (goStmts ss)
@@ -609,7 +616,9 @@ tryCollapseFlatMaybeAt :: Int -> Array GoExpr -> Maybe FlatMaybeCollapse
 tryCollapseFlatMaybeAt i stmts =
   case tryCollapseFromMaybeAt i stmts of
     Just r -> Just r
-    Nothing -> tryCollapseBranchAt i stmts
+    Nothing -> case tryCollapseBranchAt i stmts of
+      Just r -> Just r
+      Nothing -> tryCollapsePairBranchAt i stmts
 
 tryCollapseFromMaybeAt :: Int -> Array GoExpr -> Maybe FlatMaybeCollapse
 tryCollapseFromMaybeAt i stmts = do
@@ -663,26 +672,185 @@ tryCollapseBranchAt i stmts = do
         Tuple [ declS ] (startScan + 1)
       _ -> Tuple [] startScan
   ifStmt <- Array.index stmts ifIdx
-  { justStmts, nothingStmts } <- case ifStmt of
+  { justStmts, rawNothingStmts } <- case ifStmt of
     GoIfElse ifCond y n
-      | isNotV1 target ifCond -> Just { justStmts: n, nothingStmts: y }
-      | isV1 target ifCond -> Just { justStmts: y, nothingStmts: n }
+      | isNotV1 target ifCond -> Just { justStmts: n, rawNothingStmts: y }
+      | isV1 target ifCond -> Just { justStmts: y, rawNothingStmts: n }
     _ -> Nothing
-  let afterIf = Array.drop (ifIdx + 1) stmts
+  let
+    nothingStmts = unwrapRedundantNothingGuard target rawNothingStmts
+    afterIf = Array.drop (ifIdx + 1) stmts
   if Array.any (mentionsVar target) afterIf || Array.any (mentionsVar target) nothingStmts then Nothing else pure unit
   if not (Array.all (onlyV0Uses target) justStmts) then Nothing else pure unit
   let
     elVar = target <> "__v"
-  if Array.any (mentionsVar elVar) justStmts then Nothing else pure unit
-  let
     usesV0 = Array.any (mentionsVar target) justStmts
+    useDirect = usesV0 && canDirectSubIndex elemExpr justStmts
+  if usesV0 && not useDirect && Array.any (mentionsVar elVar) justStmts then Nothing else pure unit
+  let
     justBody =
-      if usesV0 then
+      if not usesV0 then justStmts
+      else if useDirect then
+        map (replaceV0WithExpr target elemExpr) justStmts
+      else
         Array.cons (GoAssign elVar elemExpr) (map (replaceV0With target elVar) justStmts)
-      else justStmts
     emitted = optDecls <> [ GoIfElse cond justBody nothingStmts ]
     nextStmts = Array.take i stmts <> emitted <> afterIf
   Just { emitted, nextStmts, nextIdx: i + Array.length emitted }
+
+-- Collapse two consecutive single-use flat Maybe inits (with optional pure
+-- intervening bindings) consumed by `if t1.V1 && t2.V1 { just } else { nothing }`.
+tryCollapsePairBranchAt :: Int -> Array GoExpr -> Maybe FlatMaybeCollapse
+tryCollapsePairBranchAt i stmts = do
+  s1 <- Array.index stmts i
+  s2 <- Array.index stmts (i + 1)
+  m1 <- matchFlatMaybeInit s1 s2
+  if not (isPureBoundsCond m1.cond) then Nothing else pure unit
+  let
+    afterInit1 = i + 2
+    mbAlias1 = matchSingleAlias m1.resVar stmts afterInit1
+    a1 = fromMaybe { target: m1.resVar, startScan: afterInit1, dropAlias: false } mbAlias1
+  -- Collect 0..4 pure intervening `GoAssign` bindings between init1 and init2.
+  { intervening, nextPos: i2 } <- collectPureIntervening a1.startScan m1.resVar a1.target m1.cond m1.elemExpr stmts
+  s3 <- Array.index stmts i2
+  s4 <- Array.index stmts (i2 + 1)
+  m2 <- matchFlatMaybeInit s3 s4
+  if not (isPureBoundsCond m2.cond) then Nothing else pure unit
+  if m2.resVar == m1.resVar || m2.resVar == a1.target then Nothing else pure unit
+  if mentionsVar m1.resVar m2.cond || mentionsVar m1.resVar m2.elemExpr
+    || mentionsVar a1.target m2.cond || mentionsVar a1.target m2.elemExpr then Nothing else pure unit
+  let
+    afterInit2 = i2 + 2
+    mbAlias2 = matchSingleAlias m2.resVar stmts afterInit2
+    a2 = fromMaybe { target: m2.resVar, startScan: afterInit2, dropAlias: false } mbAlias2
+  if a2.target == a1.target || a2.target == m1.resVar then Nothing else pure unit
+  let restAfter2 = Array.drop a2.startScan stmts
+  if a1.dropAlias && Array.any (mentionsVar m1.resVar) restAfter2 then Nothing else pure unit
+  if a2.dropAlias && Array.any (mentionsVar m2.resVar) restAfter2 then Nothing else pure unit
+  let
+    Tuple optDecls ifIdx = case Array.index stmts a2.startScan of
+      Just declS
+        | Just dv <- parseSimpleVarDecl declS
+        , not (mentionsVar dv m1.cond) && not (mentionsVar dv m1.elemExpr)
+        , not (mentionsVar dv m2.cond) && not (mentionsVar dv m2.elemExpr) ->
+            Tuple [ declS ] (a2.startScan + 1)
+      _ -> Tuple [] a2.startScan
+  ifStmt <- Array.index stmts ifIdx
+  { condPair, justStmts, nothingStmts } <- case ifStmt of
+    GoIfElse (GoBinOp "&&" c1 c2) y n
+      | isV1 a1.target c1 && isV1 a2.target c2 ->
+          Just { condPair: GoBinOp "&&" m1.cond m2.cond, justStmts: y, nothingStmts: n }
+      | isV1 a2.target c1 && isV1 a1.target c2 ->
+          Just { condPair: GoBinOp "&&" m2.cond m1.cond, justStmts: y, nothingStmts: n }
+    _ -> Nothing
+  let afterIf = Array.drop (ifIdx + 1) stmts
+  if Array.any (mentionsVar a1.target) afterIf || Array.any (mentionsVar a2.target) afterIf then Nothing else pure unit
+  if Array.any (mentionsVar a1.target) nothingStmts || Array.any (mentionsVar a2.target) nothingStmts then Nothing else pure unit
+  if not (Array.all (onlyV0Uses a1.target) justStmts) || not (Array.all (onlyV0Uses a2.target) justStmts) then Nothing else pure unit
+  let
+    elVar1 = a1.target <> "__v"
+    elVar2 = a2.target <> "__v"
+    uses1 = Array.any (mentionsVar a1.target) justStmts
+    uses2 = Array.any (mentionsVar a2.target) justStmts
+    direct1 = uses1 && canDirectSubIndex m1.elemExpr justStmts
+    direct2 = uses2 && canDirectSubIndex m2.elemExpr justStmts
+  if (uses1 && not direct1 && Array.any (mentionsVar elVar1) justStmts)
+    || (uses2 && not direct2 && Array.any (mentionsVar elVar2) justStmts) then Nothing else pure unit
+  let
+    step1 =
+      if not uses1 then Tuple [] justStmts
+      else if direct1 then Tuple [] (map (replaceV0WithExpr a1.target m1.elemExpr) justStmts)
+      else Tuple [ GoAssign elVar1 m1.elemExpr ] (map (replaceV0With a1.target elVar1) justStmts)
+    Tuple binds1 body1 = step1
+    step2 =
+      if not uses2 then Tuple [] body1
+      else if direct2 then Tuple [] (map (replaceV0WithExpr a2.target m2.elemExpr) body1)
+      else Tuple [ GoAssign elVar2 m2.elemExpr ] (map (replaceV0With a2.target elVar2) body1)
+    Tuple binds2 body2 = step2
+    justBody = binds1 <> binds2 <> body2
+    emitted = intervening <> optDecls <> [ GoIfElse condPair justBody nothingStmts ]
+    nextStmts = Array.take i stmts <> emitted <> afterIf
+  Just { emitted, nextStmts, nextIdx: i + Array.length emitted }
+
+unwrapRedundantNothingGuard :: String -> Array GoExpr -> Array GoExpr
+unwrapRedundantNothingGuard target ss = case ss of
+  [ GoIfElse innerCond innerYes _ ] | isNotV1 target innerCond -> innerYes
+  [ GoBlock [ GoIfElse innerCond innerYes _ ] ] | isNotV1 target innerCond -> innerYes
+  _ -> ss
+
+collectPureIntervening
+  :: Int
+  -> String
+  -> String
+  -> GoExpr
+  -> GoExpr
+  -> Array GoExpr
+  -> Maybe { intervening :: Array GoExpr, nextPos :: Int }
+collectPureIntervening startIdx res1 target1 cond1 elem1 stmts = go startIdx 0 []
+  where
+  go pos count acc
+    | count > 4 = Nothing
+    | otherwise = case Array.index stmts pos, Array.index stmts (pos + 1) of
+        Just sA, Just sB | Just _ <- matchFlatMaybeInit sA sB ->
+          Just { intervening: acc, nextPos: pos }
+        Just stmt@(GoAssign k v), _
+          | k /= res1 && k /= target1
+          , isPureAtomicArg v
+          , not (mentionsVar res1 v) && not (mentionsVar target1 v)
+          , not (mentionsVar k cond1) && not (mentionsVar k elem1) ->
+              go (pos + 1) (count + 1) (Array.snoc acc stmt)
+        _, _ -> Nothing
+
+isPureBoundsCond :: GoExpr -> Boolean
+isPureBoundsCond = case _ of
+  GoBinOp op l r | op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!=" ->
+    isPureBoundsAtom l && isPureBoundsAtom r
+  GoRaw { text } ->
+    let t = String.trim text
+    in String.contains (Pattern "uint64(") t
+      && String.contains (Pattern "len(") t
+      && not (String.contains (Pattern "Apply") t)
+  _ -> false
+
+isPureBoundsAtom :: GoExpr -> Boolean
+isPureBoundsAtom = case _ of
+  GoVar _ -> true
+  GoInt _ -> true
+  GoCall (GoVar fn) [ arg ] | fn == "uint64" || fn == "int64" || fn == "len" -> isPureBoundsAtom arg
+  _ -> false
+
+canDirectSubIndex :: GoExpr -> Array GoExpr -> Boolean
+canDirectSubIndex elemExpr justStmts = case elemExpr of
+  GoIndex (GoVar arr) (GoVar idx) ->
+    not (Array.any (mentionsVar arr) justStmts)
+      && not (Array.any (mentionsVar idx) justStmts)
+      && not (Array.any hasLoopOrFuncOrSliceWrite justStmts)
+  _ -> false
+
+hasLoopOrFuncOrSliceWrite :: GoExpr -> Boolean
+hasLoopOrFuncOrSliceWrite = check
+  where
+  check = case _ of
+    GoFor _ _ -> true
+    GoForRange _ _ -> true
+    GoFuncLit _ _ _ _ -> true
+    GoFuncBlock _ _ _ -> true
+    GoMutate lhs e -> String.contains (Pattern "[") lhs || check e
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) args ->
+      String.contains (Pattern "Poke") fn
+        || String.contains (Pattern "Splice") fn
+        || String.contains (Pattern "Thaw") fn
+        || String.contains (Pattern "Sort") fn
+        || String.contains (Pattern "Reverse") fn
+        || String.contains (Pattern "Shift") fn
+        || String.contains (Pattern "Pop") fn
+        || String.contains (Pattern "Modify") fn
+        || Array.any check args
+    GoRaw { text } ->
+      String.contains (Pattern "for ") text
+        || String.contains (Pattern "func(") text
+        || String.contains (Pattern "Poke") text
+    other -> anyGoExprChild check other
 
 matchSingleAlias :: String -> Array GoExpr -> Int -> Maybe SingleAliasMatch
 matchSingleAlias resVar stmts afterInit = case Array.index stmts afterInit of
@@ -698,6 +866,12 @@ matchSingleAlias resVar stmts afterInit = case Array.index stmts afterInit of
 matchFlatMaybeInit :: GoExpr -> GoExpr -> Maybe FlatMaybeInit
 matchFlatMaybeInit s1 s2 = case s1, s2 of
   GoAssign resVar (GoStructValue "Data.Maybe.Maybe" [ slotTy1, TypeBool ] [ _, GoRaw { text: "false" } ]),
+  GoIfElse cond
+    [ GoMutate resVar1 (GoStructValue "Data.Maybe.Maybe" [ slotTy2, TypeBool ] [ elemExpr, GoRaw { text: "true" } ]) ]
+    []
+    | resVar1 == resVar && slotTy1 == slotTy2 ->
+        Just { resVar, cond, elemExpr }
+  GoAssign resVar (GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Zero") [ TypeStructValue "Data.Maybe.Maybe" [ slotTy1, TypeBool ] ]) []),
   GoIfElse cond
     [ GoMutate resVar1 (GoStructValue "Data.Maybe.Maybe" [ slotTy2, TypeBool ] [ elemExpr, GoRaw { text: "true" } ]) ]
     []
@@ -762,14 +936,20 @@ rawOnlyV0 target text =
   in not (String.contains (Pattern target) replaced)
 
 replaceV0With :: String -> String -> GoExpr -> GoExpr
-replaceV0With target elVar = rw
+replaceV0With target elVar = replaceV0WithExpr target (GoVar elVar)
+
+replaceV0WithExpr :: String -> GoExpr -> GoExpr -> GoExpr
+replaceV0WithExpr target replExpr = rw
   where
+  replText = case replExpr of
+    GoVar v -> v
+    _ -> "(" <> printGoExpr replExpr <> ")"
   rw = case _ of
-    GoSelector (GoVar x) "V0" | x == target -> GoVar elVar
-    GoStructAccess (GoVar x) "V0" | x == target -> GoVar elVar
+    GoSelector (GoVar x) "V0" | x == target -> replExpr
+    GoStructAccess (GoVar x) "V0" | x == target -> replExpr
     GoRaw rec ->
       if String.contains (Pattern (target <> ".V0")) rec.text then
-        GoRaw (rec { text = String.replaceAll (Pattern (target <> ".V0")) (Replacement elVar) rec.text })
+        GoRaw (rec { text = String.replaceAll (Pattern (target <> ".V0")) (Replacement replText) rec.text })
       else GoRaw rec
     GoFuncBlock ps ss rt ->
       if Array.any (\(Tuple p _) -> p == target) ps then GoFuncBlock ps ss rt
@@ -862,3 +1042,116 @@ mentionsVar target = has
     GoIIFE k b e -> k == target || has b || has e
     GoLetRec bs e -> Array.any (\(Tuple k v) -> k == target || has v) bs || has e
     other -> anyGoExprChild has other
+
+--------------------------------------------------------------------------------
+-- 4. Consecutive Curried `gopurs_runtime.Apply` Fusion
+--------------------------------------------------------------------------------
+
+fuseChainedApply :: Array GoExpr -> Array GoExpr
+fuseChainedApply stmts0 = go 0 [] stmts0
+  where
+  go idx acc stmts
+    | idx >= Array.length stmts = acc
+    | otherwise = case tryFuseApplyAt idx stmts of
+        Just nextStmts -> go idx acc nextStmts
+        Nothing -> case Array.index stmts idx of
+          Just s -> go (idx + 1) (Array.snoc acc s) stmts
+          Nothing -> acc
+
+tryFuseApplyAt :: Int -> Array GoExpr -> Maybe (Array GoExpr)
+tryFuseApplyAt i stmts = do
+  s1 <- Array.index stmts i
+  { tmp, k1, args1 } <- matchApplyAssign s1
+  let
+    nextIdx = case Array.index stmts (i + 1) of
+      Just (GoMutate "_" (GoVar u)) | u == tmp -> i + 2
+      Just (GoRaw { text }) | String.trim text == ("_ = " <> tmp) -> i + 2
+      _ -> i + 1
+  sNext <- Array.index stmts nextIdx
+  let rest = Array.drop (nextIdx + 1) stmts
+  if Array.any (mentionsVar tmp) rest then Nothing else pure unit
+  sNext' <- fuseApplyInStmt tmp k1 args1 sNext
+  if mentionsVar tmp sNext' then Nothing else pure unit
+  Just (Array.take i stmts <> [ sNext' ] <> rest)
+
+matchApplyAssign :: GoExpr -> Maybe { tmp :: String, k1 :: Int, args1 :: Array GoExpr }
+matchApplyAssign = case _ of
+  GoAssign tmp (GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args)
+    | Just k1 <- applyFnArity fnName
+    , k1 >= 1 && k1 <= 4
+    , Array.length args == k1 + 1 ->
+        Just { tmp, k1, args1: args }
+  _ -> Nothing
+
+applyFnArity :: String -> Maybe Int
+applyFnArity = case _ of
+  "Apply" -> Just 1
+  "Apply2" -> Just 2
+  "Apply3" -> Just 3
+  "Apply4" -> Just 4
+  _ -> Nothing
+
+applyFnForArity :: Int -> Maybe String
+applyFnForArity = case _ of
+  2 -> Just "Apply2"
+  3 -> Just "Apply3"
+  4 -> Just "Apply4"
+  5 -> Just "Apply5"
+  _ -> Nothing
+
+fuseApplyInStmt :: String -> Int -> Array GoExpr -> GoExpr -> Maybe GoExpr
+fuseApplyInStmt tmp k1 args1 = case _ of
+  GoAssign lhs rhs | lhs /= tmp -> GoAssign lhs <$> fuseApplyInExpr tmp k1 args1 rhs
+  GoMutate lhs rhs | not (String.contains (Pattern tmp) lhs) && not (String.contains (Pattern "[") lhs) ->
+    GoMutate lhs <$> fuseApplyInExpr tmp k1 args1 rhs
+  GoReturn rhs -> GoReturn <$> fuseApplyInExpr tmp k1 args1 rhs
+  _ -> Nothing
+
+fuseApplyInExpr :: String -> Int -> Array GoExpr -> GoExpr -> Maybe GoExpr
+fuseApplyInExpr tmp k1 args1 = go
+  where
+  go = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn2) args2
+      | Just k2 <- applyFnArity fn2
+      , Just mergedFn <- applyFnForArity (k1 + k2)
+      , Just { head: GoVar callee, tail: extraArgs } <- Array.uncons args2
+      , callee == tmp
+      , Array.length extraArgs == k2
+      , Array.all (\a -> isPureAtomicArg a && not (mentionsVar tmp a)) extraArgs ->
+          Just (GoCall (GoSelector (GoVar "gopurs_runtime") mergedFn) (args1 <> extraArgs))
+    GoSelector inner field -> (\i' -> GoSelector i' field) <$> go inner
+    GoCall (GoSelector inner m) [] | m == "StrVal" || m == "FloatVal" ->
+      (\i' -> GoCall (GoSelector i' m) []) <$> go inner
+    GoPrefixOp op inner -> GoPrefixOp op <$> go inner
+    GoBinOp op l r
+      | not (mentionsVar tmp r) -> (\l' -> GoBinOp op l' r) <$> go l
+      | isPureAtomicArg l && not (mentionsVar tmp l) -> (\r' -> GoBinOp op l r') <$> go r
+    GoCall fn@(GoVar v) [ inner ] | v == "int64" || v == "float64" || v == "bool" || v == "uint32" ->
+      (\i' -> GoCall fn [ i' ]) <$> go inner
+    GoCall fn@(GoSelector (GoVar "gopurs_runtime") c) [ inner ] | c == "Int" || c == "Float" || c == "Bool" || c == "Str" ->
+      (\i' -> GoCall fn [ i' ]) <$> go inner
+    _ -> Nothing
+
+isPureAtomicArg :: GoExpr -> Boolean
+isPureAtomicArg = case _ of
+  GoVar _ -> true
+  GoInt _ -> true
+  GoString _ -> true
+  GoCall (GoSelector (GoVar "gopurs_runtime") c) [ a ] | c == "Int" || c == "Float" || c == "Bool" || c == "Str" ->
+    isPureAtomicArg a
+  GoCall (GoSelector (GoVar "gopurs_runtime") "StrWithCodeUnits") [ GoString _, GoInt _ ] -> true
+  GoCall (GoVar c) [ a ] | c == "int64" || c == "float64" || c == "bool" || c == "uint32" ->
+    isPureAtomicArg a
+  GoRaw { text } ->
+    let t = String.trim text
+    in t == "gopurs_runtime.Value{}"
+      || t == "true"
+      || t == "false"
+      || t == "nil"
+      || (String.stripPrefix (Pattern "gopurs_runtime.Value{") t /= Nothing
+            && String.stripSuffix (Pattern "}") t /= Nothing
+            && not (String.contains (Pattern "(") t))
+      || (String.stripPrefix (Pattern "int64(") t /= Nothing
+            && String.stripSuffix (Pattern ")") t /= Nothing
+            && not (String.contains (Pattern ",") t))
+  _ -> false
