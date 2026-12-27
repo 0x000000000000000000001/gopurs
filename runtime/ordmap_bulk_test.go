@@ -511,7 +511,11 @@ func TestOrdMapAsymmetricUnionStrAndCmp(t *testing.T) {
 	}
 	subKeys := buildStr([]string{"k_010", "k_020"}, "S")
 	usNoop := OrdMapUnionStr(largeA, subKeys)
-	if AsOrdMap(usNoop).valRoot != AsOrdMap(largeA).valRoot {
+	if largeA.Type == TypeOrdMapStrTree {
+		if usNoop.Type != TypeOrdMapStrTree || usNoop.UnsafePtr != largeA.UnsafePtr {
+			t.Fatalf("expected zero-alloc identity return when all right keys exist")
+		}
+	} else if AsOrdMap(usNoop).valRoot != AsOrdMap(largeA).valRoot {
 		t.Fatalf("expected zero-alloc identity return when all right keys exist")
 	}
 

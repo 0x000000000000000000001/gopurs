@@ -127,6 +127,10 @@ func (m *ordStrOAMap) has(k string) bool {
 }
 
 func OrdMapMemberStr(k string, m Value) bool {
+	if m.Type == TypeOrdMapStrTree {
+		_, ok := ordStrTreeLookup((*ordStrTreeNode)(m.UnsafePtr), k)
+		return ok
+	}
 	if m.Type == TypeOrdMapTinyStrInt {
 		_, ok := ordStrTinyIntLookup(m, k)
 		return ok

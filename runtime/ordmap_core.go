@@ -125,6 +125,9 @@ func (om *OrdMap) getOrCacheIntRoot(m Value) *ordIntNode {
 // copying the entire flat hash table on every transaction.
 func OrdMapEnterOwned(m Value) Value {
 	tx := nextOrdMapTx()
+	if m.Type == TypeOrdMapStrTree {
+		return ordStrTreeEnterOwned(m, tx)
+	}
 	if m.Type == TypeOrdMapTinyStrInt && m.UnsafePtr != nil && m.IntVal > 0 {
 		ss := ordStrShortFromTinyInt(m)
 		return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{strShort: ss, size: ss.size, tx: tx})}
@@ -372,6 +375,9 @@ func rawOrdMap(v Value) *OrdMap {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return (*OrdMap)(v.UnsafePtr)
 	}
+	if v.Type == TypeOrdMapStrTree && v.UnsafePtr != nil {
+		return materializeStrTree(v)
+	}
 	if v.Type == TypeOrdMapTinyStrInt && v.UnsafePtr != nil {
 		return materializeTinyStrInt(v)
 	}
@@ -425,7 +431,7 @@ func OrdMapSize(v Value) int64 {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return int64((*OrdMap)(v.UnsafePtr).size)
 	}
-	if v.Type == TypeOrdMapTinyStrInt {
+	if v.Type == TypeOrdMapTinyStrInt || v.Type == TypeOrdMapStrTree {
 		return v.IntVal
 	}
 	return int64(rawOrdMap(v).size)
@@ -435,7 +441,7 @@ func OrdMapIsEmpty(v Value) bool {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return (*OrdMap)(v.UnsafePtr).size == 0
 	}
-	if v.Type == TypeOrdMapTinyStrInt {
+	if v.Type == TypeOrdMapTinyStrInt || v.Type == TypeOrdMapStrTree {
 		return v.IntVal == 0
 	}
 	return rawOrdMap(v).size == 0
@@ -447,6 +453,13 @@ func OrdMapSingleton(k, v Value) Value {
 		root.keys[0] = k.IntVal
 		root.vals[0] = v
 		return OrdMapVal(&OrdMap{intRoot: root, size: 1})
+	}
+	if k.Type == TypeString {
+		ks := k.StrVal()
+		if len(ks) <= 7 && v.Type == TypeInt {
+			return Value{Type: TypeOrdMapTinyStrInt, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: packStr7(ks), val: v.IntVal})}
+		}
+		return Value{Type: TypeOrdMapStrTree, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTreeNode{key: ks, val: v, h: 1})}
 	}
 	root := &ordValNode{n: 1, leaf: true}
 	root.items[0] = OrdMapItem{Key: k, Val: v}

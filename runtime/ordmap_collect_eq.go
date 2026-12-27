@@ -1,8 +1,17 @@
 package gopurs_runtime
 
-import "math/bits"
+import (
+	"math/bits"
+	"unsafe"
+)
 
 func OrdMapMapValues(f func(Value) Value, m Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return OrdMapEmptyVal
+		}
+		return Value{Type: TypeOrdMapStrTree, IntVal: m.IntVal, UnsafePtr: unsafe.Pointer((*ordStrTreeNode)(m.UnsafePtr).mapValues(f))}
+	}
 	om := AsOrdMap(m)
 	res := om.MapValues(f)
 	if res == om && m.Type == TypeOrdMap {
@@ -662,6 +671,15 @@ func collectOrdValValues(n *ordValNode, out *[]Value) {
 }
 
 func OrdMapItems(m Value) []OrdMapItem {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if m.UnsafePtr == nil || n <= 0 {
+			return nil
+		}
+		out := make([]OrdMapItem, 0, n)
+		ordStrTreeCollectItems((*ordStrTreeNode)(m.UnsafePtr), &out)
+		return out
+	}
 	return collectOrdMapItems(AsOrdMap(m))
 }
 
@@ -669,6 +687,16 @@ func OrdMapItems(m Value) []OrdMapItem {
 // letting dst escape to the heap. Returns the count written (>= 0), or -1 if
 // len(dst) is too small or m uses a representation that needs OrdMapItems(m).
 func OrdMapItemsFill(m Value, dst []OrdMapItem) int {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if n == 0 || m.UnsafePtr == nil {
+			return 0
+		}
+		if n > len(dst) {
+			return -1
+		}
+		return ordStrTreeFillItems((*ordStrTreeNode)(m.UnsafePtr), dst, 0)
+	}
 	if m.Type != TypeOrdMap || m.UnsafePtr == nil {
 		return -1
 	}
@@ -764,6 +792,16 @@ func OrdMapItemsFill(m Value, dst []OrdMapItem) int {
 // OrdMapItemsStrValFill writes string-keyed entries (Key string, Val Value) into
 // caller stack storage dst without heap-escaping dst or boxing string keys.
 func OrdMapItemsStrValFill(m Value, dst []OrdMapTypedStrItem[Value]) int {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if n == 0 || m.UnsafePtr == nil {
+			return 0
+		}
+		if n > len(dst) {
+			return -1
+		}
+		return ordStrTreeFillStrValItems((*ordStrTreeNode)(m.UnsafePtr), dst, 0)
+	}
 	if m.Type != TypeOrdMap || m.UnsafePtr == nil {
 		return -1
 	}
@@ -818,6 +856,15 @@ func OrdMapItemsStrValFill(m Value, dst []OrdMapTypedStrItem[Value]) int {
 }
 
 func OrdMapItemsStrVal(m Value) []OrdMapTypedStrItem[Value] {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if m.UnsafePtr == nil || n <= 0 {
+			return []OrdMapTypedStrItem[Value]{}
+		}
+		out := make([]OrdMapTypedStrItem[Value], 0, n)
+		ordStrTreeCollectStrValItems((*ordStrTreeNode)(m.UnsafePtr), &out)
+		return out
+	}
 	raw := OrdMapItems(m)
 	out := make([]OrdMapTypedStrItem[Value], len(raw))
 	for i, it := range raw {
@@ -911,6 +958,15 @@ func OrdMapItemsStrTypedFill[V any](m Value, dst []OrdMapTypedStrItem[V]) int {
 }
 
 func OrdMapKeys(m Value) []Value {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if m.UnsafePtr == nil || n <= 0 {
+			return []Value{}
+		}
+		res := make([]Value, 0, n)
+		ordStrTreeCollectKeys((*ordStrTreeNode)(m.UnsafePtr), &res)
+		return res
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return []Value{}
@@ -928,6 +984,15 @@ func OrdMapKeys(m Value) []Value {
 }
 
 func OrdMapValues(m Value) []Value {
+	if m.Type == TypeOrdMapStrTree {
+		n := int(m.IntVal)
+		if m.UnsafePtr == nil || n <= 0 {
+			return []Value{}
+		}
+		res := make([]Value, 0, n)
+		ordStrTreeCollectValues((*ordStrTreeNode)(m.UnsafePtr), &res)
+		return res
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return []Value{}

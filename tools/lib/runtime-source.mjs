@@ -34,6 +34,7 @@ const LEAD_ORDER = [
   "ordmap_oa_str.go",
   "ordmap_oa_tuple.go",
   "ordmap_strshort.go",
+  "ordmap_strtree.go",
   "ordmap_intint_oa.go",
   "ordmap_typed_int.go",
   "ordmap_typed_str_tuple.go",

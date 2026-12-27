@@ -14,6 +14,9 @@ const (
 // --- Public String-keyed OrdMap API ---
 
 func OrdMapLookupStr(k string, m Value) (Value, bool) {
+	if m.Type == TypeOrdMapStrTree {
+		return ordStrTreeLookup((*ordStrTreeNode)(m.UnsafePtr), k)
+	}
 	if m.Type == TypeOrdMapTinyStrInt {
 		return ordStrTinyIntLookup(m, k)
 	}
@@ -292,6 +295,14 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 }
 
 func OrdMapInsertStr(k string, v Value, m Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		root, inserted := (*ordStrTreeNode)(m.UnsafePtr).insert(k, v)
+		sz := m.IntVal
+		if inserted {
+			sz++
+		}
+		return Value{Type: TypeOrdMapStrTree, IntVal: sz, UnsafePtr: unsafe.Pointer(root)}
+	}
 	if m.Type == TypeOrdMapTinyStrInt {
 		return ordStrTinyIntInsert(m, k, v)
 	}
@@ -304,8 +315,11 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 			om.setOnly = om.strShort.valKind == ordStrShortValUnit
 			return m
 		}
-		if om.tx == 0 && om.size == 0 && len(k) <= 7 && v.Type == TypeInt {
-			return Value{Type: TypeOrdMapTinyStrInt, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: packStr7(k), val: v.IntVal})}
+		if om.tx == 0 && om.size == 0 {
+			if len(k) <= 7 && v.Type == TypeInt {
+				return Value{Type: TypeOrdMapTinyStrInt, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: packStr7(k), val: v.IntVal})}
+			}
+			return Value{Type: TypeOrdMapStrTree, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTreeNode{key: k, val: v, h: 1})}
 		}
 	}
 	return ordMapInsertStrSlow(k, v, m)
@@ -443,6 +457,9 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 }
 
 func OrdMapDeleteStr(k string, m Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		return ordStrTreeDelete(m, k)
+	}
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 {
@@ -649,8 +666,15 @@ func (m *ordStrOAMap) putValNodeCombine(n *ordValNode, combine func(Value, Value
 }
 
 func (b *OrdMapStrTx) UnionStr(otherVal Value) {
-	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt && otherVal.Type != TypeOrdMapStrTree) {
 		return
+	}
+	if otherVal.Type == TypeOrdMapStrTree {
+		if oa := b.oa; oa != nil {
+			(*ordStrTreeNode)(otherVal.UnsafePtr).putIntoOA(oa, nil)
+			b.size = oa.size
+			return
+		}
 	}
 	if otherVal.Type == TypeOrdMapTinyStrInt {
 		if oa := b.oa; oa != nil && oa.slots != nil {
@@ -694,8 +718,15 @@ func (b *OrdMapStrTx) UnionStr(otherVal Value) {
 }
 
 func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Value) {
-	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt && otherVal.Type != TypeOrdMapStrTree) {
 		return
+	}
+	if otherVal.Type == TypeOrdMapStrTree {
+		if oa := b.oa; oa != nil {
+			(*ordStrTreeNode)(otherVal.UnsafePtr).putIntoOA(oa, combine)
+			b.size = oa.size
+			return
+		}
 	}
 	if otherVal.Type == TypeOrdMapTinyStrInt {
 		if oa := b.oa; oa != nil && oa.slots != nil {
@@ -739,8 +770,15 @@ func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Va
 }
 
 func (b *OrdMapStrTx) UnionWithStrIntAdd(otherVal Value) {
-	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt && otherVal.Type != TypeOrdMapStrTree) {
 		return
+	}
+	if otherVal.Type == TypeOrdMapStrTree {
+		if oa := b.oa; oa != nil {
+			(*ordStrTreeNode)(otherVal.UnsafePtr).putIntoOAIntAdd(oa)
+			b.size = oa.size
+			return
+		}
 	}
 	if otherVal.Type == TypeOrdMapTinyStrInt {
 		if oa := b.oa; oa != nil && oa.slots != nil {

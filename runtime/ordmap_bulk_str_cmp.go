@@ -151,6 +151,27 @@ func ordValRootInsertOrdMapStr(root *ordValNode, size int, src *OrdMap, combine 
 }
 
 func OrdMapUnionStr(aVal, bVal Value) Value {
+	if aVal.Type == TypeOrdMapStrTree && bVal.Type == TypeOrdMapStrTree {
+		if aVal.IntVal == 0 {
+			return bVal
+		}
+		if bVal.IntVal == 0 {
+			return aVal
+		}
+		ar := (*ordStrTreeNode)(aVal.UnsafePtr)
+		br := (*ordStrTreeNode)(bVal.UnsafePtr)
+		if bVal.IntVal <= 4 || bVal.IntVal*4 <= aVal.IntVal {
+			nr, ns := ordStrTreeInsertTree(ar, aVal.IntVal, br, nil, false, false)
+			if nr == ar && ns == aVal.IntVal {
+				return aVal
+			}
+			return Value{Type: TypeOrdMapStrTree, IntVal: ns, UnsafePtr: unsafe.Pointer(nr)}
+		}
+		if aVal.IntVal <= 4 || aVal.IntVal*4 <= bVal.IntVal {
+			nr, ns := ordStrTreeInsertTree(br, bVal.IntVal, ar, nil, false, true)
+			return Value{Type: TypeOrdMapStrTree, IntVal: ns, UnsafePtr: unsafe.Pointer(nr)}
+		}
+	}
 	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
 	if a.size == 0 {
 		return bVal
@@ -234,6 +255,24 @@ func OrdMapUnionStr(aVal, bVal Value) Value {
 }
 
 func OrdMapUnionWithStr(aVal, bVal Value, combine func(Value, Value) Value) Value {
+	if aVal.Type == TypeOrdMapStrTree && bVal.Type == TypeOrdMapStrTree {
+		if aVal.IntVal == 0 {
+			return bVal
+		}
+		if bVal.IntVal == 0 {
+			return aVal
+		}
+		ar := (*ordStrTreeNode)(aVal.UnsafePtr)
+		br := (*ordStrTreeNode)(bVal.UnsafePtr)
+		if bVal.IntVal <= 4 || bVal.IntVal*4 <= aVal.IntVal {
+			nr, ns := ordStrTreeInsertTree(ar, aVal.IntVal, br, combine, false, true)
+			return Value{Type: TypeOrdMapStrTree, IntVal: ns, UnsafePtr: unsafe.Pointer(nr)}
+		}
+		if aVal.IntVal <= 4 || aVal.IntVal*4 <= bVal.IntVal {
+			nr, ns := ordStrTreeInsertTree(br, bVal.IntVal, ar, combine, true, true)
+			return Value{Type: TypeOrdMapStrTree, IntVal: ns, UnsafePtr: unsafe.Pointer(nr)}
+		}
+	}
 	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
 	if a.size == 0 {
 		return bVal

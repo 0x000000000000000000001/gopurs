@@ -270,7 +270,7 @@ func TestOrdStrTinyIntPersistentTier(t *testing.T) {
 		t.Fatalf("OrdMapFoldlInt = %d, want 150", sum)
 	}
 
-	// Growing past 8 entries promotes seamlessly to TypeOrdMap.
+	// Growing past 8 entries promotes seamlessly to TypeOrdMapStrTree.
 	m := OrdMapEmptyVal
 	keys := []string{"k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9"}
 	for i, k := range keys {
@@ -279,7 +279,7 @@ func TestOrdStrTinyIntPersistentTier(t *testing.T) {
 			t.Fatalf("entry %d promoted early: type=%d", i+1, m.Type)
 		}
 	}
-	if m.Type != TypeOrdMap || OrdMapSize(m) != 9 {
+	if m.Type != TypeOrdMapStrTree || OrdMapSize(m) != 9 {
 		t.Fatalf("9th entry type=%d size=%d", m.Type, OrdMapSize(m))
 	}
 	for i, k := range keys {
@@ -290,11 +290,11 @@ func TestOrdStrTinyIntPersistentTier(t *testing.T) {
 
 	// Non-Int value, >7B key, Delete, EnterOwned, and OrdMapStrTx.UnionStr all promote cleanly.
 	mStrVal := OrdMapInsertStr("a", Str("hello"), m2)
-	if mStrVal.Type != TypeOrdMap || OrdMapSize(mStrVal) != 3 {
+	if mStrVal.Type != TypeOrdMapStrTree || OrdMapSize(mStrVal) != 3 {
 		t.Fatalf("non-Int promotion failed: type=%d size=%d", mStrVal.Type, OrdMapSize(mStrVal))
 	}
 	mLongKey := OrdMapInsertStr("abcdefgh", Int(99), m2)
-	if mLongKey.Type != TypeOrdMap || OrdMapSize(mLongKey) != 3 {
+	if mLongKey.Type != TypeOrdMapStrTree || OrdMapSize(mLongKey) != 3 {
 		t.Fatalf("long-key promotion failed: type=%d size=%d", mLongKey.Type, OrdMapSize(mLongKey))
 	}
 	mDel := OrdMapDeleteStr("x", m3)

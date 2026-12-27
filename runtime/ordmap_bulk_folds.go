@@ -6,6 +6,12 @@ import (
 )
 
 func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlInt(z, f)
+	}
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.strShort != nil {
@@ -81,6 +87,12 @@ func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
 }
 
 func OrdMapFoldlVal(m Value, z Value, f func(Value, Value) Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlVal(z, f)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z
@@ -89,10 +101,22 @@ func OrdMapFoldlVal(m Value, z Value, f func(Value, Value) Value) Value {
 }
 
 func OrdMapFoldlWithKeyVal(m Value, z Value, f func(Value, Value, Value) Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlWithKey(z, f)
+	}
 	return AsOrdMap(m).FoldlWithKey(z, f)
 }
 
 func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlKeysInt(z, f)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z
@@ -193,6 +217,12 @@ func OrdMapFoldlIntKeys(m Value, z int64, f func(int64, int64) int64) int64 {
 }
 
 func OrdMapFoldlKeysVal(m Value, z Value, f func(Value, Value) Value) Value {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlKeysVal(z, f)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z
@@ -201,6 +231,12 @@ func OrdMapFoldlKeysVal(m Value, z Value, f func(Value, Value) Value) Value {
 }
 
 func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) int64 {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlWithKeyInt(z, f)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z
@@ -270,6 +306,12 @@ func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) 
 }
 
 func OrdMapFoldlWithKeyStrInt(m Value, z int64, f func(string, int64, Value) int64) int64 {
+	if m.Type == TypeOrdMapStrTree {
+		if m.UnsafePtr == nil || m.IntVal == 0 {
+			return z
+		}
+		return (*ordStrTreeNode)(m.UnsafePtr).foldlWithKeyStrInt(z, f)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z

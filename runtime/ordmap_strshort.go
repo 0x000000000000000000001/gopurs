@@ -808,7 +808,7 @@ func ordStrTinyIntInsert(m Value, k string, v Value) Value {
 			return Value{Type: TypeOrdMapTinyStrInt, IntVal: m.IntVal + 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: pk, val: v.IntVal, parent: head})}
 		}
 	}
-	return ordMapInsertStrSlow(k, v, OrdMapVal(materializeTinyStrInt(m)))
+	return ordStrTreeFromTinyIntAndInsert(m, k, v)
 }
 
 //go:noinline
