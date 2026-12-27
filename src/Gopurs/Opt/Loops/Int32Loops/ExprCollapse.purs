@@ -606,15 +606,41 @@ collapseExpr expr = case expr of
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccessFloat") [ collapseExpr arr, collapseExpr idx ]
   GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ arr, idx ]) "StrVal") [] ->
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccessString") [ collapseExpr arr, collapseExpr idx ]
+  -- Non-negative 32-bit constant mask on a non-mod32 expression: bit 31 is cleared so
+  -- `int64(int32(x) & int32(m))` equals `x & int64(m)` for every 64-bit x, and exposes
+  -- `[0, m]` directly to Go's prove pass. When the operand is already a mod-32 tree, let
+  -- the tree collapse cleanly into a single `int64(...)`.
+  GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ a, b ]
+    | Just m <- nonNeg32Lit b, hasRuntimeLeaf a, not (isMod32Nested a) ->
+        GoBinOp "&" (collapseExpr a) (cast "int64" (GoInt m))
+    | Just m <- nonNeg32Lit a, hasRuntimeLeaf b, not (isMod32Nested b) ->
+        GoBinOp "&" (collapseExpr b) (cast "int64" (GoInt m))
+  -- Positive constant logical right shift (1..31): bit 31 is cleared so
+  -- `int64(int32(uint32(x) >> k))` equals `int64(uint32(x) >> k)` with zero SXTW
+  -- and exposes `[0, (1<<(32-k))-1]` directly to Go's prove pass.
+  GoCall (GoSelector (GoVar "gopurs_runtime") "IntZshr") [ a, b ]
+    | Just k <- shiftLit b, k >= 1 && k <= 31, hasRuntimeLeaf a ->
+        cast "int64" (GoBinOp ">>" (cast "uint32" (toInt32OrNarrow a)) (GoInt k))
   _ ->
     if isMod32Op expr && hasNestedMod32 expr && hasRuntimeLeaf expr then
       cast "int64" (toInt32 expr)
     else
       mapGoExprChildren collapseExpr expr
   where
+  nonNeg32Lit = case _ of
+    GoInt n | n >= 0 && n <= top -> Just n
+    GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= top -> Just n
+    _ -> Nothing
+
+  shiftLit = case _ of
+    GoInt n | n >= 0 && n <= 31 -> Just n
+    GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= 31 -> Just n
+    _ -> Nothing
+
   isMod32Bin = case _ of
-    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _ ] ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a, b ] ->
       fn == "IntAdd" || fn == "IntSub" || fn == "IntBitAnd" || fn == "IntBitOr" || fn == "IntBitXor"
+        || ((fn == "IntShl" || fn == "IntShr" || fn == "IntZshr") && shiftLit b /= Nothing && hasRuntimeLeaf a)
     _ -> false
 
   isMod32Un = case _ of
@@ -624,9 +650,18 @@ collapseExpr expr = case expr of
 
   isMod32Op e = isMod32Bin e || isMod32Un e
 
+  isInt32CastMul = case _ of
+    GoCall (GoVar "int64") [ GoBinOp "*" (GoCall (GoVar "int32") [ _ ]) (GoCall (GoVar "int32") [ _ ]) ] -> true
+    GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> true
+    _ -> false
+
+  isMod32Nested e = isMod32Op e || isInt32CastMul e
+
   hasNestedMod32 = case _ of
-    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ a, b ] -> isMod32Op a || isMod32Op b
-    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ a ] -> isMod32Op a
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a, b ]
+      | fn == "IntShl" || fn == "IntShr" || fn == "IntZshr" -> isMod32Nested a
+      | otherwise -> isMod32Nested a || isMod32Nested b
+    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ a ] -> isMod32Nested a
     _ -> false
 
   -- Go rejects constant int32 overflow at compile time (e.g. int32(2147483647) + int32(1)).
@@ -650,6 +685,10 @@ collapseExpr expr = case expr of
     GoTypeAssertion e _ -> hasRuntimeLeaf e
     _ -> false
 
+  toInt32OrNarrow e =
+    if isMod32Op e && hasRuntimeLeaf e then toInt32 e
+    else collapseExpr e
+
   toInt32 e = case e of
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a, b ]
       | fn == "IntAdd" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "+" (toInt32 a) (toInt32 b)
@@ -657,6 +696,11 @@ collapseExpr expr = case expr of
       | fn == "IntBitAnd" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "&" (toInt32 a) (toInt32 b)
       | fn == "IntBitOr" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "|" (toInt32 a) (toInt32 b)
       | fn == "IntBitXor" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "^" (toInt32 a) (toInt32 b)
+      | fn == "IntShl", Just k <- shiftLit b, hasRuntimeLeaf a -> GoBinOp "<<" (toInt32 a) (GoInt k)
+      | fn == "IntShr", Just k <- shiftLit b, hasRuntimeLeaf a -> GoBinOp ">>" (toInt32 a) (GoInt k)
+      | fn == "IntZshr", Just k <- shiftLit b, hasRuntimeLeaf a ->
+          if k == 0 then toInt32 a
+          else cast "int32" (GoBinOp ">>" (cast "uint32" (toInt32 a)) (GoInt k))
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a ]
       | fn == "IntNegate" && hasRuntimeLeaf a -> GoPrefixOp "-" (toInt32 a)
       | fn == "IntBitNot" && hasRuntimeLeaf a -> GoPrefixOp "^" (toInt32 a)
@@ -665,6 +709,7 @@ collapseExpr expr = case expr of
     GoCall (GoVar "int64") [ inner ] ->
       case inner of
         GoCall (GoVar "int32") [ _ ] -> collapseExpr inner
+        GoBinOp "*" (GoCall (GoVar "int32") [ _ ]) (GoCall (GoVar "int32") [ _ ]) -> collapseExpr inner
         _ -> cast "int32" (collapseExpr e)
     _ ->
       let lowered = collapseExpr e

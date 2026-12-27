@@ -1,6 +1,7 @@
 package gopurs_runtime
 
 import (
+	"encoding/binary"
 	"strings"
 	"sync/atomic"
 	"unicode"
@@ -1082,79 +1083,253 @@ func StringFromCharArrayValue(v Value) string {
 
 // StringToCodePointArray decodes a PureScript UTF-8 / WTF-8 string into an
 // owned []int64 slice of Unicode code points, matching Data.String.CodePoints.toCodePointArray
-// with a single-pass SWAR ASCII fast path.
+// with a single-pass mixed ASCII+UTF-8 8-byte SWAR stride and zero append growth.
 func StringToCodePointArray(s string) []int64 {
 	n := len(s)
 	if n == 0 {
 		return []int64{}
 	}
-	if isASCIIPrefix(s, n) {
-		out := make([]int64, n)
-		for i := 0; i < n; i++ {
-			out[i] = int64(s[i])
+	out := make([]int64, n)
+	bs := unsafe.Slice(unsafe.StringData(s), n)
+	i, w := 0, 0
+	for i < n {
+		for i+8 <= n && w+8 <= n {
+			u := binary.LittleEndian.Uint64(bs[i:])
+			if u&0x8080808080808080 != 0 {
+				break
+			}
+			dst := out[w : w+8 : w+8]
+			dst[0] = int64(u & 0xff)
+			dst[1] = int64((u >> 8) & 0xff)
+			dst[2] = int64((u >> 16) & 0xff)
+			dst[3] = int64((u >> 24) & 0xff)
+			dst[4] = int64((u >> 32) & 0xff)
+			dst[5] = int64((u >> 40) & 0xff)
+			dst[6] = int64((u >> 48) & 0xff)
+			dst[7] = int64(u >> 56)
+			i += 8
+			w += 8
 		}
-		return out
+		if i >= n {
+			break
+		}
+		b0 := bs[i]
+		if b0 < utf8.RuneSelf {
+			out[w] = int64(b0)
+			w++
+			i++
+			continue
+		}
+		cp, size := decodeCodePointAt(bs, i)
+		out[w] = cp
+		w++
+		i += size
 	}
-	return stringToCodePointArraySlow(s)
+	return out[:w]
 }
 
 //go:noinline
-func stringToCodePointArraySlow(s string) []int64 {
-	n := len(s)
-	out := make([]int64, 0, n)
-	for i := 0; i < n; {
-		b0 := s[i]
-		if b0 < utf8.RuneSelf {
-			out = append(out, int64(b0))
-			i++
-			continue
-		}
-		if b0 < 0xC2 {
-			out = append(out, int64(utf8.RuneError))
-			i++
-			continue
-		}
-		if b0 < 0xE0 {
-			if i+1 < n && s[i+1]&0xC0 == 0x80 {
-				out = append(out, int64(rune(b0&0x1F)<<6|rune(s[i+1]&0x3F)))
-				i += 2
-				continue
-			}
-			out = append(out, int64(utf8.RuneError))
-			i++
-			continue
-		}
-		if b0 < 0xF0 {
-			if i+2 < n && s[i+1]&0xC0 == 0x80 && s[i+2]&0xC0 == 0x80 && (b0 != 0xE0 || s[i+1] >= 0xA0) {
-				r := rune(b0&0x0F)<<12 | rune(s[i+1]&0x3F)<<6 | rune(s[i+2]&0x3F)
-				if b0 == 0xED && s[i+1] >= 0xA0 && s[i+1] <= 0xAF &&
-					i+5 < n && s[i+3] == 0xED && s[i+4] >= 0xB0 && s[i+4] <= 0xBF && s[i+5]&0xC0 == 0x80 {
-					low := rune(s[i+3]&0x0F)<<12 | rune(s[i+4]&0x3F)<<6 | rune(s[i+5]&0x3F)
-					out = append(out, int64(0x10000+(r-0xD800)*0x400+low-0xDC00))
-					i += 6
-					continue
-				}
-				out = append(out, int64(r))
-				i += 3
-				continue
-			}
-			out = append(out, int64(utf8.RuneError))
-			i++
-			continue
-		}
-		if b0 <= 0xF4 {
-			if i+3 < n && s[i+1]&0xC0 == 0x80 && s[i+2]&0xC0 == 0x80 && s[i+3]&0xC0 == 0x80 &&
-				(b0 != 0xF0 || s[i+1] >= 0x90) && (b0 != 0xF4 || s[i+1] <= 0x8F) {
-				r := rune(b0&0x07)<<18 | rune(s[i+1]&0x3F)<<12 | rune(s[i+2]&0x3F)<<6 | rune(s[i+3]&0x3F)
-				out = append(out, int64(r))
-				i += 4
-				continue
-			}
-		}
-		out = append(out, int64(utf8.RuneError))
-		i++
+func decodeCodePointAt(bs []byte, i int) (int64, int) {
+	n := len(bs)
+	b0 := bs[i]
+	if b0 < 0xC2 {
+		return int64(utf8.RuneError), 1
 	}
-	return out
+	if b0 < 0xE0 {
+		if i+1 < n && bs[i+1]&0xC0 == 0x80 {
+			return int64(rune(b0&0x1F)<<6 | rune(bs[i+1]&0x3F)), 2
+		}
+		return int64(utf8.RuneError), 1
+	}
+	if b0 < 0xF0 {
+		if i+2 < n && bs[i+1]&0xC0 == 0x80 && bs[i+2]&0xC0 == 0x80 && (b0 != 0xE0 || bs[i+1] >= 0xA0) {
+			r := rune(b0&0x0F)<<12 | rune(bs[i+1]&0x3F)<<6 | rune(bs[i+2]&0x3F)
+			if b0 == 0xED && bs[i+1] >= 0xA0 && bs[i+1] <= 0xAF &&
+				i+5 < n && bs[i+3] == 0xED && bs[i+4] >= 0xB0 && bs[i+4] <= 0xBF && bs[i+5]&0xC0 == 0x80 {
+				low := rune(bs[i+3]&0x0F)<<12 | rune(bs[i+4]&0x3F)<<6 | rune(bs[i+5]&0x3F)
+				return int64(0x10000 + (r-0xD800)*0x400 + low - 0xDC00), 6
+			}
+			return int64(r), 3
+		}
+		return int64(utf8.RuneError), 1
+	}
+	if b0 <= 0xF4 {
+		if i+3 < n && bs[i+1]&0xC0 == 0x80 && bs[i+2]&0xC0 == 0x80 && bs[i+3]&0xC0 == 0x80 &&
+			(b0 != 0xF0 || bs[i+1] >= 0x90) && (b0 != 0xF4 || bs[i+1] <= 0x8F) {
+			r := rune(b0&0x07)<<18 | rune(bs[i+1]&0x3F)<<12 | rune(bs[i+2]&0x3F)<<6 | rune(bs[i+3]&0x3F)
+			return int64(r), 4
+		}
+	}
+	return int64(utf8.RuneError), 1
+}
+
+func appendCodePointUTF8(buf []byte, cp int64) []byte {
+	if uint64(cp) < 0x80 {
+		return append(buf, byte(cp))
+	}
+	if cp >= 0xD800 && cp <= 0xDFFF {
+		return append(buf, 0xED, byte(0xA0|((cp>>6)&0x3F)), byte(0x80|(cp&0x3F)))
+	}
+	if cp < 0 || cp > utf8.MaxRune {
+		return utf8.AppendRune(buf, utf8.RuneError)
+	}
+	return utf8.AppendRune(buf, rune(cp))
+}
+
+// StringFromCodePointArray encodes a []int64 slice of Unicode code points into
+// a UTF-8 / WTF-8 string with a single-allocation 4-wide ASCII fast path.
+func StringFromCodePointArray(cps []int64) string {
+	n := len(cps)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	i := 0
+	for ; i+4 <= n; i += 4 {
+		c0, c1, c2, c3 := cps[i], cps[i+1], cps[i+2], cps[i+3]
+		if uint64(c0|c1|c2|c3) >= 0x80 {
+			return stringFromCodePointArrayInt64Slow(cps, buf[:i], i)
+		}
+		dst := buf[i : i+4 : i+4]
+		dst[0] = byte(c0)
+		dst[1] = byte(c1)
+		dst[2] = byte(c2)
+		dst[3] = byte(c3)
+	}
+	for ; i < n; i++ {
+		c := cps[i]
+		if uint64(c) >= 0x80 {
+			return stringFromCodePointArrayInt64Slow(cps, buf[:i], i)
+		}
+		buf[i] = byte(c)
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
+//go:noinline
+func stringFromCodePointArrayInt64Slow(cps []int64, asciiPrefix []byte, start int) string {
+	out := make([]byte, len(asciiPrefix), len(cps)+16)
+	copy(out, asciiPrefix)
+	for i := start; i < len(cps); i++ {
+		out = appendCodePointUTF8(out, cps[i])
+	}
+	return unsafe.String(unsafe.SliceData(out), len(out))
+}
+
+func stringFromCodePointArrayInt32(cps []int32) string {
+	n := len(cps)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	i := 0
+	for ; i+4 <= n; i += 4 {
+		c0, c1, c2, c3 := cps[i], cps[i+1], cps[i+2], cps[i+3]
+		if uint32(c0|c1|c2|c3) >= 0x80 {
+			return stringFromCodePointArrayInt32Slow(cps, buf[:i], i)
+		}
+		dst := buf[i : i+4 : i+4]
+		dst[0] = byte(c0)
+		dst[1] = byte(c1)
+		dst[2] = byte(c2)
+		dst[3] = byte(c3)
+	}
+	for ; i < n; i++ {
+		c := cps[i]
+		if uint32(c) >= 0x80 {
+			return stringFromCodePointArrayInt32Slow(cps, buf[:i], i)
+		}
+		buf[i] = byte(c)
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
+//go:noinline
+func stringFromCodePointArrayInt32Slow(cps []int32, asciiPrefix []byte, start int) string {
+	out := make([]byte, len(asciiPrefix), len(cps)+16)
+	copy(out, asciiPrefix)
+	for i := start; i < len(cps); i++ {
+		out = appendCodePointUTF8(out, int64(cps[i]))
+	}
+	return unsafe.String(unsafe.SliceData(out), len(out))
+}
+
+// StringFromCodePointArrayValue encodes a boxed Array CodePoint directly to a
+// Go string without widening TypeInt32Array to []int64 or allocating []int64
+// from boxed TypeArray.
+func StringFromCodePointArrayValue(v Value) string {
+	switch v.Type {
+	case TypeInt32Array:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return stringFromCodePointArrayInt32(Int32Slice(v))
+	case TypeIntArray:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return StringFromCodePointArray(Int64Slice(v))
+	}
+	vals := ArrayValues(v)
+	n := len(vals)
+	if n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	for i, elem := range vals {
+		cp := elem.IntVal
+		if uint64(cp) < 0x80 {
+			buf[i] = byte(cp)
+			continue
+		}
+		out := make([]byte, i, n+16)
+		copy(out, buf[:i])
+		for j := i; j < n; j++ {
+			out = appendCodePointUTF8(out, vals[j].IntVal)
+		}
+		return unsafe.String(unsafe.SliceData(out), len(out))
+	}
+	return unsafe.String(unsafe.SliceData(buf), n)
+}
+
+// StringJoinWith joins a native []string with sep without computing UTF-16
+// code-unit metadata or boxing a Value.
+func StringJoinWith(sep string, xs []string) string {
+	return strings.Join(xs, sep)
+}
+
+// StringJoinWithValue joins a boxed Array String with sep into a single byte
+// buffer without allocating an intermediate []string slice or scanning UTF-16
+// code-unit lengths.
+func StringJoinWithValue(sep string, v Value) string {
+	if v.Type == TypeStringArray {
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return strings.Join(StringSlice(v), sep)
+	}
+	vals := ArrayValues(v)
+	n := len(vals)
+	if n == 0 {
+		return ""
+	}
+	if n == 1 {
+		return StrValue(vals[0])
+	}
+	total := len(sep) * (n - 1)
+	for i := 0; i < n; i++ {
+		total += len(StrValue(vals[i]))
+	}
+	if total == 0 {
+		return ""
+	}
+	buf := make([]byte, total)
+	pos := copy(buf, StrValue(vals[0]))
+	for i := 1; i < n; i++ {
+		pos += copy(buf[pos:], sep)
+		pos += copy(buf[pos:], StrValue(vals[i]))
+	}
+	return unsafe.String(unsafe.SliceData(buf), total)
 }
 
 // StringContainsCU reports whether s contains pat under UTF-16 code-unit

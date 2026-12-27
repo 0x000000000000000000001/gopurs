@@ -21,7 +21,7 @@ import Gopurs.Opt.Linear.STArrayLoops.Common (bodyIsResizeFree)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist (bodyIsKindStable, rewriteExpr, unboxDeadLocalMaybe)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.RecordAccum (optimizeLoopRecordUpdates)
 import Gopurs.Ast.Walk (mapGoExprChildren)
-import Gopurs.Opt.Linear.STArrayLoops.Int32Range (simplifyProvenInt32Muls)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range (Int32ReturnMap, computeInt32ReturnFns, simplifyProvenInt32Muls)
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams as SliceParams
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams.Analysis (computeProvenInt32Params)
 
@@ -68,10 +68,11 @@ optimizeDeclsWith hints modNameStr decls0
           decls0
         decls = SliceParams.optimizeDecls modNameStr declsPre
         provenParams = computeProvenInt32Params modNameStr decls
+        int32RetFns = computeInt32ReturnFns modNameStr decls
         rf0 = computeResizeFreeFns modNameStr Set.empty decls
         ks0 = computeKindStableFns modNameStr false Set.empty decls
         ks640 = computeKindStableFns modNameStr true Set.empty decls
-        decls1 = map (optimizeDecl provenParams rf0 ks0 ks640) decls
+        decls1 = map (optimizeDecl int32RetFns provenParams rf0 ks0 ks640) decls
         promoting = Set.fromFoldable (Array.mapMaybe declHasEnsureInt64s decls1)
       in
         AllInt32Hoist.optimizeDecls modNameStr $
@@ -81,7 +82,7 @@ optimizeDeclsWith hints modNameStr decls0
               rf1 = computeResizeFreeFns modNameStr promoting decls
               ks1 = computeKindStableFns modNameStr false promoting decls
               ks641 = computeKindStableFns modNameStr true promoting decls
-            in map (optimizeDecl provenParams rf1 ks1 ks641) decls
+            in map (optimizeDecl int32RetFns provenParams rf1 ks1 ks641) decls
 
 rewriteLoopRecordOnly :: GoExpr -> GoExpr
 rewriteLoopRecordOnly = go
@@ -221,8 +222,8 @@ collectNativeSlices params body =
       _ -> acc
   in go fromParams body
 
-optimizeDecl :: Map String (Set String) -> Set String -> Set String -> Set String -> GoDecl -> GoDecl
-optimizeDecl provenParams rfFns ksFns ks64Fns = case _ of
+optimizeDecl :: Int32ReturnMap -> Map String (Set String) -> Set String -> Set String -> Set String -> GoDecl -> GoDecl
+optimizeDecl int32RetFns provenParams rfFns ksFns ks64Fns = case _ of
   GoFunctionDecl fn ->
     let
       paramNames = Set.fromFoldable (map fst fn.params)
@@ -235,10 +236,10 @@ optimizeDecl provenParams rfFns ksFns ks64Fns = case _ of
         Nothing -> Set.empty
       body0 = TailReturnPass.optimizeWithParams paramNames fn.body
       body1 = simplifyProvenInt32Muls paramNames myProvenParams int32Slices body0
-      body2 = rewriteExpr rfFns ksFns ks64Fns nativeSlices body1
+      body2 = rewriteExpr int32RetFns rfFns ksFns ks64Fns nativeSlices body1
     in GoFunctionDecl (fn { body = unboxDeadLocalMaybe body2 })
   GoCachedValue b ->
-    GoCachedValue (b { expression = rewriteExpr rfFns ksFns ks64Fns Map.empty (simplifyProvenInt32Muls Set.empty Set.empty Set.empty b.expression) })
+    GoCachedValue (b { expression = rewriteExpr int32RetFns rfFns ksFns ks64Fns Map.empty (simplifyProvenInt32Muls Set.empty Set.empty Set.empty b.expression) })
   GoInitDecl sym e ->
-    GoInitDecl sym (rewriteExpr rfFns ksFns ks64Fns Map.empty (simplifyProvenInt32Muls Set.empty Set.empty Set.empty e))
+    GoInitDecl sym (rewriteExpr int32RetFns rfFns ksFns ks64Fns Map.empty (simplifyProvenInt32Muls Set.empty Set.empty Set.empty e))
   other -> other

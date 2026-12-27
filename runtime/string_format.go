@@ -120,8 +120,11 @@ func AppendShowString(b *strings.Builder, s string) {
 }
 
 func StringLengthCU(s string) int64 {
-	if stringInCachedASCII(s) || firstNonASCIIPrefix(s) == len(s) {
+	if stringInCachedASCII(s) || isASCIIPrefix(s, len(s)) {
 		return int64(len(s))
+	}
+	if ci := lookupCUIndex(s); ci != nil {
+		return ci.cuLen
 	}
 	return stringLengthCUSlow(s)
 }

@@ -45,56 +45,120 @@ type PrimitiveExpr =
 
 -- Exact modulo-2^32 product encoded as 16-bit split JS-safe arithmetic:
 --   ((x & 65535) * (y | 0)) + (((x >> 16) * (y | 0)) << 16)
--- In Go two's-complement int64 arithmetic, int64(int32(x * y)) is exact for
--- every 64-bit x, y. Restrict to pure Local operands so evaluation order and
--- side effects remain unchanged and no IIFE/NOOP overhead is introduced.
+--   ((x & 65535) * P) + (((x >>> 16) * (P & 65535)) << 16)
+--   (acc + ((x & 65535) * P)) + (((x >>> 16) * (P & 65535)) << 16)
+-- In Go two's-complement int64 arithmetic, int64(int32(x) * int32(y)) is exact
+-- for every 64-bit x, y. Restrict split operands to pure Local / signed int32
+-- literal values so evaluation order and side effects remain unchanged.
 modularIntProduct :: TranslateExpr -> ExprContext -> Int -> BackendOperator2 -> TcoExpr -> TcoExpr -> Maybe ExprResult
 modularIntProduct translate context nextId operator lhs rhs = do
   guard (operator == OpIntNum OpAdd)
-  Tuple lowFactor lowOther <- matchLow lhs
-  Tuple highFactor highOther <- matchHigh rhs
-  guard (sameLocal lowFactor highFactor && sameLocal lowOther highOther)
-  let
-    child = childContext context (Just Int)
-    left = translate child nextId lowFactor
-    right = translate child left.nextId lowOther
-    leftVal = unboxGoExpr context.codegenStateRef context.modNameStr left.expr left.exprType TypeInt64
-    rightVal = unboxGoExpr context.codegenStateRef context.modNameStr right.expr right.exprType TypeInt64
-    cast name argument = GoCall (GoVar name) [ argument ]
-  pure
-    { stmts: left.stmts <> right.stmts
-    , expr: cast "int64" (cast "int32" (GoBinOp "*" leftVal rightVal))
-    , exprType: TypeInt64
-    , nextId: right.nextId
-    }
+  case matchPair lhs rhs of
+    Just { factorX, factorY } -> emitProd Nothing factorX factorY
+    Nothing -> case matchPair rhs lhs of
+      Just { factorX, factorY } -> emitProd Nothing factorX factorY
+      Nothing -> case unwrapTcoExpr lhs of
+        PrimOp (Syn.Op2 (OpIntNum OpAdd) acc lowCand) ->
+          case matchPair lowCand rhs of
+            Just { factorX, factorY } -> emitProd (Just acc) factorX factorY
+            Nothing -> case matchPair acc rhs of
+              Just { factorX, factorY } -> emitProd (Just lowCand) factorX factorY
+              Nothing -> Nothing
+        _ -> Nothing
   where
+  emitProd mbAcc factorX factorY =
+    let
+      child = childContext context (Just Int)
+      cast name argument = GoCall (GoVar name) [ argument ]
+      mkProd leftVal rightVal = cast "int64" (GoBinOp "*" (cast "int32" leftVal) (cast "int32" rightVal))
+    in case mbAcc of
+      Nothing ->
+        let
+          left = translate child nextId factorX
+          right = translate child left.nextId factorY
+          leftVal = unboxGoExpr context.codegenStateRef context.modNameStr left.expr left.exprType TypeInt64
+          rightVal = unboxGoExpr context.codegenStateRef context.modNameStr right.expr right.exprType TypeInt64
+        in Just
+          { stmts: left.stmts <> right.stmts
+          , expr: mkProd leftVal rightVal
+          , exprType: TypeInt64
+          , nextId: right.nextId
+          }
+      Just accExpr ->
+        let
+          acc = translate child nextId accExpr
+          left = translate child acc.nextId factorX
+          right = translate child left.nextId factorY
+          accVal = unboxGoExpr context.codegenStateRef context.modNameStr acc.expr acc.exprType TypeInt64
+          leftVal = unboxGoExpr context.codegenStateRef context.modNameStr left.expr left.exprType TypeInt64
+          rightVal = unboxGoExpr context.codegenStateRef context.modNameStr right.expr right.exprType TypeInt64
+        in Just
+          { stmts: acc.stmts <> left.stmts <> right.stmts
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ accVal, mkProd leftVal rightVal ]
+          , exprType: TypeInt64
+          , nextId: right.nextId
+          }
+
+  matchPair lowExpr highExpr = do
+    Tuple lowX lowY <- matchLow lowExpr
+    Tuple highX highY <- matchHigh highExpr
+    guard (sameLocal lowX highX)
+    guard (compatibleOther lowY highY)
+    pure { factorX: lowX, factorY: lowY }
+
   matchLow expr = case unwrapTcoExpr expr of
-    PrimOp (Syn.Op2 (OpIntNum OpMultiply) a b) -> do
-      x <- matchMask16 a
-      y <- matchBitOr0 b
-      pure (Tuple x y)
+    PrimOp (Syn.Op2 (OpIntNum OpMultiply) a b) ->
+      case matchMask16 a, matchPureFactor b of
+        Just x, Just y -> Just (Tuple x y)
+        _, _ -> case matchMask16 b, matchPureFactor a of
+          Just x, Just y -> Just (Tuple x y)
+          _, _ -> Nothing
     _ -> Nothing
 
   matchHigh expr = case unwrapTcoExpr expr of
     PrimOp (Syn.Op2 OpIntBitShiftLeft inner shift) | integerLiteral shift == Just 16 ->
       case unwrapTcoExpr inner of
-        PrimOp (Syn.Op2 (OpIntNum OpMultiply) a b) -> do
-          x <- matchShiftRight16 a
-          y <- matchBitOr0 b
-          pure (Tuple x y)
+        PrimOp (Syn.Op2 (OpIntNum OpMultiply) a b) ->
+          case matchShiftRight16 a, matchHighFactor b of
+            Just x, Just y -> Just (Tuple x y)
+            _, _ -> case matchShiftRight16 b, matchHighFactor a of
+              Just x, Just y -> Just (Tuple x y)
+              _, _ -> Nothing
         _ -> Nothing
     _ -> Nothing
 
   matchMask16 expr = case unwrapTcoExpr expr of
     PrimOp (Syn.Op2 OpIntBitAnd x mask) | integerLiteral mask == Just 65535 -> localOperand x
+    PrimOp (Syn.Op2 OpIntBitAnd mask x) | integerLiteral mask == Just 65535 -> localOperand x
     _ -> Nothing
 
   matchShiftRight16 expr = case unwrapTcoExpr expr of
     PrimOp (Syn.Op2 OpIntBitShiftRight x shift) | integerLiteral shift == Just 16 -> localOperand x
+    PrimOp (Syn.Op2 OpIntBitZeroFillShiftRight x shift) | integerLiteral shift == Just 16 -> localOperand x
     _ -> Nothing
+
+  matchPureFactor expr = case matchBitOr0 expr of
+    Just local -> Just local
+    Nothing -> case integerLiteral expr of
+      Just n | n >= (-2147483647 - 1) && n <= 2147483647 -> Just expr
+      _ -> Nothing
+
+  matchHighFactor expr = case matchBitOr0 expr of
+    Just local -> Just local
+    Nothing -> case matchMask16 expr of
+      Just local -> Just local
+      Nothing -> case integerLiteral expr of
+        Just n | n >= (-2147483647 - 1) && n <= 2147483647 -> Just expr
+        _ -> Nothing
+
+  compatibleOther lowY highY =
+    sameLocal lowY highY || case integerLiteral lowY, integerLiteral highY of
+      Just p, Just lo -> Bits.and p 65535 == Bits.and lo 65535
+      _, _ -> false
 
   matchBitOr0 expr = case unwrapTcoExpr expr of
     PrimOp (Syn.Op2 OpIntBitOr y zero) | integerLiteral zero == Just 0 -> localOperand y
+    PrimOp (Syn.Op2 OpIntBitOr zero y) | integerLiteral zero == Just 0 -> localOperand y
     _ -> Nothing
 
   localOperand expr = case unwrapTcoExpr expr of

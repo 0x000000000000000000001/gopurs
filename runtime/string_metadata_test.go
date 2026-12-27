@@ -386,3 +386,188 @@ func TestStringFromCharArrayToCodePointArrayAndContainsCU(t *testing.T) {
 		t.Fatalf("cached ASCII substring StringCharAtCU allocated %v", allocs)
 	}
 }
+
+func TestStringToCodePointArrayMixedSWARAndAlignments(t *testing.T) {
+	hiSurr := "\xed\xa0\xbd" // U+D83D
+	loSurr := "\xed\xb8\x80" // U+DE00
+	// Test non-ASCII runes at every byte alignment 0..16, with long ASCII runs before and after.
+	for lead := 0; lead <= 16; lead++ {
+		prefix := strings.Repeat("a", lead)
+		for _, mid := range []struct {
+			s   string
+			cps []int64
+		}{
+			{"\u2014", []int64{0x2014}},
+			{"\xc3\xa9", []int64{0xe9}},
+			{"\xe4\xb8\xad", []int64{0x4e2d}},
+			{"\xf0\x9f\x98\x80", []int64{0x1f600}},
+			{hiSurr + loSurr, []int64{0x1f600}},
+			{hiSurr, []int64{0xd83d}},
+			{loSurr, []int64{0xde00}},
+			{"\xff", []int64{0xfffd}},
+		} {
+			for trail := 0; trail <= 17; trail += 5 {
+				suffix := strings.Repeat("z", trail)
+				s := prefix + mid.s + suffix
+				got := StringToCodePointArray(s)
+				want := make([]int64, 0, lead+len(mid.cps)+trail)
+				for i := 0; i < lead; i++ {
+					want = append(want, 'a')
+				}
+				want = append(want, mid.cps...)
+				for i := 0; i < trail; i++ {
+					want = append(want, 'z')
+				}
+				if len(got) != len(want) {
+					t.Fatalf("lead=%d trail=%d mid=%x: len=%d want=%d", lead, trail, mid.s, len(got), len(want))
+				}
+				for i := range want {
+					if got[i] != want[i] {
+						t.Fatalf("lead=%d trail=%d mid=%x [%d]: got=0x%x want=0x%x", lead, trail, mid.s, i, got[i], want[i])
+					}
+				}
+			}
+		}
+	}
+
+	// Single allocation on a large mixed ASCII + UTF-8 markdown-like document.
+	mixedDoc := strings.Repeat("# Heading line with ASCII text 0123456789\n", 40) + "\u2014" + strings.Repeat("body text\n", 40)
+	var cpSink []int64
+	if allocs := testing.AllocsPerRun(50, func() {
+		cpSink = StringToCodePointArray(mixedDoc)
+	}); allocs != 1 {
+		t.Fatalf("mixed ASCII+UTF-8 StringToCodePointArray allocated %v times, want 1", allocs)
+	}
+	if len(cpSink) != len(mixedDoc)-2 {
+		t.Fatalf("unexpected mixedDoc code point count: got %d want %d", len(cpSink), len(mixedDoc)-2)
+	}
+}
+
+func TestStringFromCodePointArrayAndValue(t *testing.T) {
+	hiSurr := "\xed\xa0\xbd" // U+D83D
+	loSurr := "\xed\xb8\x80" // U+DE00
+	cases := []struct {
+		cps  []int64
+		want string
+	}{
+		{nil, ""},
+		{[]int64{}, ""},
+		{[]int64{'a'}, "a"},
+		{[]int64{'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g'}, "0123456789abcdefg"},
+		{[]int64{0x00, 0x7f, 'A', 'Z'}, "\x00\x7fAZ"},
+		{[]int64{'a', 0xe9, 0x4e2d, 0x1f600, 'z'}, "a\xc3\xa9\xe4\xb8\xad\xf0\x9f\x98\x80z"},
+		{[]int64{'x', 0xd83d, 0xde00, 'y'}, "x" + hiSurr + loSurr + "y"},
+		{[]int64{'a', -1, 0x110000, 'b'}, "a\xef\xbf\xbd\xef\xbf\xbdb"},
+	}
+	for _, tc := range cases {
+		if got := StringFromCodePointArray(tc.cps); got != tc.want {
+			t.Fatalf("StringFromCodePointArray(%v) = %x, want %x", tc.cps, got, tc.want)
+		}
+		// TypeIntArray
+		if got := StringFromCodePointArrayValue(IntArrayRaw(tc.cps)); got != tc.want {
+			t.Fatalf("StringFromCodePointArrayValue(IntArrayRaw %v) = %x, want %x", tc.cps, got, tc.want)
+		}
+		// TypeInt32Array
+		i32 := make([]int32, len(tc.cps))
+		for i, c := range tc.cps {
+			i32[i] = int32(c)
+		}
+		if got := StringFromCodePointArrayValue(Int32Array(i32)); got != tc.want {
+			t.Fatalf("StringFromCodePointArrayValue(Int32Array %v) = %x, want %x", tc.cps, got, tc.want)
+		}
+		// Boxed TypeArray
+		boxed := make([]Value, len(tc.cps))
+		for i, c := range tc.cps {
+			boxed[i] = Int(c)
+		}
+		if got := StringFromCodePointArrayValue(Array(boxed)); got != tc.want {
+			t.Fatalf("StringFromCodePointArrayValue(Array %v) = %x, want %x", tc.cps, got, tc.want)
+		}
+	}
+}
+
+func TestStringJoinWithAndStringBuilderWriteJoinWith(t *testing.T) {
+	cases := []struct {
+		sep  string
+		xs   []string
+		want string
+	}{
+		{",", nil, ""},
+		{",", []string{}, ""},
+		{",", []string{"only"}, "only"},
+		{"", []string{"a", "bb", "ccc"}, "abbccc"},
+		{", ", []string{"alpha", "beta", "gamma"}, "alpha, beta, gamma"},
+		{"/", []string{"", "a", "", "b", ""}, "/a//b/"},
+		{"\u2014", []string{"\xc3\xa9", "\xf0\x9f\x98\x80", "z"}, "\xc3\xa9\u2014\xf0\x9f\x98\x80\u2014z"},
+	}
+	for _, tc := range cases {
+		if got := StringJoinWith(tc.sep, tc.xs); got != tc.want {
+			t.Fatalf("StringJoinWith(%q, %q) = %q, want %q", tc.sep, tc.xs, got, tc.want)
+		}
+		if got := StringJoinWithValue(tc.sep, StringArray(tc.xs)); got != tc.want {
+			t.Fatalf("StringJoinWithValue(StringArray) = %q, want %q", got, tc.want)
+		}
+		boxed := make([]Value, len(tc.xs))
+		for i, s := range tc.xs {
+			boxed[i] = Str(s)
+		}
+		if got := StringJoinWithValue(tc.sep, Array(boxed)); got != tc.want {
+			t.Fatalf("StringJoinWithValue(Array) = %q, want %q", got, tc.want)
+		}
+
+		// Test StringBuilder.WriteJoinWith and WriteJoinWithValue across empty and pre-populated builders.
+		for _, pfx := range []string{"", "[", "prefix:"} {
+			var b1 StringBuilder
+			if pfx != "" {
+				b1.WriteString(pfx)
+			}
+			b1.WriteJoinWith(tc.sep, tc.xs)
+			if got := b1.String(); got != pfx+tc.want {
+				t.Fatalf("WriteJoinWith(pfx=%q) = %q, want %q", pfx, got, pfx+tc.want)
+			}
+
+			var b2 StringBuilder
+			if pfx != "" {
+				b2.WriteString(pfx)
+			}
+			b2.WriteJoinWithValue(tc.sep, StringArray(tc.xs))
+			if got := b2.String(); got != pfx+tc.want {
+				t.Fatalf("WriteJoinWithValue(StringArray, pfx=%q) = %q, want %q", pfx, got, pfx+tc.want)
+			}
+
+			var b3 StringBuilder
+			if pfx != "" {
+				b3.WriteString(pfx)
+			}
+			b3.WriteJoinWithValue(tc.sep, Array(boxed))
+			if got := b3.String(); got != pfx+tc.want {
+				t.Fatalf("WriteJoinWithValue(Array, pfx=%q) = %q, want %q", pfx, got, pfx+tc.want)
+			}
+		}
+	}
+}
+
+func TestStringLengthCUSWARAndCache(t *testing.T) {
+	hiSurr := "\xed\xa0\xbd"
+	loSurr := "\xed\xb8\x80"
+	cases := []string{
+		"",
+		"a",
+		"01234567",
+		"0123456789abcdef0123456789abcdef",
+		strings.Repeat("json_key_value_1234", 30),
+		"a\xc3\xa9\xe4\xb8\xad\xf0\x9f\x98\x80z",
+		"x" + hiSurr + loSurr + "y",
+		"x" + hiSurr + "y",
+	}
+	for _, s := range cases {
+		want := int64(referenceCodeUnits(s))
+		if got := StringLengthCU(s); got != want {
+			t.Fatalf("StringLengthCU(%x) = %d, want %d", s, got, want)
+		}
+		// Second call exercises cache path for longer strings.
+		if got := StringLengthCU(s); got != want {
+			t.Fatalf("cached StringLengthCU(%x) = %d, want %d", s, got, want)
+		}
+	}
+}

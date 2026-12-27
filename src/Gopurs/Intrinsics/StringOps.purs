@@ -55,33 +55,35 @@ emit translate context nextId _expression fn args =
           Just r -> Just r
           Nothing -> case emitToCodePointArray translate context nextId fn args of
             Just r -> Just r
-            Nothing -> case emitContainsCU translate context nextId fn args of
+            Nothing -> case emitFromCodePointArray translate context nextId fn args of
               Just r -> Just r
-              Nothing -> case emitDrop translate context nextId fn args of
+              Nothing -> case emitContainsCU translate context nextId fn args of
                 Just r -> Just r
-                Nothing -> case emitTakeCU translate context nextId fn args of
+                Nothing -> case emitDrop translate context nextId fn args of
                   Just r -> Just r
-                  Nothing -> case emitSliceCU translate context nextId fn args of
+                  Nothing -> case emitTakeCU translate context nextId fn args of
                     Just r -> Just r
-                    Nothing -> case emitSingletonCU translate context nextId fn args of
+                    Nothing -> case emitSliceCU translate context nextId fn args of
                       Just r -> Just r
-                      Nothing -> case emitTakeCP translate context nextId fn args of
+                      Nothing -> case emitSingletonCU translate context nextId fn args of
                         Just r -> Just r
-                        Nothing -> case emitCharAt translate context nextId fn args of
+                        Nothing -> case emitTakeCP translate context nextId fn args of
                           Just r -> Just r
-                          Nothing -> case emitUncons translate context nextId fn args of
+                          Nothing -> case emitCharAt translate context nextId fn args of
                             Just r -> Just r
-                            Nothing -> case Fusion.emitCountPrefix translate context nextId fn args of
+                            Nothing -> case emitUncons translate context nextId fn args of
                               Just r -> Just r
-                              Nothing -> case emitRegexMatchWhole translate context nextId fn args of
+                              Nothing -> case Fusion.emitCountPrefix translate context nextId fn args of
                                 Just r -> Just r
-                                Nothing -> case emitRegexReplace translate context nextId fn args of
+                                Nothing -> case emitRegexMatchWhole translate context nextId fn args of
                                   Just r -> Just r
-                                  Nothing -> case emitRegexReplaceBy translate context nextId fn args of
+                                  Nothing -> case emitRegexReplace translate context nextId fn args of
                                     Just r -> Just r
-                                    Nothing -> case emitRegexTest translate context nextId fn args of
+                                    Nothing -> case emitRegexReplaceBy translate context nextId fn args of
                                       Just r -> Just r
-                                      Nothing -> emitLength translate context nextId fn args
+                                      Nothing -> case emitRegexTest translate context nextId fn args of
+                                        Just r -> Just r
+                                        Nothing -> emitLength translate context nextId fn args
 
 asciiCharPredWorker :: Array (Tuple String GoType) -> GoType -> TcoExpr -> Maybe ExprResult
 asciiCharPredWorker = Fusion.asciiCharPredWorker
@@ -599,6 +601,26 @@ emitToCodePointArray translate context@{ codegenStateRef, modNameStr } nextId fn
     , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "StringToCodePointArray") [ sStr ]
     , exprType: TypeNativeArray TypeInt64
     , nextId: rs.nextId
+    }
+
+emitFromCodePointArray :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitFromCodePointArray translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.CodePoints" "fromCodePointArray" fn)
+  arrArg <- case args of
+    [ a ] -> Just a
+    _ -> Nothing
+  let
+    ra = translate (childContext context Nothing) nextId arrArg
+    callExpr = case ra.exprType of
+      TypeNativeArray TypeInt64 ->
+        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArray") [ ra.expr ]
+      _ ->
+        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCodePointArrayValue") [ boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType ]
+  pure
+    { stmts: ra.stmts
+    , expr: callExpr
+    , exprType: TypeString
+    , nextId: ra.nextId
     }
 
 emitContainsCU :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult

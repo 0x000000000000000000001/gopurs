@@ -91,7 +91,47 @@ optimizeDecls _modNameStr decls =
         [ GoCachedValue (b { expression = rewriteStandaloneJoinMaps writerMap b.expression }) ]
       other -> [ other ]
   in
-    Array.concatMap transformDecl decls
+    map rewriteUnboxedJoinWithDecl (Array.concatMap transformDecl decls)
+
+rewriteUnboxedJoinWithDecl :: GoDecl -> GoDecl
+rewriteUnboxedJoinWithDecl = case _ of
+  GoFunctionDecl fn -> GoFunctionDecl (fn { body = rewriteUnboxedJoinWithExpr fn.body })
+  GoCachedValue b -> GoCachedValue (b { expression = rewriteUnboxedJoinWithExpr b.expression })
+  GoInitDecl sym e -> GoInitDecl sym (rewriteUnboxedJoinWithExpr e)
+  other -> other
+
+-- | Rewrite residual `Data_String_Common_JoinWith(sep, xs).StrVal()` calls that
+-- | immediately discard the `StrWithCodeUnits` box back to a native `string`:
+-- | - `__wsb.WriteString(JoinWith(sep, BorrowStringArray(v)).StrVal())` -> `__wsb.WriteJoinWithValue(sep, v)`
+-- | - `__wsb.WriteString(JoinWith(sep, xs).StrVal())` -> `__wsb.WriteJoinWith(sep, xs)`
+-- | - `JoinWith(sep, BorrowStringArray(v)).StrVal()` -> `gopurs_runtime.StringJoinWithValue(sep, v)`
+-- | - `JoinWith(sep, xs).StrVal()` -> `gopurs_runtime.StringJoinWith(sep, xs)`
+-- | Calls that keep the boxed `Value` (without immediate `.StrVal()`) remain untouched.
+rewriteUnboxedJoinWithExpr :: GoExpr -> GoExpr
+rewriteUnboxedJoinWithExpr = go
+  where
+  matchUnboxedJoin = case _ of
+    GoCall (GoSelector (GoCall fn [ sepExpr, xsExpr ]) "StrVal") []
+      | calleeName fn == Just "Data_String_Common_JoinWith" ->
+          case xsExpr of
+            GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ arrVal ] ->
+              Just { sep: go sepExpr, arrVal: Just (go arrVal), xs: go xsExpr }
+            _ ->
+              Just { sep: go sepExpr, arrVal: Nothing, xs: go xsExpr }
+    _ -> Nothing
+
+  go = case _ of
+    GoCall (GoSelector sbExpr@(GoVar "__wsb") "WriteString") [ arg ]
+      | Just j <- matchUnboxedJoin arg ->
+          case j.arrVal of
+            Just arrVal -> GoCall (GoSelector sbExpr "WriteJoinWithValue") [ j.sep, arrVal ]
+            Nothing -> GoCall (GoSelector sbExpr "WriteJoinWith") [ j.sep, j.xs ]
+    expr
+      | Just j <- matchUnboxedJoin expr ->
+          case j.arrVal of
+            Just arrVal -> GoCall (GoSelector (GoVar "gopurs_runtime") "StringJoinWithValue") [ j.sep, arrVal ]
+            Nothing -> GoCall (GoSelector (GoVar "gopurs_runtime") "StringJoinWith") [ j.sep, j.xs ]
+    other -> mapGoExprChildren go other
 
 -- ---- Phase 1: Candidate Analysis & Fixed-Point Eligibility ----
 

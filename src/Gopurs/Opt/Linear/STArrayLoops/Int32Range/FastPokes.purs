@@ -1,5 +1,8 @@
 module Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes
-  ( analyzeFastInt32Pokes
+  ( ForRangeBounds
+  , Int32ReturnMap
+  , analyzeFastInt32Pokes
+  , computeInt32ReturnFns
   , int32ArraysPassedToCalls
   , rewriteInt32ToInt64Slice
   ) where
@@ -16,34 +19,214 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
-import Gopurs.Ast.GoAst (GoExpr(..))
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
+import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
 import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, matchHoistedBoundsTop, slowPeekMaybeArrVar, unwrapInt64Else)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (intLitOf, matchGuardedMul)
+
+type ForRangeBounds =
+  { iv :: String
+  , loVar :: Maybe String
+  , hiVar :: Maybe String
+  }
+
+-- Maps module-local `TypeInt64`-returning function names to the set of
+-- 0-based `TypeInt64` parameter indices that must be signed int32 for every
+-- return value of the function to be guaranteed signed int32.
+type Int32ReturnMap = Map String (Set Int)
+
+computeInt32ReturnFns :: String -> Array GoDecl -> Int32ReturnMap
+computeInt32ReturnFns modNameStr decls =
+  let
+    ownerTag = "generated/" <> modNameStr
+    fnList = Array.mapMaybe
+      (\d -> case d of
+        GoFunctionDecl fn | fn.name.owner == ownerTag && fn.result == TypeInt64 -> Just fn
+        _ -> Nothing)
+      decls
+    step curMap =
+      Map.fromFoldable $ Array.mapMaybe
+        (\fn -> map (Tuple fn.name.name) (analyzeFnInt32Return curMap fn))
+        fnList
+    fix prev =
+      let next = step prev
+      in if next == prev then next else fix next
+  in
+    fix Map.empty
+
+analyzeFnInt32Return
+  :: Int32ReturnMap
+  -> { name :: GoSymbol, params :: Array (Tuple String GoType), result :: GoType, body :: GoExpr }
+  -> Maybe (Set Int)
+analyzeFnInt32Return retMap fn =
+  let
+    bodyStmts = case fn.body of
+      GoBlock ss -> ss
+      GoFuncBlock _ ss _ -> ss
+      other -> [ other ]
+    retInfo = collectFnReturns bodyStmts
+  in
+    if retInfo.hasOpaqueReturn || Array.null retInfo.returns then Nothing
+    else
+      let
+        hdrPairs = collectAllInt64Headers bodyStmts
+        hdrDup = Set.size (Set.fromFoldable (map (\(Tuple iv _) -> iv) hdrPairs)) /= Array.length hdrPairs
+      in if hdrDup then Nothing
+      else
+        let
+          headerInt64 = Map.fromFoldable hdrPairs
+          writes = collectFastInt32Writes Set.empty bodyStmts
+          int64Params = Array.mapMaybe
+            (\i -> case Array.index fn.params i of
+              Just (Tuple p TypeInt64) -> Just (Tuple p i)
+              _ -> Nothing)
+            (Array.range 0 (Array.length fn.params - 1))
+          paramIdxMap = Map.fromFoldable int64Params
+          paramNames = Map.keys paramIdxMap
+          loopVarSet = Set.fromFoldable (Map.values headerInt64)
+          initParamMap = foldl (\acc (Tuple p _) -> Map.insert p (Set.singleton p) acc) Map.empty int64Params
+          initLoopMap = foldl
+            (\acc (Tuple iterV loopV) ->
+              if Set.member loopV paramNames then
+                Map.insert iterV (Set.singleton loopV) (Map.insert loopV (Set.singleton loopV) acc)
+              else acc)
+            initParamMap
+            hdrPairs
+          initLocals = foldl
+            (\acc k ->
+              if Set.member k loopVarSet || Map.member k headerInt64 || Set.member k paramNames then acc
+              else Map.insert k Set.empty acc)
+            initLoopMap
+            (Set.toUnfoldable (Map.keys writes) :: Array String)
+          evalAll m ws =
+            if Array.null ws then Nothing
+            else foldl
+              (\acc e -> do
+                d0 <- acc
+                d1 <- evalFastInt32Expr retMap Set.empty m e
+                pure (Set.union d0 d1))
+              (Just Set.empty)
+              ws
+          fixStep m =
+            let
+              m1 = foldl
+                (\acc (Tuple k ws) ->
+                  if Set.member k loopVarSet then acc
+                  else case evalAll acc ws of
+                    Just deps ->
+                      let d' = if Set.member k paramNames then Set.insert k deps else deps
+                      in Map.insert k d' acc
+                    Nothing -> Map.delete k acc)
+                m
+                (Map.toUnfoldable writes :: Array (Tuple String (Array GoExpr)))
+              m2 = foldl
+                (\acc (Tuple iterV loopV) ->
+                  case Map.lookup loopV writes of
+                    Nothing -> acc
+                    Just ws -> case evalAll acc ws of
+                      Just deps ->
+                        let d' = if Set.member loopV paramNames then Set.insert loopV deps else deps
+                        in Map.insert iterV d' (Map.insert loopV d' acc)
+                      Nothing -> Map.delete iterV (Map.delete loopV acc))
+                m1
+                hdrPairs
+            in
+              if m2 == m then m2 else fixStep m2
+          finalMap = fixStep initLocals
+          retDeps = foldl
+            (\acc e -> do
+              d0 <- acc
+              d1 <- evalFastInt32Expr retMap Set.empty finalMap e
+              pure (Set.union d0 d1))
+            (Just Set.empty)
+            retInfo.returns
+        in
+          retDeps >>= \deps ->
+            foldl
+              (\acc v -> do
+                s <- acc
+                idx <- Map.lookup v paramIdxMap
+                pure (Set.insert idx s))
+              (Just Set.empty)
+              (Set.toUnfoldable deps :: Array String)
+
+collectAllInt64Headers :: Array GoExpr -> Array (Tuple String String)
+collectAllInt64Headers = Array.concatMap go
+  where
+  go s = case parseInt64Header s of
+    Just pair -> [ pair ]
+    Nothing -> case s of
+      GoBlock ss -> Array.concatMap go ss
+      GoIfElse _ y n -> Array.concatMap go y <> Array.concatMap go n
+      GoFor _ ss -> Array.concatMap go ss
+      GoForRange _ ss -> Array.concatMap go ss
+      _ -> []
+
+collectFnReturns :: Array GoExpr -> { returns :: Array GoExpr, hasOpaqueReturn :: Boolean }
+collectFnReturns = foldl go { returns: [], hasOpaqueReturn: false }
+  where
+  go acc = case _ of
+    GoReturn e -> acc { returns = Array.snoc acc.returns e }
+    GoRaw { text } ->
+      let t = String.trim text
+      in if t == "return" || String.stripPrefix (Pattern "return ") t /= Nothing || String.contains (Pattern "\nreturn") t then
+           acc { hasOpaqueReturn = true }
+         else acc
+    GoBlock ss -> foldl go acc ss
+    GoIfElse _ y n -> foldl go (foldl go acc y) n
+    GoFor _ ss -> foldl go acc ss
+    GoForRange _ ss -> foldl go acc ss
+    GoFuncBlock _ _ _ -> acc
+    GoFuncLit _ _ _ _ -> acc
+    _ -> acc
 
 -- Analyze which local variables inside a hoisted loop body are guaranteed to
 -- hold signed int32 values, returning for each proven variable the set of
 -- pre-loop int64 root variables whose initial values must satisfy
 -- `int64(int32(v)) == v` at loop entry.
 analyzeFastInt32Pokes
-  :: Set String
+  :: Int32ReturnMap
+  -> Maybe ForRangeBounds
+  -> Set String
   -> LoopInfo
   -> (String -> String)
   -> (String -> Boolean)
   -> Array GoExpr
   -> Map String (Set String)
-analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
+analyzeFastInt32Pokes retMap mbRangeBounds int32HoistedVars info resolveRoot isInvariantRoot stmts =
   if Set.isEmpty int32HoistedVars then Map.empty
   else
     let
       headerInt64 = Map.fromFoldable (Array.mapMaybe parseInt64Header stmts)
       writes = collectFastInt32Writes int32HoistedVars stmts
-      invSeed = foldl
+      invSeed0 = foldl
         (\acc v ->
           let r = resolveRoot v
           in if isInvariantRoot r && not (Map.member r writes) then Map.insert r (Set.singleton r) acc else acc)
         Map.empty
         (Array.fromFoldable (Set.union (Map.keys info.aliases) (collectReferencedVars stmts)))
+      -- A `for iv := lo; iv < hi; iv++` counter lies strictly inside [lo, hi-1]
+      -- whenever lo and hi are invariant signed int32 bounds and iv is never
+      -- reassigned inside the loop body.
+      invSeed = case mbRangeBounds of
+        Just { iv, loVar, hiVar }
+          | not (Map.member iv writes) ->
+              let
+                loOk = case loVar of
+                  Nothing -> Just Set.empty
+                  Just lv ->
+                    let r = resolveRoot lv
+                    in if isInvariantRoot r && not (Map.member r writes) then Just (Set.singleton r) else Nothing
+                hiOk = case hiVar of
+                  Nothing -> Just Set.empty
+                  Just hv ->
+                    let r = resolveRoot hv
+                    in if isInvariantRoot r && not (Map.member r writes) then Just (Set.singleton r) else Nothing
+              in case loOk, hiOk of
+                Just dl, Just dh -> Map.insert iv (Set.union dl dh) invSeed0
+                _, _ -> invSeed0
+        _ -> invSeed0
       loopVarSet = Set.fromFoldable (Map.values headerInt64)
       preLoopMutated = Set.fromFoldable
         (Array.filter (\k -> not (Set.member k info.declared) && not (Set.member k loopVarSet) && not (Map.member k headerInt64))
@@ -63,7 +246,7 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
         else foldl
           (\acc e -> do
             d0 <- acc
-            d1 <- evalFastInt32Expr int32HoistedVars m e
+            d1 <- evalFastInt32Expr retMap int32HoistedVars m e
             pure (Set.union d0 d1))
           (Just Set.empty)
           ws
@@ -97,6 +280,11 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
 
 parseInt64Header :: GoExpr -> Maybe (Tuple String String)
 parseInt64Header = case _ of
+  GoMutate lhs (GoVar lp) | isSimpleIdent lp -> do
+    rest <- String.stripPrefix (Pattern "var ") (String.trim lhs)
+    case String.split (Pattern " ") (String.trim rest) of
+      [ iv, "int64" ] | isSimpleIdent iv -> Just (Tuple iv lp)
+      _ -> Nothing
   GoRaw { text } -> do
     rest <- String.stripPrefix (Pattern "var ") (String.trim text)
     case String.split (Pattern " int64 = ") rest of
@@ -105,8 +293,8 @@ parseInt64Header = case _ of
       _ -> Nothing
   _ -> Nothing
 
-evalFastInt32Expr :: Set String -> Map String (Set String) -> GoExpr -> Maybe (Set String)
-evalFastInt32Expr int32HoistedVars m = evalExpr
+evalFastInt32Expr :: Int32ReturnMap -> Set String -> Map String (Set String) -> GoExpr -> Maybe (Set String)
+evalFastInt32Expr retMap int32HoistedVars m = evalExpr
   where
   isInt32HoistedReadRaw t =
     case String.stripPrefix (Pattern "int64(") (String.trim t) >>= String.stripSuffix (Pattern ")") of
@@ -166,6 +354,8 @@ evalFastInt32Expr int32HoistedVars m = evalExpr
           [ a, d ] | Just n <- intLitOf d, n /= 0 && n /= (-1) && n >= bottom && n <= top -> evalExpr a
           _ -> Nothing
       | otherwise -> Nothing
+    GoCall (GoRef (SymbolReference sym)) args -> evalInt32RetCall sym.name args
+    GoCall (GoVar fnName) args | Map.member fnName retMap -> evalInt32RetCall fnName args
     GoBinOp ">>" a b | Just n <- intLitOf b, n >= 0 && n <= 31 ->
       evalExpr a
     GoBinOp "&" a b -> case a, b of
@@ -175,6 +365,17 @@ evalFastInt32Expr int32HoistedVars m = evalExpr
       _, GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= top -> Just Set.empty
       _, _ -> Nothing
     _ -> Nothing
+
+  evalInt32RetCall fnName args = do
+    reqParams <- Map.lookup fnName retMap
+    foldl
+      (\acc idx -> do
+        d0 <- acc
+        arg <- Array.index args idx
+        d1 <- evalExpr arg
+        pure (Set.union d0 d1))
+      (Just Set.empty)
+      (Set.toUnfoldable reqParams :: Array Int)
 
 collectFastInt32Writes :: Set String -> Array GoExpr -> Map String (Array GoExpr)
 collectFastInt32Writes int32HoistedVars = foldl go Map.empty

@@ -214,8 +214,7 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
         "thawImpl", [ xs ] ->
           Just (emitSTThaw translate context nextId xs)
         "unsafeThawImpl", [ xs ] ->
-          let r = tr1 xs
-          in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
+          Just (emitSTUnsafeThaw translate context nextId xs)
         "freezeImpl", [ arr ] ->
           let r = tr1 arr
           in Just { stmts: r.stmts, expr: GoCall (rtCall "STArrayFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
@@ -256,6 +255,35 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
           pure { stmts: r.stmts, expr: GoCall (rtCall sortFn) [ box r ], exprType: TypeValue, nextId: r.nextId }
         _, _ -> Nothing
     _ -> Nothing
+
+emitSTUnsafeThaw :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
+emitSTUnsafeThaw translate context@{ codegenStateRef, modNameStr } nextId xs =
+  let
+    box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
+    asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+  in case matchReplicate xs of
+    Just (Tuple countArg valArg) ->
+      let
+        rc = translate (childContext context Nothing) nextId countArg
+        rv = translate (childContext context Nothing) rc.nextId valArg
+        callExpr = case rv.exprType of
+          TypeInt64 -> GoCall (rtCall "STArrayReplicateInt") [ asInt rc, rv.expr ]
+          TypeFloat64 -> GoCall (rtCall "STArrayReplicateFloat") [ asInt rc, rv.expr ]
+          TypeBool -> GoCall (rtCall "STArrayReplicateBool") [ asInt rc, rv.expr ]
+          TypeString -> GoCall (rtCall "STArrayReplicateString") [ asInt rc, rv.expr ]
+          elemGo | isTypedRecordGo elemGo ->
+            GoCall (GoTypeApply (rtCall "STArrayReplicateTyped") [ elemGo ]) [ asInt rc, rv.expr, boxElemFn context elemGo ]
+          _ -> GoCall (rtCall "STArrayReplicate") [ asInt rc, box rv ]
+      in { stmts: rc.stmts <> rv.stmts, expr: callExpr, exprType: TypeValue, nextId: rv.nextId }
+    Nothing -> case matchRange xs of
+      Just (Tuple loArg hiArg) ->
+        let
+          rl = translate (childContext context Nothing) nextId loArg
+          rh = translate (childContext context Nothing) rl.nextId hiArg
+        in { stmts: rl.stmts <> rh.stmts, expr: GoCall (rtCall "STArrayRangeInt") [ asInt rl, asInt rh ], exprType: TypeValue, nextId: rh.nextId }
+      Nothing ->
+        let r = translate (childContext context Nothing) nextId xs
+        in { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
 
 emitSTThaw :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 emitSTThaw translate context@{ codegenStateRef, modNameStr } nextId xs =

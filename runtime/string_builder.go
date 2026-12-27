@@ -225,6 +225,92 @@ func (b *StringBuilder) WriteString(s string) (int, error) {
 	return len(s), nil
 }
 
+// WriteJoinWith appends strings joined by sep directly into b with a single
+// capacity growth and zero intermediate joined string allocation.
+func (b *StringBuilder) WriteJoinWith(sep string, xs []string) {
+	n := len(xs)
+	if n == 0 {
+		return
+	}
+	if n == 1 {
+		b.WriteString(xs[0])
+		return
+	}
+	total := len(sep) * (n - 1)
+	for i := 0; i < n; i++ {
+		total += len(xs[i])
+	}
+	if total == 0 {
+		return
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(total)
+	} else if cap(b.buf)-len(b.buf) < total {
+		need := len(b.buf) + total
+		nextCap := cap(b.buf) * 2
+		if nextCap < need {
+			nextCap = need
+		}
+		nb := make([]byte, len(b.buf), nextCap)
+		copy(nb, b.buf)
+		b.buf = nb
+	}
+	b.buf = append(b.buf, xs[0]...)
+	for i := 1; i < n; i++ {
+		if len(sep) > 0 {
+			b.buf = append(b.buf, sep...)
+		}
+		b.buf = append(b.buf, xs[i]...)
+	}
+}
+
+// WriteJoinWithValue appends a boxed Array String joined by sep directly into b
+// without allocating an intermediate []string or joined string.
+func (b *StringBuilder) WriteJoinWithValue(sep string, v Value) {
+	if v.Type == TypeStringArray {
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return
+		}
+		b.WriteJoinWith(sep, StringSlice(v))
+		return
+	}
+	vals := ArrayValues(v)
+	n := len(vals)
+	if n == 0 {
+		return
+	}
+	if n == 1 {
+		b.WriteString(StrValue(vals[0]))
+		return
+	}
+	total := len(sep) * (n - 1)
+	for i := 0; i < n; i++ {
+		total += len(StrValue(vals[i]))
+	}
+	if total == 0 {
+		return
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(total)
+	} else if cap(b.buf)-len(b.buf) < total {
+		need := len(b.buf) + total
+		nextCap := cap(b.buf) * 2
+		if nextCap < need {
+			nextCap = need
+		}
+		nb := make([]byte, len(b.buf), nextCap)
+		copy(nb, b.buf)
+		b.buf = nb
+	}
+	b.buf = append(b.buf, StrValue(vals[0])...)
+	for i := 1; i < n; i++ {
+		if len(sep) > 0 {
+			b.buf = append(b.buf, sep...)
+		}
+		b.buf = append(b.buf, StrValue(vals[i])...)
+	}
+}
+
 func (b *StringBuilder) WriteByte(c byte) error {
 	if len(b.single) != 0 {
 		b.flushSingle(1)

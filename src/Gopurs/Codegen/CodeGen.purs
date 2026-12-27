@@ -90,6 +90,7 @@ import Gopurs.Opt.Fusion.ListProducerFusion as ListProducerFusion
 import Gopurs.Opt.Fusion.StringWriterSpec as StringWriterSpec
 import Gopurs.Opt.Loops.Int32Loops as Int32Loops
 import Gopurs.Opt.Loops.SimdLoops as SimdLoops
+import Gopurs.Opt.Loops.SliceBce as SliceBce
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 import Gopurs.Opt.Calls.ClosureCoalesce as ClosureCoalesce
 import Gopurs.Opt.Loops.ValueArrayLoops as ValueArrayLoops
@@ -350,6 +351,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
                   , hasEqOrOpt: hasAny (DeclFeatures.bitEqFn .|. DeclFeatures.bitStructDecl .|. DeclFeatures.bitStructValue .|. DeclFeatures.bitSTArray)
                   } modNameStr
               # runWhen (hasAny (DeclFeatures.bitNativeArray .|. DeclFeatures.bitNativeArrayReturn)) (OwnedArrayPipelines.optimizeDecls modNameStr)
+              # runWhen hasLoop SliceBce.optimizeDecls
           finalizeDecls =
             if has DeclFeatures.bitRecord then Int32Loops.collapseDecls <<< map RecordReadGroups.declaration
             else Int32Loops.collapseDecls

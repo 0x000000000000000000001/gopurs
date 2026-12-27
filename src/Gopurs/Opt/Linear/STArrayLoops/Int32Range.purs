@@ -22,7 +22,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent)
-import Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes (analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice) as FastPokesExport
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes (ForRangeBounds, Int32ReturnMap, analyzeFastInt32Pokes, computeInt32ReturnFns, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice) as FastPokesExport
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (Int32Key(..), isProvenInt32, isSignedInt32, matchGuardedMul)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (intLitOf, rawCouldMutateOrAddr, simplifyProvenInt32Muls) as ProofExport
 
