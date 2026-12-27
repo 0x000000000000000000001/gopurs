@@ -785,3 +785,243 @@ test("StringOps.emitFromCodePointArray and StringWriterSpec unboxed JoinWith pre
   assert.match(out, /s := gopurs_runtime\.StringJoinWithValue\(",", v\)/);
   assert.match(out, /return Data_String_Common_JoinWith\(",", xs\)/);
 });
+
+test("Wave 6F-4: SliceBce optimizes variable-step ST.while loops (incl. GoFuncBlock IIFE ref writes) across Int/Float64/String/Bool and fails closed on double-write or read-after-write", (t) => {
+  const mkVarStepWhile = (name, elemTy, readExpr, branches) =>
+    makeFn(
+      "W6F4",
+      name,
+      [
+        new Tuple("xs", new Go.TypeNativeArray(elemTy)),
+        new Tuple("startP", Go.TypeInt64.value),
+        new Tuple("lim", Go.TypeInt64.value),
+      ],
+      Go.TypeInt64.value,
+      [
+        new Go.GoAssign("pRef", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoVar("startP")])),
+        new Go.GoAssign("acc", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(0)])),
+        new Go.GoFor("", [
+          new Go.GoAssign("p", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoVar("pRef")])),
+          new Go.GoMutate("_", new Go.GoVar("p")),
+          Go.rawGo("var __t0 bool"),
+          Go.rawGo("{"),
+          new Go.GoIfElse(
+            new Go.GoBinOp(">=", new Go.GoVar("p"), new Go.GoVar("lim")),
+            [new Go.GoMutate("__t0", Go.rawGo("false")), Go.rawGo("goto end_0")],
+            [],
+          ),
+          Go.rawGo("}"),
+          Go.rawGo("{"),
+          ...readExpr,
+          ...branches,
+          Go.rawGo("}"),
+          Go.rawGo("end_0:"),
+          new Go.GoIfElse(new Go.GoPrefixOp("!", new Go.GoVar("__t0")), [Go.rawGo("break")], []),
+        ]),
+        new Go.GoReturn(new Go.GoVar("acc")),
+      ],
+    );
+
+  const iifeStep = (dst, k) =>
+    new Go.GoMutate(
+      dst,
+      new Go.GoSelector(
+        new Go.GoCall(
+          new Go.GoFuncBlock(
+            [],
+            [
+              new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(k)])),
+              new Go.GoReturn(rtCall("Int", [new Go.GoVar("pRef")])),
+            ],
+            Go.TypeValue.value,
+          ),
+          [],
+        ),
+        "IntVal",
+      ),
+    );
+
+  // 1. Int64 variable step (+4 via IIFE, +2 via IIFE, +1 direct)
+  const varInt = mkVarStepWhile(
+    "varStepInt",
+    Go.TypeInt64.value,
+    [
+      new Go.GoAssign("c0", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("p"))),
+      new Go.GoAssign("c1", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)]))),
+      new Go.GoAssign("c2", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(2)]))),
+      new Go.GoAssign("c3", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(3)]))),
+    ],
+    [
+      Go.rawGo("var __tmp int64"),
+      Go.rawGo("_ = __tmp"),
+      new Go.GoIfElse(
+        new Go.GoBinOp("==", new Go.GoVar("c0"), new Go.GoInt(0)),
+        [
+          Go.rawGo("acc += c1 + c2 + c3"),
+          iifeStep("__tmp", 4),
+          new Go.GoMutate("__t0", Go.rawGo("true")),
+          Go.rawGo("goto end_0"),
+        ],
+        [
+          new Go.GoIfElse(
+            new Go.GoBinOp("==", new Go.GoVar("c0"), new Go.GoInt(1)),
+            [
+              Go.rawGo("acc += c0 + c1"),
+              iifeStep("__tmp", 2),
+              new Go.GoMutate("__t0", Go.rawGo("true")),
+              Go.rawGo("goto end_0"),
+            ],
+            [
+              Go.rawGo("acc += c0"),
+              new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)])),
+              new Go.GoMutate("__t0", Go.rawGo("true")),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  // 2. Float64 variable step (+2 / +1, preserving NaN / -0.0 / +/-Inf)
+  const varFloat = mkVarStepWhile(
+    "varStepFloat",
+    Go.TypeFloat64.value,
+    [
+      new Go.GoAssign("f0", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("p"))),
+      new Go.GoAssign("f1", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)]))),
+    ],
+    [
+      new Go.GoIfElse(
+        new Go.GoBinOp("==", new Go.GoVar("f0"), new Go.GoVar("f0")),
+        [
+          Go.rawGo("if f0 > 0 { acc += 1 }"),
+          Go.rawGo("if f1 > 0 { acc += 1 }"),
+          new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(2)])),
+          new Go.GoMutate("__t0", Go.rawGo("true")),
+        ],
+        [
+          Go.rawGo("acc += 100"),
+          new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)])),
+          new Go.GoMutate("__t0", Go.rawGo("true")),
+        ],
+      ),
+    ],
+  );
+
+  // 3. String variable step (+2 / +1)
+  const varStr = mkVarStepWhile(
+    "varStepStr",
+    Go.TypeString.value,
+    [
+      new Go.GoAssign("s0", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("p"))),
+      new Go.GoAssign("s1", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)]))),
+    ],
+    [
+      new Go.GoIfElse(
+        Go.rawGo("len(s0) > 1"),
+        [
+          Go.rawGo("acc += int64(len(s0) + len(s1))"),
+          new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(2)])),
+          new Go.GoMutate("__t0", Go.rawGo("true")),
+        ],
+        [
+          Go.rawGo("acc += int64(len(s0))"),
+          new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)])),
+          new Go.GoMutate("__t0", Go.rawGo("true")),
+        ],
+      ),
+    ],
+  );
+
+  // 4. Negative: double write to pRef on same path must fail closed
+  const negDoubleWrite = mkVarStepWhile(
+    "negDoubleWrite",
+    Go.TypeInt64.value,
+    [
+      new Go.GoAssign("c0", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("p"))),
+      new Go.GoAssign("c1", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)]))),
+    ],
+    [
+      Go.rawGo("acc += c0 + c1"),
+      new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)])),
+      new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(2)])),
+      new Go.GoMutate("__t0", Go.rawGo("true")),
+    ],
+  );
+
+  // 5. Negative: slice read using `p` AFTER writing `pRef` must fail closed
+  const negReadAfterWrite = mkVarStepWhile(
+    "negReadAfterWrite",
+    Go.TypeInt64.value,
+    [new Go.GoAssign("c0", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("p")))],
+    [
+      new Go.GoMutate("pRef", rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(2)])),
+      new Go.GoAssign("c1", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("p"), new Go.GoInt(1)]))),
+      Go.rawGo("acc += c0 + c1"),
+      new Go.GoMutate("__t0", Go.rawGo("true")),
+    ],
+  );
+
+  const optDecls = SliceBce.optimizeDecls([varInt, varFloat, varStr, negDoubleWrite, negReadAfterWrite]);
+  const intText = printGoDecl(optDecls[0]);
+  const floatText = printGoDecl(optDecls[1]);
+  const strText = printGoDecl(optDecls[2]);
+  const dblText = printGoDecl(optDecls[3]);
+  const rawText = printGoDecl(optDecls[4]);
+
+  assert.match(intText, /__bce_w_0 := xs\[pRef:\]/, "varStepInt must get sliding window");
+  assert.match(intText, /__bce_w_0 = __bce_w_0\[4:\]/, "varStepInt must advance by 4 after IIFE write");
+  assert.match(intText, /__bce_w_0 = __bce_w_0\[2:\]/, "varStepInt must advance by 2 after IIFE write");
+  assert.match(intText, /__bce_w_0 = __bce_w_0\[1:\]/, "varStepInt must advance by 1 after direct write");
+  assert.match(floatText, /__bce_w_0 := xs\[pRef:\]/, "varStepFloat must get sliding window");
+  assert.match(strText, /__bce_w_0 := xs\[pRef:\]/, "varStepStr must get sliding window");
+  assert.doesNotMatch(dblText, /__bce_w_/, "double write on same path must fail closed");
+  assert.doesNotMatch(rawText, /__bce_w_/, "index read after ref write must fail closed");
+
+  // Live Go -race test verifying exact equivalence incl. fallback when lim > len(xs)-maxOff and float NaN/-0/+Inf
+  const dir = goModule(t, "w6f4bce");
+  writeGoFile(dir, "gopurs_runtime/runtime.go", runtimeGoCode);
+  writeGoFile(
+    dir,
+    "main_test.go",
+    `package main
+import (
+  "math"
+  "testing"
+  "gopurs/output/gopurs_runtime"
+)
+${optDecls.map(printGoDecl).join("\n\n")}
+
+func TestVarStepWhileBce(t *testing.T) {
+  // Fast path: 0 triggers +4 (adds 10+20+30=60), 1 triggers +2 (adds 1+5=6), 9 triggers +1 (adds 9)
+  xs := []int64{0, 10, 20, 30, 1, 5, 9, 0, 1, 2, 3, 7, 7, 7}
+  if got := varStepInt(xs, 0, int64(len(xs)-3)); got != 60+6+9+6 {
+    t.Fatalf("varStepInt fast path=%d want %d", got, 60+6+9+6)
+  }
+  // Fallback path: lim reaches end of slice (len(w) < 4 switches cleanly to fallback without panicking)
+  xsShort := []int64{9, 9, 9, 9}
+  if got := varStepInt(xsShort, 0, 1); got != 9 {
+    t.Fatalf("varStepInt short=%d want 9", got)
+  }
+  // Float64: NaN triggers +1 (+100), -0.0 and +Inf trigger +2 (+1 for +Inf)
+  fs := []float64{math.NaN(), math.Copysign(0, -1), math.Inf(1), math.Inf(-1), 2.5, 0.0}
+  if got := varStepFloat(fs, 0, int64(len(fs)-1)); got != 100+1+1 {
+    t.Fatalf("varStepFloat=%d want 102", got)
+  }
+  // String: "hi" (+2 -> len 2+3=5), "a" (+1 -> len 1), "xyz" (+2 -> len 3+2=5)
+  ss := []string{"hi", "abc", "a", "xyz", "ok", "z"}
+  if got := varStepStr(ss, 0, int64(len(ss)-1)); got != 11 {
+    t.Fatalf("varStepStr=%d want 11", got)
+  }
+  // Negative tests still run correctly
+  if got := negDoubleWrite([]int64{1, 2, 3, 4}, 0, 2); got != 3 {
+    t.Fatalf("negDoubleWrite=%d want 3", got)
+  }
+  if got := negReadAfterWrite([]int64{10, 20, 30, 40}, 0, 2); got != 30 {
+    t.Fatalf("negReadAfterWrite=%d want 30", got)
+  }
+}
+`,
+  );
+  runGo(dir, ["test", "-race", "-count=1", "./..."]);
+});

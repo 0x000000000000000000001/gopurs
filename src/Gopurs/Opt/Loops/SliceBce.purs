@@ -1140,6 +1140,16 @@ checkUniformStep label iv slotName stmts =
           if everyContinueUpdated label slotName stmts then Just k else Nothing
         else Nothing
 
+insertBeforeContinue :: String -> Array GoExpr -> Array GoExpr -> Array GoExpr
+insertBeforeContinue label extra = Array.concatMap go
+  where
+  go = case _ of
+    GoContinue l | l == label -> extra <> [ GoContinue l ]
+    GoRaw r | String.trim r.text == ("continue " <> label) -> extra <> [ GoRaw r ]
+    GoBlock ss -> [ GoBlock (Array.concatMap go ss) ]
+    GoIfElse c y n -> [ GoIfElse c (Array.concatMap go y) (Array.concatMap go n) ]
+    other -> [ other ]
+
 everyContinueUpdated :: String -> String -> Array GoExpr -> Boolean
 everyContinueUpdated label slotName = checkBlock false
   where
@@ -1158,16 +1168,6 @@ everyContinueUpdated label slotName = checkBlock false
           _ -> st)
       { ok: true, updated }
       ss).ok
-
-insertBeforeContinue :: String -> Array GoExpr -> Array GoExpr -> Array GoExpr
-insertBeforeContinue label extra = Array.concatMap go
-  where
-  go = case _ of
-    GoContinue l | l == label -> extra <> [ GoContinue l ]
-    GoRaw r | String.trim r.text == ("continue " <> label) -> extra <> [ GoRaw r ]
-    GoBlock ss -> [ GoBlock (Array.concatMap go ss) ]
-    GoIfElse c y n -> [ GoIfElse c (Array.concatMap go y) (Array.concatMap go n) ]
-    other -> [ other ]
 
 hasTopLevelBreak :: String -> Array GoExpr -> Boolean
 hasTopLevelBreak label = Array.any go
@@ -1442,61 +1442,166 @@ blockForcesExit flagVar blk suffix =
   in
     Map.isEmpty r2.gotos && (r2.exited || Set.member flagVar r2.kf)
 
--- Check that every mutation to `refVar` in `stmts` is EITHER `refVar = iv + step` on a
--- continuing path, OR inside a block that provably forces `flagVar == false` at loop exit.
+-- Match a direct `refVar = iv + k` OR a 0-arg `GoFuncBlock` IIFE write
+-- `lhs = func() Value { refVar = iv + k; return Int(refVar) }().IntVal` (as emitted by LocalSTRefs).
+matchWhileRefStepStmt :: String -> String -> GoExpr -> Maybe Int
+matchWhileRefStepStmt iv refVar = case _ of
+  GoMutate lhs rhs | lhs == refVar -> _.k <$> matchIvPlusPos (\v -> v == iv) rhs
+  GoMutate lhs rhs | lhs /= refVar -> matchIifeRefWrite rhs
+  GoAssign lhs rhs | lhs /= refVar -> matchIifeRefWrite rhs
+  _ -> Nothing
+  where
+  unwrapIife = case _ of
+    GoSelector inner "IntVal" -> unwrapIife inner
+    GoCall (GoVar "int64") [ inner ] -> unwrapIife inner
+    e -> e
+  matchIifeRefWrite rhs = case unwrapIife rhs of
+    GoCall (GoFuncBlock [] [ GoMutate r1 stepExpr, GoReturn retExpr ] _) []
+      | r1 == refVar
+      , not (containsMutateOf refVar retExpr) ->
+          _.k <$> matchIvPlusPos (\v -> v == iv) stepExpr
+    _ -> Nothing
+
+containsMutateOf :: String -> GoExpr -> Boolean
+containsMutateOf v = chk
+  where
+  chk = case _ of
+    GoMutate lhs rhs -> lhs == v || chk rhs
+    GoBlock ss -> Array.any chk ss
+    GoIfElse c y n -> chk c || Array.any chk y || Array.any chk n
+    GoFor _ ss -> Array.any chk ss
+    GoForRange _ ss -> Array.any chk ss
+    GoFuncBlock _ ss _ -> Array.any chk ss
+    GoFuncLit _ ss r _ -> Array.any chk ss || chk r
+    GoCall fn args -> chk fn || Array.any chk args
+    GoSelector o _ -> chk o
+    GoAssign _ e -> chk e
+    GoReturn e -> chk e
+    GoBinOp _ l r -> chk l || chk r
+    GoPrefixOp _ e -> chk e
+    GoIndex a i -> chk a || chk i
+    _ -> false
+
+containsIndexUsing :: String -> GoExpr -> Boolean
+containsIndexUsing iv = chk
+  where
+  chk = case _ of
+    GoIndex _ idx -> mentionsVar iv idx
+    GoBlock ss -> Array.any chk ss
+    GoIfElse c y n -> chk c || Array.any chk y || Array.any chk n
+    GoFor _ _ -> false
+    GoForRange _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoFuncLit _ _ _ _ -> false
+    GoCall fn args -> chk fn || Array.any chk args
+    GoSelector o _ -> chk o
+    GoAssign _ e -> chk e
+    GoMutate _ e -> chk e
+    GoReturn e -> chk e
+    GoBinOp _ l r -> chk l || chk r
+    GoPrefixOp _ e -> chk e
+    _ -> false
+
+parseLblIdent :: String -> Maybe String
+parseLblIdent raw =
+  let t = String.trim raw
+  in case String.stripSuffix (Pattern ": ;") t of
+    Just l | isSimpleIdent l && l /= "default" -> Just l
+    _ -> case String.stripSuffix (Pattern ":;") t of
+      Just l | isSimpleIdent l && l /= "default" -> Just l
+      _ -> case String.stripSuffix (Pattern ":") t of
+        Just l | isSimpleIdent l && l /= "default" -> Just l
+        _ -> Nothing
+
+parseGotoIdent :: String -> Maybe String
+parseGotoIdent raw =
+  case String.stripPrefix (Pattern "goto ") (String.trim raw) of
+    Just l | isSimpleIdent (String.trim l) -> Just (String.trim l)
+    _ -> Nothing
+
+-- Check that every mutation to `refVar` in `stmts` is EITHER `refVar = iv + k` (1 <= k <= 16,
+-- direct or via a single-write 0-arg GoFuncBlock IIFE) occurring at most once per continuing
+-- execution path with no subsequent `iv`-indexed slice reads after the write, OR inside a
+-- block that provably forces `flagVar == false` at loop exit. Returns `maxStep`.
 checkWhileRefStep :: String -> String -> String -> Array GoExpr -> Array GoExpr -> Maybe Int
 checkWhileRefStep flagVar iv refVar outerSuffix stmts =
   let
-    res = scan outerSuffix stmts
-  in if not res.ok then Nothing
-     else case Array.uncons res.steps of
-       Nothing -> Nothing
-       Just { head, tail } ->
-         if head >= 1 && head <= 16 && Array.all (\s -> s == head) tail then Just head
-         else Nothing
+    initSt = { ok: true, maxStep: 0, written: false, gotos: Map.empty, exited: false }
+    res = scan outerSuffix initSt stmts
+  in if res.ok && res.maxStep >= 1 && res.maxStep <= 16 then Just res.maxStep else Nothing
   where
-  scan suffix ss = go 0 { ok: true, steps: [] }
+  recordGoto lbl w gotos =
+    Map.alter (\cur -> Just (fromMaybe false cur || w)) lbl gotos
+
+  scan suffix st0 ss = go 0 st0
     where
     n = Array.length ss
-    go i acc
-      | not acc.ok || i >= n = acc
+    go i st
+      | not st.ok || i >= n = st
       | otherwise = case Array.index ss i of
-          Nothing -> acc
+          Nothing -> st
           Just s -> case extractBraceRange i ss of
             Just { inner, closeIdx } ->
               let remSuffix = Array.drop (closeIdx + 1) ss <> suffix
-              in if blockForcesExit flagVar inner remSuffix then
-                   go (closeIdx + 1) acc
+              in if st.exited then
+                   -- Still scan labels in case a goto lands inside this braced group
+                   go (closeIdx + 1) (scan remSuffix st inner)
+                 else if blockForcesExit flagVar inner remSuffix then
+                   go (closeIdx + 1) st
                  else
-                   let r = scan remSuffix inner
-                   in go (closeIdx + 1) { ok: acc.ok && r.ok, steps: acc.steps <> r.steps }
+                   go (closeIdx + 1) (scan remSuffix st inner)
             Nothing ->
               let remSuffix = Array.drop (i + 1) ss <> suffix
-              in go (i + 1) (step remSuffix acc s)
+              in go (i + 1) (step remSuffix st s)
 
-  step remSuffix acc s
-    | not acc.ok = acc
+  step remSuffix st s
+    | not st.ok = st
+    | st.exited = case s of
+        GoRaw { text } | Just lbl <- parseLblIdent text ->
+          case Map.lookup lbl st.gotos of
+            Just gw -> st { written = gw, gotos = Map.delete lbl st.gotos, exited = false }
+            Nothing -> st
+        GoBlock inner -> scan remSuffix st inner
+        _ -> st
     | otherwise = case s of
-        GoMutate lhs rhs | lhs == refVar ->
-          case matchIvPlusPos (\v -> v == iv) rhs of
-            Just { k } -> acc { steps = Array.snoc acc.steps k }
-            Nothing -> acc { ok = false }
+        _ | Just k <- matchWhileRefStepStmt iv refVar s ->
+          if st.written || k < 1 || k > 16 then st { ok = false }
+          else st { written = true, maxStep = max st.maxStep k }
+        GoRaw { text }
+          | Just lbl <- parseGotoIdent text ->
+              st { gotos = recordGoto lbl st.written st.gotos, exited = true }
+          | Just lbl <- parseLblIdent text ->
+              case Map.lookup lbl st.gotos of
+                Just gw -> st { written = st.written || gw, gotos = Map.delete lbl st.gotos }
+                Nothing -> st
+          | String.trim text == "break" -> st { exited = true }
+          | otherwise -> if st.written && containsIndexUsing iv s then st { ok = false } else st
+        GoReturn _ -> st { exited = true }
         GoBlock inner ->
-          if blockForcesExit flagVar inner remSuffix then acc
+          if blockForcesExit flagVar inner remSuffix then st
+          else scan remSuffix st inner
+        GoIfElse c y n ->
+          if containsMutateOf refVar c || (st.written && containsIndexUsing iv c) then st { ok = false }
           else
-            let r = scan remSuffix inner
-            in { ok: acc.ok && r.ok, steps: acc.steps <> r.steps }
-        GoIfElse _ y n ->
-          let
-            ry = if blockForcesExit flagVar y remSuffix then { ok: true, steps: [] } else scan remSuffix y
-            rn = if blockForcesExit flagVar n remSuffix then { ok: true, steps: [] } else scan remSuffix n
-          in { ok: acc.ok && ry.ok && rn.ok, steps: acc.steps <> ry.steps <> rn.steps }
-        GoFor _ _ -> if mentionsVar refVar s then acc { ok = false } else acc
-        GoForRange _ _ -> if mentionsVar refVar s then acc { ok = false } else acc
-        _ -> acc
+            let
+              ry = if blockForcesExit flagVar y remSuffix then st { exited = true } else scan remSuffix st y
+              rn = if blockForcesExit flagVar n remSuffix then st { maxStep = ry.maxStep, gotos = ry.gotos, exited = true } else scan remSuffix (st { maxStep = ry.maxStep, gotos = ry.gotos }) n
+              ok' = ry.ok && rn.ok
+              maxS = max ry.maxStep rn.maxStep
+            in
+              if not ok' then rn { ok = false, maxStep = maxS }
+              else if ry.exited && rn.exited then rn { exited = true, maxStep = maxS }
+              else if ry.exited then rn { maxStep = maxS }
+              else if rn.exited then ry { maxStep = maxS, gotos = rn.gotos }
+              else { ok: true, maxStep: maxS, written: ry.written || rn.written, gotos: rn.gotos, exited: false }
+        GoFor _ _ -> if containsMutateOf refVar s then st { ok = false } else st
+        GoForRange _ _ -> if containsMutateOf refVar s then st { ok = false } else st
+        other ->
+          if containsMutateOf refVar other || (st.written && containsIndexUsing iv other) then st { ok = false }
+          else st
 
-insertAfterRefStep :: String -> String -> Int -> Array GoExpr -> Array GoExpr -> Array GoExpr -> Array GoExpr
-insertAfterRefStep flagVar refVar _step extra outerSuffix = goArr outerSuffix
+insertAfterRefStep :: String -> String -> String -> (Int -> Array GoExpr) -> Array GoExpr -> Array GoExpr -> Array GoExpr
+insertAfterRefStep flagVar iv refVar mkExtra outerSuffix = goArr outerSuffix
   where
   goArr suffix ss = goIdx 0 []
     where
@@ -1515,17 +1620,18 @@ insertAfterRefStep flagVar refVar _step extra outerSuffix = goArr outerSuffix
             Nothing ->
               let remSuffix = Array.drop (i + 1) ss <> suffix
               in goIdx (i + 1) (acc <> go remSuffix s)
-  go remSuffix s = case s of
-    GoMutate lhs _ | lhs == refVar -> [ s ] <> extra
-    GoBlock inner ->
-      if blockForcesExit flagVar inner remSuffix then [ s ]
-      else [ GoBlock (goArr remSuffix inner) ]
-    GoIfElse c y n ->
-      let
-        y' = if blockForcesExit flagVar y remSuffix then y else goArr remSuffix y
-        n' = if blockForcesExit flagVar n remSuffix then n else goArr remSuffix n
-      in [ GoIfElse c y' n' ]
-    other -> [ other ]
+  go remSuffix s = case matchWhileRefStepStmt iv refVar s of
+    Just k -> [ s ] <> mkExtra k
+    Nothing -> case s of
+      GoBlock inner ->
+        if blockForcesExit flagVar inner remSuffix then [ s ]
+        else [ GoBlock (goArr remSuffix inner) ]
+      GoIfElse c y n ->
+        let
+          y' = if blockForcesExit flagVar y remSuffix then y else goArr remSuffix y
+          n' = if blockForcesExit flagVar n remSuffix then n else goArr remSuffix n
+        in [ GoIfElse c y' n' ]
+      other -> [ other ]
 
 -- Match `if !(flagVar) { break }` (or `if !flagVar { break }`).
 matchBreakOnNotFlag :: GoExpr -> Maybe String
@@ -1598,10 +1704,10 @@ tryWhileSlidingWindow ctx nextId info resolveRoot isInvariantRoot localExprs bod
   let
     outsideWork = Array.take foundBound.workStart bodyStmts <> Array.drop foundBound.workEnd bodyStmts
     outerSuffix = Array.slice foundBound.workEnd breakIdx bodyStmts
-  if not (Array.null (collectSlotMutations refVar outsideWork)) then Nothing else pure unit
-  -- 4. Verify `refVar` only updates by `k + S` on continuing paths inside `workBlock`
-  stepS <- checkWhileRefStep flagVar iv refVar outerSuffix foundBound.workBlock
-  -- Ensure `refVar` is not read anywhere else (except the header `first` and discard `_unused := refVar` right after update)
+  if Array.any (containsMutateOf refVar) outsideWork then Nothing else pure unit
+  -- 4. Verify `refVar` only updates by `k + S` (1 <= S <= 16, possibly varying per branch)
+  --    at most once per continuing path inside `workBlock`.
+  maxStep <- checkWhileRefStep flagVar iv refVar outerSuffix foundBound.workBlock
   let
     ivSet = Set.singleton iv
     resolveInv v =
@@ -1611,7 +1717,7 @@ tryWhileSlidingWindow ctx nextId info resolveRoot isInvariantRoot localExprs bod
         in if isInvariantRoot r && r /= refVar then Just r else Nothing
     collected = collectSites ctx.sliceVars ivSet resolveRoot isInvariantRoot resolveInv localExprs foundBound.workBlock
     whileSites = Array.mapMaybe
-      (\s -> if s.stride == 1 then Just (s { stride = stepS }) else Nothing)
+      (\s -> if s.stride == 1 then Just (s { stride = maxStep }) else Nothing)
       collected.affine
     wBuilt = buildWindowPlans nextId whileSites
     winSlices = Set.fromFoldable (map (_.slVar <<< _.key) wBuilt.plans)
@@ -1627,7 +1733,7 @@ tryWhileSlidingWindow ctx nextId info resolveRoot isInvariantRoot localExprs bod
       baseGuards =
         [ refVar <> " >= 0"
         , refVar <> " <= " <> pHiExpr
-        , foundBound.limVar <> " <= " <> show (2147483647 - stepS - maxPosOff)
+        , foundBound.limVar <> " <= " <> show (2147483647 - maxStep - maxPosOff)
         ]
       fmtOff n =
         if n == 0 then ""
@@ -1660,9 +1766,9 @@ tryWhileSlidingWindow ctx nextId info resolveRoot isInvariantRoot localExprs bod
       maskedGuards = map (\m -> "len(" <> m.tblVar <> ") > " <> show m.maxIdx) mBuilt.plans
       maskedInits = Array.concatMap (\m -> [ rawGo (m.subVar <> " := " <> m.tblVar <> "[:" <> show (m.maxIdx + 1) <> "]"), rawGo ("_ = " <> m.subVar) ]) mBuilt.plans
       rwPlanMap = Map.fromFoldable (map (\p -> Tuple (p.key { stride = 1 }) p) wBuilt.plans)
-      advances = map (\p -> rawGo (p.winVar <> " = " <> p.winVar <> "[" <> show stepS <> ":]")) wBuilt.plans
+      mkAdvances k = map (\p -> rawGo (p.winVar <> " = " <> p.winVar <> "[" <> show k <> ":]")) wBuilt.plans
       workRewritten0 = rewriteAccesses ctx.sliceVars ivSet resolveRoot isInvariantRoot resolveInv localExprs rwPlanMap mBuilt.map foundBound.workBlock
-      workRewritten1 = pruneDeadPureAssigns (insertAfterRefStep flagVar refVar stepS advances outerSuffix workRewritten0)
+      workRewritten1 = pruneDeadPureAssigns (insertAfterRefStep flagVar iv refVar mkAdvances outerSuffix workRewritten0)
       lenFailGuard =
         case Array.uncons (map (\p -> GoBinOp "<" (GoCall (GoVar "len") [ GoVar p.winVar ]) (GoInt p.winSpan)) wBuilt.plans) of
           Nothing -> []
