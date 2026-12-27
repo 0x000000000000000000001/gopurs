@@ -196,3 +196,180 @@ test("StepLoopElim handles dynamic Step-returning fallback arms and fails closed
   const outEsc = runPass(progEsc);
   assert.ok(countStepCtors(outEsc) > 0, "Escaping Step dispatcher must remain untouched");
 });
+
+test("StepLoopElim eliminates same-module top-level partially-applied Step functions (Case C1/C2) and freshens nested LetRec", () => {
+  const modName = "StepTopProbe";
+  const recTy = new C.Record(new C.Row([new Tuple("pos", C.Int.value)], Nothing.value));
+  const topStepQual = new C.Qualified(new Just(modName), "stepFn");
+  const topStepVar = ne(new S.Var(topStepQual));
+
+  // Top-level step function with 2 captured args + state arg AND an inner LetRec (to test freshenAll):
+  // stepFn = \xs lim st ->
+  //   letrec inner = \k -> k
+  //   in if keep(xs, lim, inner st) then Loop st else Done (finish st)
+  const innerRec = ne(
+    new S.LetRec(
+      50,
+      [new Tuple("inner", abs1("k", 51, loc("k", 51)))],
+      ne(
+        new S.Branch(
+          [
+            new S.Pair(
+              app(qv("Probe", "keep"), loc("xs", 1), loc("lim", 2), app(loc("inner", 50), loc("st", 3))),
+              mkLoop(typed(recTy, loc("st", 3))),
+            ),
+          ],
+          mkDone(typed(C.String.value, app(qv("Probe", "finish"), loc("st", 3)))),
+        ),
+      ),
+    ),
+  );
+  const topStepRhs = typed(
+    new C.Func([C.Any.value, C.Int.value, recTy], C.Any.value),
+    ne(
+      new S.Abs(
+        [new Tuple(new Just("xs"), 1), new Tuple(new Just("lim"), 2), new Tuple(new Just("st"), 3)],
+        innerRec,
+      ),
+    ),
+  );
+
+  // Case C1: let f = stepFn input len in letrec go = ... in go (f seed)
+  const goBodyC1 = abs1(
+    "step",
+    20,
+    ne(
+      new S.Branch(
+        [
+          new S.Pair(isLoop(loc("step", 20)), app(loc("go", 15), app(loc("f", 12), getLoop0(recTy, loc("step", 20))))),
+          new S.Pair(isDone(loc("step", 20)), getDone0(C.String.value, loc("step", 20))),
+        ],
+        ne(new S.Fail("Failed pattern match")),
+      ),
+    ),
+  );
+  const seed = typed(recTy, ne(new S.Lit(new C.LitRecord([new C.Prop("pos", ne(new S.Lit(new C.LitInt(0))))]))));
+  const callerC1 = abs1(
+    "input",
+    10,
+    let1(
+      "len",
+      11,
+      ne(new S.Lit(new C.LitInt(99))),
+      let1(
+        "f",
+        12,
+        app(topStepVar, loc("input", 10), loc("len", 11)),
+        ne(new S.LetRec(15, [new Tuple("go", goBodyC1)], app(loc("go", 15), app(loc("f", 12), seed)))),
+      ),
+    ),
+  );
+
+  // Case C2: direct go (stepFn input len a) without intermediate let f
+  const goBodyC2 = abs1(
+    "step",
+    20,
+    ne(
+      new S.Branch(
+        [
+          new S.Pair(
+            isLoop(loc("step", 20)),
+            app(loc("go", 15), app(topStepVar, loc("input", 10), loc("len", 11), getLoop0(recTy, loc("step", 20)))),
+          ),
+          new S.Pair(isDone(loc("step", 20)), getDone0(C.String.value, loc("step", 20))),
+        ],
+        ne(new S.Fail("Failed pattern match")),
+      ),
+    ),
+  );
+  const callerC2 = abs1(
+    "input",
+    10,
+    let1(
+      "len",
+      11,
+      ne(new S.Lit(new C.LitInt(99))),
+      ne(
+        new S.LetRec(
+          15,
+          [new Tuple("go", goBodyC2)],
+          app(loc("go", 15), app(topStepVar, loc("input", 10), loc("len", 11), seed)),
+        ),
+      ),
+    ),
+  );
+
+  // Recursive top-level stepFn must NOT be inlined (fails closed cleanly).
+  const recTopQual = new C.Qualified(new Just(modName), "recStepFn");
+  const recTopVar = ne(new S.Var(recTopQual));
+  const recTopRhs = abs1("st", 1, app(recTopVar, mkLoop(loc("st", 1))));
+  const goBodyRec = abs1(
+    "step",
+    20,
+    ne(
+      new S.Branch(
+        [
+          new S.Pair(isLoop(loc("step", 20)), app(loc("go", 15), app(loc("f", 12), getLoop0(C.Int.value, loc("step", 20))))),
+          new S.Pair(isDone(loc("step", 20)), getDone0(C.Int.value, loc("step", 20))),
+        ],
+        ne(new S.Fail("Failed pattern match")),
+      ),
+    ),
+  );
+  const callerRec = let1(
+    "f",
+    12,
+    recTopVar,
+    ne(new S.LetRec(15, [new Tuple("go", goBodyRec)], app(loc("go", 15), app(loc("f", 12), ne(new S.Lit(new C.LitInt(0))))))),
+  );
+
+  const outMod = StepLoopElim.optimize({
+    name: modName,
+    bindings: [
+      {
+        recursive: false,
+        bindings: [
+          new Tuple("stepFn", topStepRhs),
+          new Tuple("recStepFn", recTopRhs),
+          new Tuple("callerC1", callerC1),
+          new Tuple("callerC2", callerC2),
+          new Tuple("callerRec", callerRec),
+        ],
+      },
+    ],
+  });
+  const byName = new Map(outMod.bindings[0].bindings.map((t) => [t.value0, t.value1]));
+
+  const outC1 = byName.get("callerC1");
+  const outC2 = byName.get("callerC2");
+  const outRec = byName.get("callerRec");
+
+  assert.equal(countStepCtors(outC1), 0, "Case C1 must eliminate all Loop/Done constructors");
+  assert.equal(
+    countNodes(outC1, (n) => n instanceof S.Var && n.value0?.value1 === "stepFn"),
+    0,
+    "Case C1 must remove partial application of top-level stepFn",
+  );
+  // Inner LetRec level (50) must be freshened to a fresh level != 50
+  const innerLetRecs = [];
+  const collectLetRecs = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (node instanceof S.LetRec) innerLetRecs.push(node.value0);
+    for (const k of Object.keys(node)) collectLetRecs(node[k]);
+  };
+  collectLetRecs(outC1);
+  assert.ok(innerLetRecs.length >= 2, "Case C1 must preserve nested LetRec");
+  assert.ok(!innerLetRecs.includes(50), "Nested LetRec level must be freshened to avoid collisions");
+
+  assert.equal(countStepCtors(outC2), 0, "Case C2 must eliminate all Loop/Done constructors");
+  assert.equal(
+    countNodes(outC2, (n) => n instanceof S.Var && n.value0?.value1 === "stepFn"),
+    0,
+    "Case C2 must eliminate direct top-level stepFn call",
+  );
+
+  assert.ok(
+    countNodes(outRec, (n) => n instanceof S.Var && n.value0?.value1 === "recStepFn") > 0,
+    "Recursive top-level step function must fail closed untouched",
+  );
+});
