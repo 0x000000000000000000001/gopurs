@@ -778,7 +778,7 @@ renameLoopLabelsSafe allFnLabels suffix root =
          safeSuffix = pickSuffix 0
          pickSuffix k =
            let s = suffix <> show k
-           in if Array.any (\l -> Set.member (l <> s) allFnLabels) (Array.fromFoldable defined)
+           in if Array.any (\l -> Set.member (l <> s) allFnLabels || Set.member (l <> s) defined) (Array.fromFoldable defined)
               then pickSuffix (k + 1)
               else s
        in rewrite defined safeSuffix root
@@ -955,12 +955,13 @@ tryOptForRange ctx nextId hdr bodyStmts = do
         if Array.null lenChecks then hdr
         else parsed.iv <> " := " <> loE <> "; " <> parsed.iv <> " < " <> hiE <> " && " <> String.joinWith " && " lenChecks <> "; " <> parsed.iv <> "++"
       fastLoop0 = GoForRange fastHdr (rewritten1 <> advances)
-    in case renameLoopLabelsSafe ctx.allFnLabels "_bce" fastLoop0 of
+      lblSuffix = "_bce" <> show mBuilt.nextId <> "_"
+    in case renameLoopLabelsSafe ctx.allFnLabels lblSuffix fastLoop0 of
       Nothing -> Nothing
       Just fastLoop ->
         Just
           { stmts: [ GoIfElse (rawGo (String.joinWith " && " allGuards)) (preInits <> [ fastLoop ]) [ GoForRange hdr bodyStmts ] ]
-          , nextId: mBuilt.nextId
+          , nextId: mBuilt.nextId + 1
           }
 
 -- ============================================================================
@@ -1330,7 +1331,8 @@ tryOptTcoFor ctx nextId label bodyStmts = do
       fastLoop0 = GoFor label fastBody
       allGuards = Array.nub (baseGuard <> Array.concatMap _.guards wData <> maskedGuards)
       preInits = Array.concatMap _.init wData <> maskedInits
-    in case renameLoopLabelsSafe ctx.allFnLabels "_bce" fastLoop0 of
+      lblSuffix = "_bce" <> show mBuilt.nextId <> "_"
+    in case renameLoopLabelsSafe ctx.allFnLabels lblSuffix fastLoop0 of
       Nothing -> Nothing
       Just fastLoop ->
         Just
@@ -1340,7 +1342,7 @@ tryOptTcoFor ctx nextId label bodyStmts = do
                   []
               , GoFor label bodyStmts
               ]
-          , nextId: mBuilt.nextId
+          , nextId: mBuilt.nextId + 1
           }
 
 -- ============================================================================
@@ -1677,7 +1679,8 @@ tryWhileSlidingWindow ctx nextId info resolveRoot isInvariantRoot localExprs bod
       fastLoop0 = GoFor "" fastBody
       allGuards = Array.nub (baseGuards <> Array.concatMap _.guards wData <> maskedGuards)
       preInits = [ GoMutate fbVar (rawGo "false") ] <> Array.concatMap _.init wData <> maskedInits
-    in case renameLoopLabelsSafe ctx.allFnLabels "_bce" fastLoop0 of
+      lblSuffix = "_bce" <> show mBuilt.nextId <> "_"
+    in case renameLoopLabelsSafe ctx.allFnLabels lblSuffix fastLoop0 of
       Nothing -> Nothing
       Just fastLoop ->
         Just
@@ -1743,10 +1746,11 @@ tryMaskedOnlyLoop ctx nextId _info resolveRoot isInvariantRoot localExprs wrapLo
         maskedInits = Array.concatMap (\m -> [ rawGo (m.subVar <> " := " <> m.tblVar <> "[:" <> show (m.maxIdx + 1) <> "]"), rawGo ("_ = " <> m.subVar) ]) mBuilt.plans
         rewritten = rewriteAccesses ctx.sliceVars Set.empty resolveRoot isInvariantRoot (const Nothing) localExprs Map.empty mBuilt.map bodyStmts
         fastLoop0 = wrapLoop rewritten
-      in case renameLoopLabelsSafe ctx.allFnLabels "_bce" fastLoop0 of
+        lblSuffix = "_bce" <> show mBuilt.nextId <> "_"
+      in case renameLoopLabelsSafe ctx.allFnLabels lblSuffix fastLoop0 of
         Nothing -> Nothing
         Just fastLoop ->
           Just
             { stmts: [ GoIfElse (rawGo (String.joinWith " && " maskedGuards)) (maskedInits <> [ fastLoop ]) [ wrapLoop bodyStmts ] ]
-            , nextId: mBuilt.nextId
+            , nextId: mBuilt.nextId + 1
             }
