@@ -1,9 +1,13 @@
 module Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes
-  ( ForRangeBounds
+  ( ByteDeps
+  , ForRangeBounds
   , Int32ReturnMap
+  , analyzeFastBytePokes
   , analyzeFastInt32Pokes
+  , classifyByteHoistedSlices
   , computeInt32ReturnFns
   , int32ArraysPassedToCalls
+  , rewriteInt32ToByteSlice
   , rewriteInt32ToInt64Slice
   ) where
 
@@ -498,6 +502,333 @@ rewriteInt32ToInt64Slice renameMap = rw
     GoCall (GoVar "int64") [ GoIndex (GoVar h) i ] | Just h64 <- Map.lookup h renameMap ->
       GoIndex (GoVar h64) (rw i)
     GoVar h | Just h64 <- Map.lookup h renameMap -> GoVar h64
+    GoRaw r -> GoRaw (r { text = rewriteRaw r.text })
+    GoForRange hdr ss -> GoForRange (rewriteRaw hdr) (map rw ss)
+    other -> mapGoExprChildren rw other
+
+-- ============================================================================
+-- Byte [0, 255] Poke Range Analysis & []byte Hoisted Slice Rewriting
+-- ============================================================================
+
+type ByteDeps =
+  { scalars :: Set String
+  , slices :: Set String
+  }
+
+emptyByteDeps :: ByteDeps
+emptyByteDeps = { scalars: Set.empty, slices: Set.empty }
+
+unionByteDeps :: ByteDeps -> ByteDeps -> ByteDeps
+unionByteDeps a b =
+  { scalars: Set.union a.scalars b.scalars
+  , slices: Set.union a.slices b.slices
+  }
+
+-- | Prove which local variables inside a hoisted loop body are guaranteed to
+-- | hold byte values in [0, 255], returning pre-loop invariant scalar checks
+-- | (`uint64(v) <= 255`) and invariant []int64 slice checks (`AllByte(sl)`).
+analyzeFastBytePokes
+  :: Map String String
+  -> Set String
+  -> LoopInfo
+  -> (String -> String)
+  -> (String -> Boolean)
+  -> Array GoExpr
+  -> Map String ByteDeps
+analyzeFastBytePokes nativeSlices byteHoistedVars info resolveRoot isInvariantRoot stmts =
+  if Set.isEmpty byteHoistedVars then Map.empty
+  else
+    let
+      headerInt64 = Map.fromFoldable (Array.mapMaybe parseInt64Header stmts)
+      writes = collectFastInt32Writes byteHoistedVars stmts
+      invSeed = foldl
+        (\acc v ->
+          let r = resolveRoot v
+          in if isInvariantRoot r && not (Map.member r writes) then
+               Map.insert r { scalars: Set.singleton r, slices: Set.empty } acc
+             else acc)
+        Map.empty
+        (Array.fromFoldable (Set.union (Map.keys info.aliases) (collectReferencedVars stmts)))
+      loopVarSet = Set.fromFoldable (Map.values headerInt64)
+      preLoopMutated = Set.fromFoldable
+        (Array.filter (\k -> not (Set.member k info.declared) && not (Set.member k loopVarSet) && not (Map.member k headerInt64))
+          (Set.toUnfoldable (Map.keys writes) :: Array String))
+      initLoopMap = foldl
+        (\acc (Tuple iterV loopV) ->
+          let d = { scalars: Set.singleton loopV, slices: Set.empty }
+          in Map.insert iterV d (Map.insert loopV d acc))
+        invSeed
+        (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
+      initLocals = foldl
+        (\acc k ->
+          let d = if Set.member k preLoopMutated then { scalars: Set.singleton k, slices: Set.empty } else emptyByteDeps
+          in Map.insert k d acc)
+        initLoopMap
+        (Array.filter (\k -> not (Set.member k loopVarSet) && not (Map.member k headerInt64))
+          (Set.toUnfoldable (Map.keys writes) :: Array String))
+      evalAll m ws =
+        if Array.null ws then Nothing
+        else foldl
+          (\acc e -> do
+            d0 <- acc
+            d1 <- evalFastByteExpr nativeSlices byteHoistedVars resolveRoot isInvariantRoot m e
+            pure (unionByteDeps d0 d1))
+          (Just emptyByteDeps)
+          ws
+      fixStep m =
+        let
+          m1 = foldl
+            (\acc (Tuple k ws) ->
+              if Set.member k loopVarSet then acc
+              else case evalAll acc ws of
+                Just deps ->
+                  let d' = if Set.member k preLoopMutated then deps { scalars = Set.insert k deps.scalars } else deps
+                  in Map.insert k d' acc
+                Nothing -> Map.delete k acc)
+            m
+            (Map.toUnfoldable writes :: Array (Tuple String (Array GoExpr)))
+          m2 = foldl
+            (\acc (Tuple iterV loopV) ->
+              case Map.lookup loopV writes of
+                Nothing -> acc
+                Just ws -> case evalAll acc ws of
+                  Just deps ->
+                    let d' = deps { scalars = Set.insert loopV deps.scalars }
+                    in Map.insert iterV d' (Map.insert loopV d' acc)
+                  Nothing -> Map.delete iterV (Map.delete loopV acc))
+            m1
+            (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
+        in
+          if m2 == m then m2 else fixStep m2
+    in
+      fixStep initLocals
+
+evalFastByteExpr
+  :: Map String String
+  -> Set String
+  -> (String -> String)
+  -> (String -> Boolean)
+  -> Map String ByteDeps
+  -> GoExpr
+  -> Maybe ByteDeps
+evalFastByteExpr nativeSlices byteHoistedVars resolveRoot isInvariantRoot m = evalExpr
+  where
+  isByteSliceVar sl =
+    Set.member sl byteHoistedVars
+      || Map.lookup (resolveRoot sl) nativeSlices == Just "gopurs_runtime.STArrayBytes"
+
+  invInt64SliceOf sl =
+    let r = resolveRoot sl
+    in if isInvariantRoot r && Map.lookup r nativeSlices == Just "gopurs_runtime.STArrayInts" then Just r
+       else Nothing
+
+  isByteHoistedReadRaw t =
+    case String.stripPrefix (Pattern "int64(") (String.trim t) >>= String.stripSuffix (Pattern ")") of
+      Just inner -> case String.indexOf (Pattern "[") inner of
+        Just idx -> isByteSliceVar (String.trim (String.take idx inner))
+        Nothing -> false
+      Nothing -> false
+
+  isByteMaybeStructRaw t =
+    case String.indexOf (Pattern "{int64(") t of
+      Just idx ->
+        let rest = String.drop (idx + 7) t
+        in case String.indexOf (Pattern "[") rest of
+          Just bIdx -> isByteSliceVar (String.trim (String.take bIdx rest))
+          Nothing -> false
+      Nothing -> false
+
+  evalExpr = case _ of
+    GoInt n | n >= 0 && n <= 255 -> Just emptyByteDeps
+    GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= 255 -> Just emptyByteDeps
+    GoCall (GoVar "int64") [ GoCall (GoVar "byte") [ _ ] ] -> Just emptyByteDeps
+    GoCall (GoVar "int64") [ GoIndex (GoVar sl) _ ] | isByteSliceVar sl -> Just emptyByteDeps
+    GoCall (GoVar "int64") [ GoBinOp ">>" (GoCall (GoVar "uint32") [ _ ]) sExpr ]
+      | Just s <- intLitOf sExpr, s >= 24 && s <= 31 -> Just emptyByteDeps
+    GoCall (GoVar "int64") [ GoVar v ] -> Map.lookup v m
+    GoIndex (GoVar sl) _ ->
+      if isByteSliceVar sl then Just emptyByteDeps
+      else case invInt64SliceOf sl of
+        Just r -> Just { scalars: Set.empty, slices: Set.singleton r }
+        Nothing -> Nothing
+    GoRaw { text }
+      | isByteHoistedReadRaw text || isByteMaybeStructRaw text -> Just emptyByteDeps
+      | otherwise -> case Int.fromString (String.trim text) of
+          Just n | n >= 0 && n <= 255 -> Just emptyByteDeps
+          _ -> Nothing
+    GoVar v -> Map.lookup v m
+    GoSelector (GoVar v) "V0" -> case Map.lookup v m of
+      Just deps | Set.isEmpty deps.scalars && Set.isEmpty deps.slices -> Just emptyByteDeps
+      _ -> Nothing
+    GoStructAccess (GoVar v) "V0" -> case Map.lookup v m of
+      Just deps | Set.isEmpty deps.scalars && Set.isEmpty deps.slices -> Just emptyByteDeps
+      _ -> Nothing
+    GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> do
+      da <- evalExpr a
+      db <- evalExpr b
+      pure (unionByteDeps da db)
+    GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Fail") _) _ ->
+      Just emptyByteDeps
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
+      | fn == "IntBitAnd" -> case args of
+          [ a, b ] -> case intLitOf a, intLitOf b of
+            Just n, _ | n >= 0 && n <= 255 -> Just emptyByteDeps
+            _, Just n | n >= 0 && n <= 255 -> Just emptyByteDeps
+            _, _ -> case evalExpr a of
+              Just da -> Just da
+              Nothing -> evalExpr b
+          _ -> Nothing
+      | fn == "IntBitOr" || fn == "IntBitXor" -> case args of
+          [ a, b ] -> do
+            da <- evalExpr a
+            db <- evalExpr b
+            pure (unionByteDeps da db)
+          _ -> Nothing
+      | fn == "IntZshr" -> case args of
+          [ a, sExpr ] -> case intLitOf sExpr of
+            Just s | s >= 24 && s <= 31 -> Just emptyByteDeps
+            Just s | s >= 0 && s < 24 -> evalExpr a
+            _ -> Nothing
+          _ -> Nothing
+      | fn == "IntModPos64" -> case args of
+          [ _, d ] | Just n <- intLitOf d, n > 0 && n <= 256 -> Just emptyByteDeps
+          _ -> Nothing
+      | otherwise -> Nothing
+    GoBinOp "&" a b -> case intLitOf a, intLitOf b of
+      Just n, _ | n >= 0 && n <= 255 -> Just emptyByteDeps
+      _, Just n | n >= 0 && n <= 255 -> Just emptyByteDeps
+      _, _ -> case evalExpr a of
+        Just da -> Just da
+        Nothing -> evalExpr b
+    GoBinOp "|" a b -> do
+      da <- evalExpr a
+      db <- evalExpr b
+      pure (unionByteDeps da db)
+    GoBinOp "^" a b -> do
+      da <- evalExpr a
+      db <- evalExpr b
+      pure (unionByteDeps da db)
+    GoBinOp ">>" a sExpr | Just s <- intLitOf sExpr, s >= 0 && s <= 31 ->
+      evalExpr a
+    _ -> Nothing
+
+-- | Coinductively partition hoisted int32 slice vars into byte-eligible slices
+-- | (every poke to the slice is proven in [0, 255], or the slice is read-only)
+-- | and int32-only slices, returning the required pre-loop byte guards.
+classifyByteHoistedSlices
+  :: Map String String
+  -> Set String
+  -> LoopInfo
+  -> (String -> String)
+  -> (String -> Boolean)
+  -> Array GoExpr
+  -> { byteSlices :: Set String, byteDeps :: ByteDeps }
+classifyByteHoistedSlices nativeSlices int32HoistedVars info resolveRoot isInvariantRoot strippedStmts =
+  if Set.isEmpty int32HoistedVars then
+    { byteSlices: Set.empty, byteDeps: emptyByteDeps }
+  else
+    let
+      pokesBySlice = collectHoistedPokes int32HoistedVars strippedStmts
+      fix cur =
+        if Set.isEmpty cur then { byteSlices: Set.empty, byteDeps: emptyByteDeps }
+        else
+          let
+            byteProven = analyzeFastBytePokes nativeSlices cur info resolveRoot isInvariantRoot strippedStmts
+            evalSlice h =
+              let pokes = fromMaybe [] (Map.lookup h pokesBySlice)
+              in foldl
+                (\acc e -> do
+                  d0 <- acc
+                  d1 <- evalFastByteExpr nativeSlices cur resolveRoot isInvariantRoot byteProven e
+                  pure (unionByteDeps d0 d1))
+                (Just emptyByteDeps)
+                pokes
+            evaluated = Array.mapMaybe
+              (\h -> map (Tuple h) (evalSlice h))
+              (Set.toUnfoldable cur :: Array String)
+            next = Set.fromFoldable (map (\(Tuple h _) -> h) evaluated)
+          in
+            if Set.size next == Set.size cur then
+              { byteSlices: next
+              , byteDeps: foldl (\acc (Tuple _ d) -> unionByteDeps acc d) emptyByteDeps evaluated
+              }
+            else
+              fix next
+    in
+      fix int32HoistedVars
+
+collectHoistedPokes :: Set String -> Array GoExpr -> Map String (Array GoExpr)
+collectHoistedPokes targetSlices = foldl go Map.empty
+  where
+  addP h e acc = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) e)) h acc
+
+  sliceTargetOf lhs = case String.indexOf (Pattern "[") lhs of
+    Just idx ->
+      let base = String.trim (String.take idx lhs)
+      in if Set.member base targetSlices then Just base else Nothing
+    Nothing -> Nothing
+
+  go acc = case _ of
+    GoMutate lhs rhs -> case sliceTargetOf lhs of
+      Just h ->
+        let valExpr = case rhs of
+              GoCall (GoVar "int32") [ inner ] -> inner
+              other -> other
+        in addP h valExpr acc
+      Nothing -> acc
+    GoBlock ss -> foldl go acc ss
+    GoIfElse _ y n -> foldl go (foldl go acc y) n
+    GoFor _ ss -> foldl go acc ss
+    GoForRange _ ss -> foldl go acc ss
+    _ -> acc
+
+-- | Rewrite selected hoisted int32 slices to []byte slices inside a committed
+-- | fast loop: `h[i] = int32(v)` -> `h_u8[i] = byte(v)`, preserving `int64(h_u8[i])` reads.
+rewriteInt32ToByteSlice :: Map String String -> GoExpr -> GoExpr
+rewriteInt32ToByteSlice renameMap = rw
+  where
+  entries :: Array (Tuple String String)
+  entries = Map.toUnfoldable renameMap
+
+  isWordChar ch =
+    (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
+
+  replaceWord word repl = scanWord
+    where
+    wLen = String.length word
+    scanWord rest = case String.indexOf (Pattern word) rest of
+      Nothing -> rest
+      Just idx ->
+        let
+          before = String.take idx rest
+          after = String.drop (idx + wLen) rest
+          prevOk = idx == 0 || not (isWordChar (String.drop (idx - 1) before))
+          nextOk = String.length after == 0 || not (isWordChar (String.take 1 after))
+        in
+          if prevOk && nextOk then before <> repl <> scanWord after
+          else before <> word <> scanWord after
+
+  rewriteRaw text =
+    foldl
+      (\acc (Tuple h h8) ->
+        let replaced = replaceWord h h8 acc
+        in case String.stripPrefix (Pattern (h8 <> " = gopurs_runtime.STArrayInt32s(")) (String.trim replaced) of
+          Just rest -> h8 <> " = gopurs_runtime.STArrayBytes(" <> rest
+          Nothing -> replaced)
+      text
+      entries
+
+  rewriteLhs lhs =
+    foldl (\acc (Tuple h h8) -> replaceWord h h8 acc) lhs entries
+
+  lhsTargetsByte lhs =
+    Array.any (\(Tuple h _) -> String.stripPrefix (Pattern (h <> "[")) lhs /= Nothing) entries
+
+  rw = case _ of
+    GoMutate lhs (GoCall (GoVar "int32") [ val ]) | lhsTargetsByte lhs ->
+      GoMutate (rewriteLhs lhs) (GoCall (GoVar "byte") [ rw val ])
+    GoMutate lhs rhs -> GoMutate (rewriteLhs lhs) (rw rhs)
+    GoVar h | Just h8 <- Map.lookup h renameMap -> GoVar h8
     GoRaw r -> GoRaw (r { text = rewriteRaw r.text })
     GoForRange hdr ss -> GoForRange (rewriteRaw hdr) (map rw ss)
     other -> mapGoExprChildren rw other

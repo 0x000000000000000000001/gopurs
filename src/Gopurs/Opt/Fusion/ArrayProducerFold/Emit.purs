@@ -134,6 +134,7 @@ inlineMappedContrib32 core mapper kind = do
     _ -> Nothing
   let
     inputMags = case kind of
+      SrcByte -> Map.singleton mapArgLevel.lvl 31
       SrcInt32 -> Map.singleton mapArgLevel.lvl 31
       _ -> Map.empty
   -- IndexedAddLanes.eligible proves mapper normalizes its result into signed int32.
@@ -271,9 +272,11 @@ sortLoop env sourceInfo =
     lastName = envVar core "sortLast"
     slicesSort = GoRaw { text: "slices.Sort", imports: [ "slices" ] }
     elemGoType = case sourceInfo.kind of
+      SrcByte -> "[]byte"
       SrcInt32 -> "[]int32"
       _ -> "[]int64"
     outKind = case sourceInfo.kind of
+      SrcByte -> SrcByte
       SrcInt32 -> SrcInt32
       _ -> SrcInt64
     copyToOut = case sourceInfo.kind of
@@ -370,6 +373,16 @@ nubLoop env sourceInfo =
           ]
       ] <> foldSortedSlice env dedupName kind
   in case sourceInfo.kind of
+    SrcByte ->
+      [ GoAssign nName (GoCall (GoVar "len") [ rawGo sourceInfo.target ])
+      , GoAssign convName (GoCall (GoVar "make") [ rawGo "[]int32", GoVar nName ])
+      , GoForRange (iName <> ", " <> vName <> " := range " <> sourceInfo.target)
+          [ GoMutate (convName <> "[" <> iName <> "]") (GoCall (GoVar "int32") [ GoVar vName ]) ]
+      , GoAssign heapName (GoCall (GoVar "make") [ rawGo "[]int32", GoVar nName ])
+      , GoAssign countName (GoCall (GoSelector (GoVar "gopurs_runtime") "NubInt32DedupInto")
+          [ GoVar convName, GoVar heapName ])
+      , GoAssign dedupName (rawGo (heapName <> "[:" <> countName <> "]"))
+      ] <> foldSortedSlice env dedupName SrcInt32
     SrcInt32 -> nubNative "int32" "NubInt32DedupInto" SrcInt32
     SrcInt64 -> nubNative "int64" "NubInt64DedupInto" SrcInt64
     SrcValue ->
@@ -390,6 +403,7 @@ concatManyStmts env =
     offsetName = envVar core "offset"
     outerName = envVar core "outer"
     subName = envVar core "sub"
+    sub8 = envVar core "sub8"
     sub32 = envVar core "sub32"
     sub64 = envVar core "sub64"
     subVal = envVar core "subVal"
@@ -401,17 +415,22 @@ concatManyStmts env =
     , GoAssign outerName outerExpr
     , GoForRange ("_, " <> subName <> " := range " <> outerName)
         [ GoIfElse (rawGo (subName <> ".UnsafePtr == nil")) [ rawGo "continue" ] []
-        , GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign sub32 (rawGo ("gopurs_runtime.Int32Slice(" <> subName <> ")")) ]
-              <> concatLoop env { target: sub32, kind: SrcInt32 } "laneM32" (Just (GoVar offsetName)) (GoVar offsetName)
-              <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub32 ])) ])
-            [ GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign sub64 (rawGo ("gopurs_runtime.Int64Slice(" <> subName <> ")")) ]
-                  <> concatLoop env { target: sub64, kind: SrcInt64 } "laneM64" (Just (GoVar offsetName)) (GoVar offsetName)
-                  <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub64 ])) ])
-                ([ GoAssign subVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar subName ]) ]
-                  <> concatLoop env { target: subVal, kind: SrcValue } "laneMV" (Just (GoVar offsetName)) (GoVar offsetName)
-                  <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar subVal ])) ])
+        , GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeByteArray"))
+            ([ GoAssign sub8 (rawGo ("gopurs_runtime.ByteSlice(" <> subName <> ")")) ]
+              <> concatLoop env { target: sub8, kind: SrcByte } "laneM8" (Just (GoVar offsetName)) (GoVar offsetName)
+              <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub8 ])) ])
+            [ GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                ([ GoAssign sub32 (rawGo ("gopurs_runtime.Int32Slice(" <> subName <> ")")) ]
+                  <> concatLoop env { target: sub32, kind: SrcInt32 } "laneM32" (Just (GoVar offsetName)) (GoVar offsetName)
+                  <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub32 ])) ])
+                [ GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    ([ GoAssign sub64 (rawGo ("gopurs_runtime.Int64Slice(" <> subName <> ")")) ]
+                      <> concatLoop env { target: sub64, kind: SrcInt64 } "laneM64" (Just (GoVar offsetName)) (GoVar offsetName)
+                      <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub64 ])) ])
+                    ([ GoAssign subVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar subName ]) ]
+                      <> concatLoop env { target: subVal, kind: SrcValue } "laneMV" (Just (GoVar offsetName)) (GoVar offsetName)
+                      <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar subVal ])) ])
+                ]
             ]
         ]
     ]

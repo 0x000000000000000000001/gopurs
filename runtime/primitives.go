@@ -321,6 +321,7 @@ func BitXor(a Value, b Value) Value {
 
 var (
 	emptyValueSlice   = []Value{}
+	emptyByteSlice    = []byte{}
 	emptyInt32Slice   = []int32{}
 	emptyInt64Slice   = []int64{}
 	emptyStringSlice  = []string{}
@@ -335,6 +336,13 @@ func ValueSlice(v Value) []Value {
 		return arrayValuesSlow(v)
 	}
 	return *(*[]Value)(v.UnsafePtr)
+}
+
+func ByteSlice(v Value) []byte {
+	if v.IntVal <= 0 || v.UnsafePtr == nil {
+		return emptyByteSlice
+	}
+	return unsafe.Slice((*byte)(v.UnsafePtr), int(v.IntVal))
 }
 
 func Int32Slice(v Value) []int32 {

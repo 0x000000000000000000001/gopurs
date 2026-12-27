@@ -16,10 +16,12 @@ const (
 	stArrayInt32s uint8 = 5
 	stArrayBools  uint8 = 6
 	stArrayTyped  uint8 = 7
+	stArrayBytes  uint8 = 8
 
 	STArrayEmptyKind  uint8 = stArrayEmpty
 	STArrayIntsKind   uint8 = stArrayInts
 	STArrayInt32sKind uint8 = stArrayInt32s
+	STArrayBytesKind  uint8 = stArrayBytes
 )
 
 type stArrayTypedOps struct {
@@ -33,6 +35,7 @@ type stArrayTypedOps struct {
 
 type STArray struct {
 	Kind      uint8
+	Bytes     []byte
 	Ints32    []int32
 	Ints      []int64
 	Strs      []string
@@ -61,6 +64,8 @@ func wrapSTArray(st *STArray) Value {
 
 func (st *STArray) Len() int {
 	switch st.Kind {
+	case stArrayBytes:
+		return len(st.Bytes)
 	case stArrayInt32s:
 		return len(st.Ints32)
 	case stArrayInts:
@@ -80,24 +85,50 @@ func (st *STArray) Len() int {
 	}
 }
 
+func (st *STArray) promoteBytesToInt32() {
+	if st.Kind != stArrayBytes {
+		return
+	}
+	ints32 := make([]int32, len(st.Bytes), cap(st.Bytes))
+	for i, x := range st.Bytes {
+		ints32[i] = int32(x)
+	}
+	st.Bytes = nil
+	st.Ints32 = ints32
+	st.Kind = stArrayInt32s
+}
+
+func (st *STArray) promoteBytesToInt64() {
+	if st.Kind != stArrayBytes {
+		return
+	}
+	ints := make([]int64, len(st.Bytes), cap(st.Bytes))
+	widenByteToInt64Runtime(ints, st.Bytes)
+	st.Bytes = nil
+	st.Ints = ints
+	st.Kind = stArrayInts
+}
+
 func (st *STArray) promoteInt32ToInt64() {
 	if st.Kind != stArrayInt32s {
 		return
 	}
 	ints := make([]int64, len(st.Ints32), cap(st.Ints32))
-	for i, x := range st.Ints32 {
-		ints[i] = int64(x)
-	}
+	widenInt32ToInt64Runtime(ints, st.Ints32)
 	st.Ints32 = nil
 	st.Ints = ints
 	st.Kind = stArrayInts
 }
 
-// STArrayIntLen returns the length of an integer-backed STArray (stArrayInt32s
-// or stArrayInts), or 0 for empty or non-integer arrays, without mutating it.
+// STArrayIntLen returns the length of an integer-backed STArray (stArrayBytes,
+// stArrayInt32s, or stArrayInts), or 0 for empty or non-integer arrays, without
+// mutating it.
 func STArrayIntLen(v Value) int {
 	if v.Type == TypeSTArray && v.UnsafePtr != nil {
 		st := (*STArray)(v.UnsafePtr)
+		if st.Kind == stArrayBytes {
+			return len(st.Bytes)
+		}
 		if st.Kind == stArrayInt32s {
 			return len(st.Ints32)
 		}
@@ -108,8 +139,26 @@ func STArrayIntLen(v Value) int {
 	return 0
 }
 
+// STArrayEnsureInt32s returns the backing []int32 slice for a byte- or
+// int32-backed STArray, promoting stArrayBytes to stArrayInt32s in place once
+// when non-empty.
+func STArrayEnsureInt32s(v Value) []int32 {
+	if v.Type == TypeSTArray && v.UnsafePtr != nil {
+		st := (*STArray)(v.UnsafePtr)
+		if st.Kind == stArrayInt32s {
+			return st.Ints32
+		}
+		if st.Kind == stArrayBytes && len(st.Bytes) > 0 {
+			st.promoteBytesToInt32()
+			return st.Ints32
+		}
+	}
+	return nil
+}
+
 // STArrayEnsureInt64s returns the backing []int64 slice for an integer STArray,
-// promoting stArrayInt32s to stArrayInts in place once when non-empty.
+// promoting stArrayBytes or stArrayInt32s to stArrayInts in place once when
+// non-empty.
 func STArrayEnsureInt64s(v Value) []int64 {
 	if v.Type == TypeSTArray && v.UnsafePtr != nil {
 		st := (*STArray)(v.UnsafePtr)
@@ -120,6 +169,10 @@ func STArrayEnsureInt64s(v Value) []int64 {
 			st.promoteInt32ToInt64()
 			return st.Ints
 		}
+		if st.Kind == stArrayBytes && len(st.Bytes) > 0 {
+			st.promoteBytesToInt64()
+			return st.Ints
+		}
 	}
 	return nil
 }
@@ -128,6 +181,13 @@ func (st *STArray) promoteToVals() {
 	switch st.Kind {
 	case stArrayVals:
 		return
+	case stArrayBytes:
+		vals := make([]Value, len(st.Bytes))
+		for i, x := range st.Bytes {
+			vals[i] = Int(int64(x))
+		}
+		st.Bytes = nil
+		st.Vals = vals
 	case stArrayInt32s:
 		vals := make([]Value, len(st.Ints32))
 		for i, x := range st.Ints32 {
@@ -183,12 +243,21 @@ func STArrayReplicateInt(count int64, x int64) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})
 	}
-	if count >= stArrayInt32MinLen && int64(int32(x)) == x {
-		buf := make([]int32, count)
-		if x != 0 {
-			fillInt32Runtime(buf, int32(x))
+	if count >= stArrayInt32MinLen {
+		if uint64(x) <= 255 {
+			buf := make([]byte, count)
+			if x != 0 {
+				fillByteRuntime(buf, byte(x))
+			}
+			return wrapSTArray(&STArray{Kind: stArrayBytes, Bytes: buf})
 		}
-		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
+		if int64(int32(x)) == x {
+			buf := make([]int32, count)
+			if x != 0 {
+				fillInt32Runtime(buf, int32(x))
+			}
+			return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
+		}
 	}
 	buf := make([]int64, count)
 	if x != 0 {
@@ -276,6 +345,17 @@ func STArrayReplicateBool(count int64, x bool) Value {
 
 // Direct fixed-size slice constructors used by SliceParams specialization when
 // an STArray never resizes, never changes kind, and never escapes.
+func MakeSliceByte(count int64, x int64) []byte {
+	if count < 1 {
+		return nil
+	}
+	buf := make([]byte, count)
+	if x != 0 {
+		fillByteRuntime(buf, byte(x))
+	}
+	return buf
+}
+
 func MakeSliceInt32(count int64, x int64) []int32 {
 	if count < 1 {
 		return nil
@@ -489,6 +569,14 @@ func STArrayReplicate(count int64, x Value) Value {
 
 func STArrayThaw(xs Value) Value {
 	switch xs.Type {
+	case TypeByteArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayBytes})
+		}
+		src := ByteSlice(xs)
+		buf := make([]byte, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayBytes, Bytes: buf})
 	case TypeInt32Array:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInt32s})
@@ -544,6 +632,12 @@ func STArrayThaw(xs Value) Value {
 
 func STArrayUnsafeThaw(xs Value) Value {
 	switch xs.Type {
+	case TypeByteArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayBytes})
+		}
+		s := ByteSlice(xs)
+		return wrapSTArray(&STArray{Kind: stArrayBytes, Bytes: s[:len(s):len(s)]})
 	case TypeInt32Array:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInt32s})
@@ -578,6 +672,8 @@ func STArrayUnsafeThaw(xs Value) Value {
 func STArrayUnsafeFreeze(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		return ByteArray(st.Bytes)
 	case stArrayInt32s:
 		return Int32Array(st.Ints32)
 	case stArrayInts:
@@ -604,6 +700,10 @@ func STArrayUnsafeFreeze(arr Value) Value {
 func STArrayFreeze(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		buf := make([]byte, len(st.Bytes))
+		copy(buf, st.Bytes)
+		return ByteArray(buf)
 	case stArrayInt32s:
 		buf := make([]int32, len(st.Ints32))
 		copy(buf, st.Ints32)
@@ -640,6 +740,10 @@ func STArrayFreeze(arr Value) Value {
 func STArrayClone(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		buf := make([]byte, len(st.Bytes))
+		copy(buf, st.Bytes)
+		return wrapSTArray(&STArray{Kind: stArrayBytes, Bytes: buf})
 	case stArrayInt32s:
 		buf := make([]int32, len(st.Ints32))
 		copy(buf, st.Ints32)

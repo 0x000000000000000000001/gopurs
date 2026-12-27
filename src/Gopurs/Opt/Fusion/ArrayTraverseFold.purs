@@ -264,7 +264,7 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
           res = translate cbCtx foldResult.nextId info.body
         in Just { expr: GoFuncLit params (flattenStmts res.stmts) (integer res.expr res.exprType) TypeInt64, nextId: res.nextId }
       Nothing -> Nothing
-    inlineTraverseContrib32 isInt32 elemType = do
+    inlineTraverseContrib32 isInt32 isByte elemType = do
       info <- contribInfo
       guard (IndexedAddLanes.countLocalUses (snd info.value) info.body <= 1)
       mapSpec <- case unwrapTcoExpr mapped of
@@ -277,7 +277,7 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
               Just { idxLvl: Just idxLvl, valLvl, body: grouped.body }
             _ -> Nothing
         _ -> Nothing
-      let inputMags = if isInt32 then Map.singleton mapSpec.valLvl 31 else Map.empty
+      let inputMags = if isInt32 || isByte then Map.singleton mapSpec.valLvl 31 else Map.empty
           makeMapEnv idx32 val32 = case mapSpec.idxLvl of
             Just iLvl -> Map.fromFoldable [ Tuple iLvl idx32, Tuple mapSpec.valLvl val32 ]
             Nothing -> Map.singleton mapSpec.valLvl val32
@@ -287,7 +287,7 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
         info.body
       pure \i item ->
         let idx32 = GoCall (GoVar "int32") [ i ]
-            val32 = if isInt32 then item else GoCall (GoVar "int32") [ integer item elemType ]
+            val32 = if isInt32 then item else if isByte then GoCall (GoVar "int32") [ item ] else GoCall (GoVar "int32") [ integer item elemType ]
             mapped32 = fromMaybe (rawGo "int32(0)")
               (IndexedAddLanes.inlineInt32Expr inputMags (makeMapEnv idx32 val32) mapSpec.body)
         in fromMaybe (rawGo "int32(0)")
@@ -307,13 +307,13 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
     index = GoCall (GoVar "int64") [ GoVar (variable "index") ]
     emitForSource src =
       let
-        valueExpr raw = if src.isInt32 then GoCall (GoVar "int64") [ raw ] else integer raw src.elementType
+        valueExpr raw = if src.isInt32 || src.isByte then GoCall (GoVar "int64") [ raw ] else integer raw src.elementType
         value = valueExpr (GoVar (variable "value"))
         mappedValue = GoCall (GoVar (variable "map")) (if traversal.indexed then [ index, value ] else [ value ])
         ordinary = GoForRange (variable "index" <> ", " <> variable "value" <> " := range " <> src.target)
           [ GoMutate (variable "result") (GoCall (GoVar (variable "fold")) [ index, GoVar (variable "result"), mappedValue ]) ]
       in case contribResult of
-        Just _ -> case inlineTraverseContrib32 src.isInt32 src.elementType of
+        Just _ -> case inlineTraverseContrib32 src.isInt32 src.isByte src.elementType of
           Just step32 ->
             [ IndexedAddLanes.emitContribution32 { source: src.target, prefix: variable "lane", result: variable "result", offset: Nothing }
                 step32 ordinary ]
@@ -326,16 +326,20 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
         Nothing -> [ ordinary ]
     loopStmts = case inputType of
       TypeNativeArray inner ->
-        [ GoAssign (variable "source") (GoVar inputName) ] <> emitForSource { target: variable "source", elementType: inner, isInt32: false }
+        [ GoAssign (variable "source") (GoVar inputName) ] <> emitForSource { target: variable "source", elementType: inner, isInt32: false, isByte: false }
       _ ->
-        [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
-              <> emitForSource { target: variable "source_i32", elementType: TypeInt64, isInt32: true })
-            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
-                  <> emitForSource { target: variable "source_i", elementType: TypeInt64, isInt32: false })
-                ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
-                  <> emitForSource { target: variable "source_v", elementType: TypeValue, isInt32: false })
+        [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeByteArray"))
+            ([ GoAssign (variable "source_u8") (rawGo ("gopurs_runtime.ByteSlice(" <> inputName <> ")")) ]
+              <> emitForSource { target: variable "source_u8", elementType: TypeInt64, isInt32: false, isByte: true })
+            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
+                  <> emitForSource { target: variable "source_i32", elementType: TypeInt64, isInt32: true, isByte: false })
+                [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
+                      <> emitForSource { target: variable "source_i", elementType: TypeInt64, isInt32: false, isByte: false })
+                    ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
+                      <> emitForSource { target: variable "source_v", elementType: TypeValue, isInt32: false, isByte: false })
+                ]
             ]
         ]
     contribDecl = case contribResult of
@@ -566,14 +570,20 @@ emitFallibleLoop translate context nextId traversal totalCb descriptor failureEx
       TypeNativeArray inner ->
         [ GoAssign (variable "source") (GoVar inputName) ] <> emitFallibleSource (variable "source") false inner
       _ ->
-        [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
-              <> emitFallibleSource (variable "source_i32") true TypeInt64)
-            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
-                  <> emitFallibleSource (variable "source_i") false TypeInt64)
-                ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
-                  <> emitFallibleSource (variable "source_v") false TypeValue)
+        [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeByteArray"))
+            ([ GoAssign (variable "source_u8") (rawGo ("gopurs_runtime.ByteSlice(" <> inputName <> ")")) ]
+              <> [ GoForRange (indexName <> ", " <> valueName <> " := range " <> variable "source_u8")
+                    ([ GoMutate "_" (GoVar indexName) ] <> bindingsFor true TypeInt64 <> loopStep.stmts)
+                 ] <> normalizeFor (variable "source_u8"))
+            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
+                  <> emitFallibleSource (variable "source_i32") true TypeInt64)
+                [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
+                      <> emitFallibleSource (variable "source_i") false TypeInt64)
+                    ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
+                      <> emitFallibleSource (variable "source_v") false TypeValue)
+                ]
             ]
         ]
     failBlock = case failureTranslated of

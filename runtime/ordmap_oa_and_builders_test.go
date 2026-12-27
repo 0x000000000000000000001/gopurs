@@ -398,7 +398,7 @@ func TestSTArrayThawReplicateAndVals(t *testing.T) {
 		rf := STArrayFloats(STArrayReplicateFloat(n, 3.25))
 		rb := STArrayBools(STArrayReplicateBool(n, true))
 		if n >= stArrayInt32MinLen {
-			ri := STArrayInt32s(repI)
+			ri := STArrayBytes(repI)
 			if int64(len(ri)) != n || int64(len(rf)) != n || int64(len(rb)) != n {
 				t.Fatalf("replicate length mismatch for n=%d", n)
 			}

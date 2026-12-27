@@ -147,16 +147,21 @@ emit translate context nextId fn args = do
             let source = arraySource inputName valuesName inputType
             in [ source.assignment, loopOver source.target (integer (GoVar valueName) inner) ]
           _ ->
-            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                [ GoAssign (valuesName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
-                , loopOver (valuesName <> "_i32") (GoCall (GoVar "int64") [ GoVar valueName ])
+            [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeByteArray"))
+                [ GoAssign (valuesName <> "_u8") (rawGo ("gopurs_runtime.ByteSlice(" <> inputName <> ")"))
+                , loopOver (valuesName <> "_u8") (GoCall (GoVar "int64") [ GoVar valueName ])
                 ]
-                [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                    [ GoAssign (valuesName <> "_i64") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
-                    , loopOver (valuesName <> "_i64") (GoVar valueName)
+                [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                    [ GoAssign (valuesName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
+                    , loopOver (valuesName <> "_i32") (GoCall (GoVar "int64") [ GoVar valueName ])
                     ]
-                    [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
-                    , loopOver valuesName (GoSelector (GoVar valueName) "IntVal")
+                    [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
+                        [ GoAssign (valuesName <> "_i64") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
+                        , loopOver (valuesName <> "_i64") (GoVar valueName)
+                        ]
+                        [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
+                        , loopOver valuesName (GoSelector (GoVar valueName) "IntVal")
+                        ]
                     ]
                 ]
             ]

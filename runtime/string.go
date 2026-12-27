@@ -1254,11 +1254,52 @@ func stringFromCodePointArrayInt32Slow(cps []int32, asciiPrefix []byte, start in
 	return unsafe.String(unsafe.SliceData(out), len(out))
 }
 
+func stringFromCodePointArrayBytes(cps []byte) string {
+	n := len(cps)
+	if n == 0 {
+		return ""
+	}
+	// Check ASCII in 8-byte SWAR chunks: when all code points < 0x80,
+	// string(cps) is a single allocation + memcpy!
+	i := 0
+	for ; i+8 <= n; i += 8 {
+		if binary.LittleEndian.Uint64(cps[i:i+8])&0x8080808080808080 != 0 {
+			return stringFromCodePointArrayBytesSlow(cps, i)
+		}
+	}
+	for ; i < n; i++ {
+		if cps[i] >= 0x80 {
+			return stringFromCodePointArrayBytesSlow(cps, i)
+		}
+	}
+	return string(cps)
+}
+
+//go:noinline
+func stringFromCodePointArrayBytesSlow(cps []byte, start int) string {
+	out := make([]byte, start, len(cps)+16)
+	copy(out, cps[:start])
+	for i := start; i < len(cps); i++ {
+		b := cps[i]
+		if b < 0x80 {
+			out = append(out, b)
+		} else {
+			out = append(out, 0xC0|(b>>6), 0x80|(b&0x3F))
+		}
+	}
+	return unsafe.String(unsafe.SliceData(out), len(out))
+}
+
 // StringFromCodePointArrayValue encodes a boxed Array CodePoint directly to a
-// Go string without widening TypeInt32Array to []int64 or allocating []int64
-// from boxed TypeArray.
+// Go string without widening TypeByteArray/TypeInt32Array to []int64 or
+// allocating []int64 from boxed TypeArray.
 func StringFromCodePointArrayValue(v Value) string {
 	switch v.Type {
+	case TypeByteArray:
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return ""
+		}
+		return stringFromCodePointArrayBytes(ByteSlice(v))
 	case TypeInt32Array:
 		if v.IntVal <= 0 || v.UnsafePtr == nil {
 			return ""
@@ -1293,9 +1334,14 @@ func StringFromCodePointArrayValue(v Value) string {
 }
 
 // StringJoinWith joins a native []string with sep without computing UTF-16
-// code-unit metadata or boxing a Value.
+// code-unit metadata or boxing a Value, preserving WTF-8 surrogate boundary
+// normalization when isolated surrogates appear.
 func StringJoinWith(sep string, xs []string) string {
-	return strings.Join(xs, sep)
+	res := strings.Join(xs, sep)
+	if len(res) >= 6 && strings.IndexByte(res, 0xed) >= 0 && HasIsolatedSurrogateWTF8(res) {
+		return JoinCodeUnitSurrogates(res)
+	}
+	return res
 }
 
 // StringJoinWithValue joins a boxed Array String with sep into a single byte
@@ -1306,7 +1352,7 @@ func StringJoinWithValue(sep string, v Value) string {
 		if v.IntVal <= 0 || v.UnsafePtr == nil {
 			return ""
 		}
-		return strings.Join(StringSlice(v), sep)
+		return StringJoinWith(sep, StringSlice(v))
 	}
 	vals := ArrayValues(v)
 	n := len(vals)
@@ -1329,7 +1375,11 @@ func StringJoinWithValue(sep string, v Value) string {
 		pos += copy(buf[pos:], sep)
 		pos += copy(buf[pos:], StrValue(vals[i]))
 	}
-	return unsafe.String(unsafe.SliceData(buf), total)
+	res := unsafe.String(unsafe.SliceData(buf), total)
+	if total >= 6 && strings.IndexByte(res, 0xed) >= 0 && HasIsolatedSurrogateWTF8(res) {
+		return JoinCodeUnitSurrogates(res)
+	}
+	return res
 }
 
 // StringContainsCU reports whether s contains pat under UTF-16 code-unit

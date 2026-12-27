@@ -279,9 +279,9 @@ func TestLocalSTRefsExecution(t *testing.T) {
 	if got := IntLoopAndPush(5, outI); got != 10 {
 		t.Fatalf("IntLoopAndPush(5) = %d, want 10", got)
 	}
-	ints := gopurs_runtime.STArrayInt32s(outI)
-	if len(ints) != 5 || ints[0] != 0 || ints[1] != 1 || ints[2] != 3 || ints[3] != 6 || ints[4] != 10 {
-		t.Fatalf("unexpected pushed ints: %v", ints)
+	bytes := gopurs_runtime.STArrayBytes(outI)
+	if len(bytes) != 5 || bytes[0] != 0 || bytes[1] != 1 || bytes[2] != 3 || bytes[3] != 6 || bytes[4] != 10 {
+		t.Fatalf("unexpected pushed bytes: %v", bytes)
 	}
 
 	// IEEE-754 non-associativity: (1e16 + (-1e16)) + 1.0 == 1.0, whereas 1e16 + (-1e16 + 1.0) == 0.0

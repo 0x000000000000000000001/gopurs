@@ -164,20 +164,36 @@ func TestSTArrayPushAllIntArrayStaysUnboxed(t *testing.T) {
 		}
 	}
 
+	// Pushing TypeIntArray into a byte-backed STArray promotes cleanly to stArrayInts.
+	stB := STArrayReplicateInt(stArrayInt32MinLen, 5)
+	if asSTArray(stB).Kind != stArrayBytes {
+		t.Fatalf("expected stArrayBytes setup, got kind=%d", asSTArray(stB).Kind)
+	}
+	if n := STArrayPushAll(IntArray([]int64{10, 1 << 40}), stB); n != stArrayInt32MinLen+2 {
+		t.Fatalf("pushAll into stArrayBytes len=%d, want %d", n, stArrayInt32MinLen+2)
+	}
+	frozenPromoted := STArrayUnsafeFreeze(stB)
+	if frozenPromoted.Type != TypeIntArray {
+		t.Fatalf("promoted STArrayUnsafeFreeze Type=%d, want TypeIntArray (%d)", frozenPromoted.Type, TypeIntArray)
+	}
+	if s := Int64Slice(frozenPromoted); s[0] != 5 || s[stArrayInt32MinLen] != 10 || s[stArrayInt32MinLen+1] != 1<<40 {
+		t.Fatalf("unexpected promoted elements")
+	}
+
 	// Pushing TypeIntArray into an int32-backed STArray promotes cleanly to stArrayInts.
-	st32 := STArrayReplicateInt(stArrayInt32MinLen, 5)
+	st32 := STArrayReplicateInt(stArrayInt32MinLen, -5)
 	if asSTArray(st32).Kind != stArrayInt32s {
 		t.Fatalf("expected stArrayInt32s setup, got kind=%d", asSTArray(st32).Kind)
 	}
 	if n := STArrayPushAll(IntArray([]int64{10, 1 << 40}), st32); n != stArrayInt32MinLen+2 {
 		t.Fatalf("pushAll into stArrayInt32s len=%d, want %d", n, stArrayInt32MinLen+2)
 	}
-	frozenPromoted := STArrayUnsafeFreeze(st32)
-	if frozenPromoted.Type != TypeIntArray {
-		t.Fatalf("promoted STArrayUnsafeFreeze Type=%d, want TypeIntArray (%d)", frozenPromoted.Type, TypeIntArray)
+	frozenPromoted32 := STArrayUnsafeFreeze(st32)
+	if frozenPromoted32.Type != TypeIntArray {
+		t.Fatalf("promoted32 STArrayUnsafeFreeze Type=%d, want TypeIntArray (%d)", frozenPromoted32.Type, TypeIntArray)
 	}
-	if s := Int64Slice(frozenPromoted); s[0] != 5 || s[stArrayInt32MinLen] != 10 || s[stArrayInt32MinLen+1] != 1<<40 {
-		t.Fatalf("unexpected promoted elements")
+	if s := Int64Slice(frozenPromoted32); s[0] != -5 || s[stArrayInt32MinLen] != 10 || s[stArrayInt32MinLen+1] != 1<<40 {
+		t.Fatalf("unexpected promoted32 elements")
 	}
 
 	// Multi-type parity: StringArray and FloatArray (with IEEE-754 edge values) stay unboxed.
@@ -294,9 +310,9 @@ func TestSTArrayPopBoolStringAndTypedMaybe(t *testing.T) {
 }
 
 func TestSTArrayPushFastPathsAndTypedArrayAccess(t *testing.T) {
-	// 1. Int push fast path: empty returns -1, slow initializes stArrayInt32s,
-	// fast handles subsequent int32 pushes, wide int64 returns -1 and promotes,
-	// subsequent int64 pushes hit fast path in stArrayInts.
+	// 1. Int push fast path: empty returns -1, slow initializes stArrayBytes
+	// for 0..255, fast handles byte pushes, negative/out-of-byte returns -1 and
+	// promotes to stArrayInt32s, wide int64 returns -1 and promotes to stArrayInts.
 	stI := STArrayNew()
 	if n := STArrayPushIntFast(stI, 10); n != -1 {
 		t.Fatalf("empty STArrayPushIntFast = %d, want -1", n)
@@ -304,20 +320,29 @@ func TestSTArrayPushFastPathsAndTypedArrayAccess(t *testing.T) {
 	if n := STArrayPushInt(stI, 10); n != 1 {
 		t.Fatalf("STArrayPushInt(10) = %d, want 1", n)
 	}
-	if n := STArrayPushIntFast(stI, -20); n != 2 {
-		t.Fatalf("STArrayPushIntFast(-20) = %d, want 2", n)
+	if n := STArrayPushIntFast(stI, 255); n != 2 {
+		t.Fatalf("STArrayPushIntFast(255) on stArrayBytes = %d, want 2", n)
+	}
+	if n := STArrayPushIntFast(stI, -20); n != -1 {
+		t.Fatalf("negative int32 on stArrayBytes should return -1, got %d", n)
+	}
+	if n := STArrayPushInt(stI, -20); n != 3 {
+		t.Fatalf("STArrayPushInt(-20) = %d, want 3", n)
+	}
+	if n := STArrayPushIntFast(stI, 300); n != 4 {
+		t.Fatalf("STArrayPushIntFast(300) on stArrayInt32s = %d, want 4", n)
 	}
 	wide := int64(1) << 40
 	if n := STArrayPushIntFast(stI, wide); n != -1 {
 		t.Fatalf("wide int64 on stArrayInt32s should return -1, got %d", n)
 	}
-	if n := STArrayPushInt(stI, wide); n != 3 {
-		t.Fatalf("STArrayPushInt(wide) = %d, want 3", n)
+	if n := STArrayPushInt(stI, wide); n != 5 {
+		t.Fatalf("STArrayPushInt(wide) = %d, want 5", n)
 	}
-	if n := STArrayPushIntFast(stI, wide+1); n != 4 {
-		t.Fatalf("STArrayPushIntFast on stArrayInts = %d, want 4", n)
+	if n := STArrayPushIntFast(stI, wide+1); n != 6 {
+		t.Fatalf("STArrayPushIntFast on stArrayInts = %d, want 6", n)
 	}
-	if got := Int64Slice(STArrayUnsafeFreeze(stI)); len(got) != 4 || got[0] != 10 || got[1] != -20 || got[2] != wide || got[3] != wide+1 {
+	if got := Int64Slice(STArrayUnsafeFreeze(stI)); len(got) != 6 || got[0] != 10 || got[1] != 255 || got[2] != -20 || got[3] != 300 || got[4] != wide || got[5] != wide+1 {
 		t.Fatalf("unexpected int STArray contents: %v", got)
 	}
 	if n := STArrayPushIntFast(Int(0), 1); n != -1 {

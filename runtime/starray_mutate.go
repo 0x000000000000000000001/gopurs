@@ -154,6 +154,10 @@ func stArrayPushFloatSlow(arr Value, x float64) int64 {
 func STArrayPushIntFast(arr Value, x int64) int64 {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBytes && uint64(x) <= 255 {
+			st.Bytes = append(st.Bytes, byte(x))
+			return int64(len(st.Bytes))
+		}
 		if st.Kind == stArrayInt32s && int64(int32(x)) == x {
 			st.Ints32 = append(st.Ints32, int32(x))
 			return int64(len(st.Ints32))
@@ -169,6 +173,10 @@ func STArrayPushIntFast(arr Value, x int64) int64 {
 func STArrayPushInt(arr Value, x int64) int64 {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBytes && uint64(x) <= 255 {
+			st.Bytes = append(st.Bytes, byte(x))
+			return int64(len(st.Bytes))
+		}
 		if st.Kind == stArrayInt32s && int64(int32(x)) == x {
 			st.Ints32 = append(st.Ints32, int32(x))
 			return int64(len(st.Ints32))
@@ -184,6 +192,20 @@ func STArrayPushInt(arr Value, x int64) int64 {
 //go:noinline
 func stArrayPushIntSlow(arr Value, x int64) int64 {
 	st := asSTArray(arr)
+	if st.Kind == stArrayBytes {
+		if uint64(x) <= 255 {
+			st.Bytes = append(st.Bytes, byte(x))
+			return int64(len(st.Bytes))
+		}
+		if int64(int32(x)) == x {
+			st.promoteBytesToInt32()
+			st.Ints32 = append(st.Ints32, int32(x))
+			return int64(len(st.Ints32))
+		}
+		st.promoteBytesToInt64()
+		st.Ints = append(st.Ints, x)
+		return int64(len(st.Ints))
+	}
 	if st.Kind == stArrayInt32s {
 		if int64(int32(x)) == x {
 			st.Ints32 = append(st.Ints32, int32(x))
@@ -198,6 +220,12 @@ func stArrayPushIntSlow(arr Value, x int64) int64 {
 		return int64(len(st.Ints))
 	}
 	if st.Kind == stArrayEmpty {
+		if uint64(x) <= 255 {
+			st.Kind = stArrayBytes
+			st.Bytes = make([]byte, 1, 64)
+			st.Bytes[0] = byte(x)
+			return 1
+		}
 		if int64(int32(x)) == x {
 			st.Kind = stArrayInt32s
 			st.Ints32 = make([]int32, 1, 64)
@@ -243,6 +271,12 @@ func stArrayPushSlow(arr Value, x Value) int64 {
 	case stArrayEmpty:
 		switch x.Type {
 		case TypeInt:
+			if uint64(x.IntVal) <= 255 {
+				st.Kind = stArrayBytes
+				st.Bytes = make([]byte, 1, 16)
+				st.Bytes[0] = byte(x.IntVal)
+				return 1
+			}
 			if int64(int32(x.IntVal)) == x.IntVal {
 				st.Kind = stArrayInt32s
 				st.Ints32 = make([]int32, 1, 16)
@@ -273,6 +307,21 @@ func stArrayPushSlow(arr Value, x Value) int64 {
 			st.Vals = make([]Value, 1, 16)
 			st.Vals[0] = x
 			return 1
+		}
+	case stArrayBytes:
+		if x.Type == TypeInt {
+			if uint64(x.IntVal) <= 255 {
+				st.Bytes = append(st.Bytes, byte(x.IntVal))
+				return int64(len(st.Bytes))
+			}
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.promoteBytesToInt32()
+				st.Ints32 = append(st.Ints32, int32(x.IntVal))
+				return int64(len(st.Ints32))
+			}
+			st.promoteBytesToInt64()
+			st.Ints = append(st.Ints, x.IntVal)
+			return int64(len(st.Ints))
 		}
 	case stArrayInt32s:
 		if x.Type == TypeInt {
@@ -316,6 +365,34 @@ func stArrayPushSlow(arr Value, x Value) int64 {
 func STArrayPushAll(xs Value, arr Value) int64 {
 	st := asSTArray(arr)
 	switch xs.Type {
+	case TypeByteArray:
+		if xs.UnsafePtr != nil {
+			src := ByteSlice(xs)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayBytes
+			}
+			if st.Kind == stArrayBytes {
+				st.Bytes = append(st.Bytes, src...)
+				return int64(len(st.Bytes))
+			}
+			if st.Kind == stArrayInt32s {
+				base := len(st.Ints32)
+				st.Ints32 = append(st.Ints32, make([]int32, len(src))...)
+				for i, v := range src {
+					st.Ints32[base+i] = int32(v)
+				}
+				return int64(len(st.Ints32))
+			}
+			if st.Kind == stArrayInts {
+				base := len(st.Ints)
+				st.Ints = append(st.Ints, make([]int64, len(src))...)
+				widenByteToInt64Runtime(st.Ints[base:], src)
+				return int64(len(st.Ints))
+			}
+		}
 	case TypeInt32Array:
 		if xs.UnsafePtr != nil {
 			src := Int32Slice(xs)
@@ -324,6 +401,8 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 			}
 			if st.Kind == stArrayEmpty {
 				st.Kind = stArrayInt32s
+			} else if st.Kind == stArrayBytes {
+				st.promoteBytesToInt32()
 			}
 			if st.Kind == stArrayInt32s {
 				st.Ints32 = append(st.Ints32, src...)
@@ -346,6 +425,8 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 			}
 			if st.Kind == stArrayEmpty {
 				st.Kind = stArrayInts
+			} else if st.Kind == stArrayBytes {
+				st.promoteBytesToInt64()
 			} else if st.Kind == stArrayInt32s {
 				st.promoteInt32ToInt64()
 			}
@@ -395,6 +476,12 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 func STArrayPop(arr Value) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		if n := len(st.Bytes); n > 0 {
+			v := st.Bytes[n-1]
+			st.Bytes = st.Bytes[:n-1]
+			return Int(int64(v)), true
+		}
 	case stArrayInt32s:
 		if n := len(st.Ints32); n > 0 {
 			v := st.Ints32[n-1]
@@ -443,6 +530,20 @@ func STArrayPopIntMaybe(arr Value) struct {
 } {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBytes {
+			if n := len(st.Bytes); n > 0 {
+				v := int64(st.Bytes[n-1])
+				st.Bytes = st.Bytes[:n-1]
+				return struct {
+					V0 int64
+					V1 bool
+				}{v, true}
+			}
+			return struct {
+				V0 int64
+				V1 bool
+			}{0, false}
+		}
 		if st.Kind == stArrayInt32s {
 			if n := len(st.Ints32); n > 0 {
 				v := int64(st.Ints32[n-1])
@@ -643,6 +744,12 @@ func STArrayPopValueMaybe(arr Value) struct {
 func STArrayShift(arr Value) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		if len(st.Bytes) > 0 {
+			v := st.Bytes[0]
+			st.Bytes = st.Bytes[1:]
+			return Int(int64(v)), true
+		}
 	case stArrayInt32s:
 		if len(st.Ints32) > 0 {
 			v := st.Ints32[0]
@@ -731,11 +838,50 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 		return s, c
 	}
 	// Keep integer STArrays unboxed when inserting integer arrays or empty arrays.
-	if st.Kind == stArrayInt32s || st.Kind == stArrayInts {
+	if st.Kind == stArrayBytes || st.Kind == stArrayInt32s || st.Kind == stArrayInts {
 		xsEmpty := ArrayLength(xs) == 0
-		if xsEmpty || xs.Type == TypeInt32Array || xs.Type == TypeIntArray {
+		if xsEmpty || xs.Type == TypeByteArray || xs.Type == TypeInt32Array || xs.Type == TypeIntArray {
+			if st.Kind == stArrayBytes {
+				canStayByte := xsEmpty || xs.Type == TypeByteArray
+				if canStayByte {
+					n := int64(len(st.Bytes))
+					s, c := clamp(n)
+					removed := make([]byte, c)
+					copy(removed, st.Bytes[s:s+c])
+					var insB []byte
+					if xs.Type == TypeByteArray {
+						insB = ByteSlice(xs)
+					}
+					insLen := len(insB)
+					newLen := int(n-c) + insLen
+					if newLen <= cap(st.Bytes) {
+						tailLen := int(n - s - c)
+						st.Bytes = st.Bytes[:newLen]
+						if tailLen > 0 && int(s)+insLen != int(s+c) {
+							copy(st.Bytes[int(s)+insLen:], st.Bytes[int(s+c):int(n)])
+						}
+						if insLen > 0 {
+							copy(st.Bytes[s:], insB)
+						}
+					} else {
+						newCap := cap(st.Bytes) * 2
+						if newCap < newLen {
+							newCap = newLen
+						}
+						newArr := make([]byte, newLen, newCap)
+						copy(newArr, st.Bytes[:s])
+						if insLen > 0 {
+							copy(newArr[s:], insB)
+						}
+						copy(newArr[int(s)+insLen:], st.Bytes[s+c:])
+						st.Bytes = newArr
+					}
+					return ByteArray(removed)
+				}
+				st.promoteBytesToInt32()
+			}
 			if st.Kind == stArrayInt32s {
-				canStay32 := xsEmpty || xs.Type == TypeInt32Array
+				canStay32 := xsEmpty || xs.Type == TypeByteArray || xs.Type == TypeInt32Array
 				var ins64 []int64
 				if !canStay32 && xs.Type == TypeIntArray {
 					ins64 = Int64Slice(xs)
@@ -754,9 +900,13 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 					copy(removed, st.Ints32[s:s+c])
 					var insLen int
 					var ins32 []int32
+					var insB []byte
 					if xs.Type == TypeInt32Array {
 						ins32 = Int32Slice(xs)
 						insLen = len(ins32)
+					} else if xs.Type == TypeByteArray {
+						insB = ByteSlice(xs)
+						insLen = len(insB)
 					} else if xs.Type == TypeIntArray {
 						insLen = len(ins64)
 					}
@@ -769,6 +919,10 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 						}
 						if xs.Type == TypeInt32Array {
 							copy(st.Ints32[s:], ins32)
+						} else if xs.Type == TypeByteArray {
+							for i, v := range insB {
+								st.Ints32[int(s)+i] = int32(v)
+							}
 						} else {
 							for i, v := range ins64 {
 								st.Ints32[int(s)+i] = int32(v)
@@ -783,6 +937,10 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 						copy(newArr, st.Ints32[:s])
 						if xs.Type == TypeInt32Array {
 							copy(newArr[s:], ins32)
+						} else if xs.Type == TypeByteArray {
+							for i, v := range insB {
+								newArr[int(s)+i] = int32(v)
+							}
 						} else {
 							for i, v := range ins64 {
 								newArr[int(s)+i] = int32(v)
@@ -802,6 +960,7 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 			copy(removed, st.Ints[s:s+c])
 			var ins64 []int64
 			var ins32 []int32
+			var insB []byte
 			var insLen int
 			if xs.Type == TypeIntArray {
 				ins64 = Int64Slice(xs)
@@ -809,6 +968,9 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 			} else if xs.Type == TypeInt32Array {
 				ins32 = Int32Slice(xs)
 				insLen = len(ins32)
+			} else if xs.Type == TypeByteArray {
+				insB = ByteSlice(xs)
+				insLen = len(insB)
 			}
 			newLen := int(n-c) + insLen
 			if newLen <= cap(st.Ints) {
@@ -819,8 +981,12 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 				}
 				if xs.Type == TypeIntArray {
 					copy(st.Ints[s:], ins64)
-				} else {
+				} else if xs.Type == TypeInt32Array {
 					for i, v := range ins32 {
+						st.Ints[int(s)+i] = int64(v)
+					}
+				} else {
+					for i, v := range insB {
 						st.Ints[int(s)+i] = int64(v)
 					}
 				}
@@ -833,8 +999,12 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 				copy(newArr, st.Ints[:s])
 				if xs.Type == TypeIntArray {
 					copy(newArr[s:], ins64)
-				} else {
+				} else if xs.Type == TypeInt32Array {
 					for i, v := range ins32 {
+						newArr[int(s)+i] = int64(v)
+					}
+				} else {
+					for i, v := range insB {
 						newArr[int(s)+i] = int64(v)
 					}
 				}

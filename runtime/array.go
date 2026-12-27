@@ -72,6 +72,13 @@ func Array(v []Value) Value {
 	return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(ptr)}
 }
 
+func ByteArray(v []byte) Value {
+	if len(v) == 0 {
+		return Value{Type: TypeByteArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyByteSlice)}
+	}
+	return Value{Type: TypeByteArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
+}
+
 func Int32Array(v []int32) Value {
 	if len(v) == 0 {
 		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
@@ -129,6 +136,10 @@ func Int64Array(v []int64) Value {
 	return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
+func EqualByteArray(a, b []byte) bool {
+	return bytes.Equal(a, b)
+}
+
 func EqualInt32Array(a, b []int32) bool {
 	if len(a) != len(b) {
 		return false
@@ -157,6 +168,17 @@ func EqualIntArray(a, b []int64) bool {
 
 func EqualIntArrayWithValue(native []int64, boxed Value) bool {
 	switch boxed.Type {
+	case TypeByteArray:
+		rhs := ByteSlice(boxed)
+		if len(native) != len(rhs) {
+			return false
+		}
+		for i, v := range rhs {
+			if native[i] != int64(v) {
+				return false
+			}
+		}
+		return true
 	case TypeInt32Array:
 		rhs := Int32Slice(boxed)
 		if len(native) != len(rhs) {
@@ -186,9 +208,59 @@ func EqualIntArrayWithValue(native []int64, boxed Value) bool {
 
 func EqualIntArrayValues(left, right Value) bool {
 	switch left.Type {
+	case TypeByteArray:
+		lhs := ByteSlice(left)
+		switch right.Type {
+		case TypeByteArray:
+			return bytes.Equal(lhs, ByteSlice(right))
+		case TypeInt32Array:
+			rhs := Int32Slice(right)
+			if len(lhs) != len(rhs) {
+				return false
+			}
+			for i, v := range lhs {
+				if int32(v) != rhs[i] {
+					return false
+				}
+			}
+			return true
+		case TypeIntArray:
+			rhs := Int64Slice(right)
+			if len(lhs) != len(rhs) {
+				return false
+			}
+			for i, v := range lhs {
+				if int64(v) != rhs[i] {
+					return false
+				}
+			}
+			return true
+		default:
+			rhs := ValueSlice(right)
+			if len(lhs) != len(rhs) {
+				return false
+			}
+			for i, v := range lhs {
+				if int64(v) != rhs[i].IntVal {
+					return false
+				}
+			}
+			return true
+		}
 	case TypeInt32Array:
 		lhs := Int32Slice(left)
 		switch right.Type {
+		case TypeByteArray:
+			rhs := ByteSlice(right)
+			if len(lhs) != len(rhs) {
+				return false
+			}
+			for i, v := range lhs {
+				if v != int32(rhs[i]) {
+					return false
+				}
+			}
+			return true
 		case TypeInt32Array:
 			return EqualInt32Array(lhs, Int32Slice(right))
 		case TypeIntArray:
@@ -219,6 +291,17 @@ func EqualIntArrayValues(left, right Value) bool {
 	default:
 		lhs := ValueSlice(left)
 		switch right.Type {
+		case TypeByteArray:
+			rhs := ByteSlice(right)
+			if len(lhs) != len(rhs) {
+				return false
+			}
+			for i, v := range rhs {
+				if lhs[i].IntVal != int64(v) {
+					return false
+				}
+			}
+			return true
 		case TypeInt32Array:
 			rhs := Int32Slice(right)
 			if len(lhs) != len(rhs) {
@@ -376,6 +459,19 @@ func EqualArrayWith(eqFn, left, right Value) bool {
 		}
 		return true
 	}
+	if left.Type == TypeByteArray && right.Type == TypeByteArray {
+		lhs := ByteSlice(left)
+		rhs := ByteSlice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Int(int64(lhs[i])), Int(int64(rhs[i]))).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
 	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
 		lhs := Int32Slice(left)
 		rhs := Int32Slice(right)
@@ -452,6 +548,14 @@ func ConcatArrayPair(left, right Value) Value {
 		copy(out[len(ls):], rs)
 		return StringArray(out)
 	}
+	if left.Type == TypeByteArray && right.Type == TypeByteArray {
+		ls := ByteSlice(left)
+		rs := ByteSlice(right)
+		out := make([]byte, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return ByteArray(out)
+	}
 	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
 		ls := Int32Slice(left)
 		rs := Int32Slice(right)
@@ -501,6 +605,14 @@ func arrayValuesSlow(arr Value) []Value {
 	}
 	if arr.Type == TypeTypedArray {
 		return (*(*typedArrayOps)(arr.UnsafePtr)).vals()
+	}
+	if arr.Type == TypeByteArray {
+		src := ByteSlice(arr)
+		out := make([]Value, len(src))
+		for i, v := range src {
+			out[i] = Int(int64(v))
+		}
+		return out
 	}
 	if arr.Type == TypeInt32Array {
 		src := Int32Slice(arr)
@@ -612,6 +724,51 @@ func fillInt32Runtime(dst []int32, val int32) {
 	}
 }
 
+func fillByteRuntime(dst []byte, val byte) {
+	n := len(dst)
+	if n == 0 {
+		return
+	}
+	dst[0] = val
+	for bp := 1; bp < n; bp *= 2 {
+		copy(dst[bp:], dst[:bp])
+	}
+}
+
+func widenByteToInt64Runtime(dst []int64, src []byte) {
+	n := len(src)
+	i := 0
+	for ; i+4 <= n; i += 4 {
+		s := src[i : i+4 : i+4]
+		d := dst[i : i+4 : i+4]
+		d[0] = int64(s[0])
+		d[1] = int64(s[1])
+		d[2] = int64(s[2])
+		d[3] = int64(s[3])
+	}
+	for ; i < n; i++ {
+		dst[i] = int64(src[i])
+	}
+}
+
+// AllByte reports whether every element of xs lies in [0, 255].
+func AllByte(xs []int64) bool {
+	n := len(xs)
+	i := 0
+	for ; i+4 <= n; i += 4 {
+		c := xs[i : i+4 : i+4]
+		if uint64(c[0]|c[1]|c[2]|c[3]) > 255 {
+			return false
+		}
+	}
+	for ; i < n; i++ {
+		if uint64(xs[i]) > 255 {
+			return false
+		}
+	}
+	return true
+}
+
 func widenInt32ToInt64Runtime(dst []int64, src []int32) {
 	if widenInt32ToInt64Hook != nil && len(src) >= 16 {
 		widenInt32ToInt64Hook(dst, src)
@@ -623,6 +780,15 @@ func widenInt32ToInt64Runtime(dst []int64, src []int32) {
 }
 
 func UnboxIntArray(arr Value) []int64 {
+	if arr.Type == TypeByteArray {
+		if arr.UnsafePtr == nil {
+			return make([]int64, 0)
+		}
+		src := ByteSlice(arr)
+		out := make([]int64, len(src))
+		widenByteToInt64Runtime(out, src)
+		return out
+	}
 	if arr.Type == TypeInt32Array {
 		if arr.UnsafePtr == nil {
 			return make([]int64, 0)
@@ -658,10 +824,20 @@ func BorrowIntArray(arr Value) []int64 {
 		}
 		return unsafe.Slice((*int64)(arr.UnsafePtr), int(arr.IntVal))
 	}
-	if arr.Type == TypeInt32Array && arr.IntVal <= 0 {
+	if (arr.Type == TypeInt32Array || arr.Type == TypeByteArray) && arr.IntVal <= 0 {
 		return emptyInt64Slice
 	}
 	return UnboxIntArray(arr)
+}
+
+func BorrowByteSlice(arr Value) ([]byte, bool) {
+	if arr.Type == TypeByteArray {
+		if arr.IntVal <= 0 || arr.UnsafePtr == nil {
+			return nil, true
+		}
+		return unsafe.Slice((*byte)(arr.UnsafePtr), int(arr.IntVal)), true
+	}
+	return nil, false
 }
 
 func BorrowInt32Slice(arr Value) ([]int32, bool) {
@@ -704,7 +880,7 @@ func (v Value) AnyVal() any {
 		return v.IntVal != 0
 	case TypeArray:
 		return ValueSlice(v)
-	case TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeTypedArray:
+	case TypeIntArray, TypeInt32Array, TypeByteArray, TypeStringArray, TypeFloatArray, TypeTypedArray:
 		return ArrayValues(v)
 	case TypeRecord:
 		return *(*map[string]Value)(v.UnsafePtr)
@@ -809,6 +985,8 @@ func ArrayAccess(arr Value, index int) Value {
 //go:noinline
 func arrayAccessSlow(arr Value, index int) Value {
 	switch arr.Type {
+	case TypeByteArray:
+		return Int(int64(ByteSlice(arr)[index]))
 	case TypeInt32Array:
 		return Int(int64(Int32Slice(arr)[index]))
 	case TypeIntArray:
@@ -834,6 +1012,8 @@ func ArrayAccessInt(arr Value, index int) int64 {
 //go:noinline
 func arrayAccessIntSlow(arr Value, index int) int64 {
 	switch arr.Type {
+	case TypeByteArray:
+		return int64(ByteSlice(arr)[index])
 	case TypeInt32Array:
 		return int64(Int32Slice(arr)[index])
 	case TypeArray:
@@ -895,6 +1075,14 @@ func ArrayLength(arr Value) int {
 
 //go:noinline
 func SumIntArraySlow(input Value, result int64) int64 {
+	if input.Type == TypeByteArray {
+		items := ByteSlice(input)
+		var acc int64
+		for _, v := range items {
+			acc += int64(v)
+		}
+		return int64(int32(result + acc))
+	}
 	if input.Type == TypeIntArray {
 		items := Int64Slice(input)
 		if len(items) < 8 {

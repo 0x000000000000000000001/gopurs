@@ -50,6 +50,7 @@ matchSliceCond rawText = do
       let isSupportedFn fn =
             fn == "gopurs_runtime.STArrayInts"
               || fn == "gopurs_runtime.STArrayInt32s"
+              || fn == "gopurs_runtime.STArrayBytes"
               || fn == "gopurs_runtime.STArrayFloats"
               || fn == "gopurs_runtime.STArrayBools"
               || fn == "gopurs_runtime.STArrayStrs"
@@ -73,6 +74,11 @@ matchSliceCond rawText = do
           valVar <- matchInt32RangePart rangePart
           if not (isSimpleIdent idxVar) || not (isSimpleIdent valVar) then Nothing else pure unit
           Just { slVar, sliceFn, arrVar, idxVar, int32ValVar: Just valVar }
+        [ boundsPart, rangePart ] | sliceFn == "gopurs_runtime.STArrayBytes" -> do
+          idxVar <- String.stripPrefix (Pattern "uint64(") boundsPart >>= String.stripSuffix (Pattern expectedSuffix)
+          valVar <- matchByteRangePart rangePart
+          if not (isSimpleIdent idxVar) || not (isSimpleIdent valVar) then Nothing else pure unit
+          Just { slVar, sliceFn, arrVar, idxVar, int32ValVar: Just valVar }
         _ -> Nothing
     _ -> Nothing
   where
@@ -81,14 +87,18 @@ matchSliceCond rawText = do
     case String.split (Pattern ")) == ") rest of
       [ v1, v2 ] | String.trim v1 == String.trim v2 -> Just (String.trim v1)
       _ -> Nothing
+  matchByteRangePart s = do
+    rest <- String.stripPrefix (Pattern "uint64(") (String.trim s)
+    v <- String.stripSuffix (Pattern ") <= 255") rest
+    Just (String.trim v)
 resizeFreeRuntimeMethods :: Set String
 resizeFreeRuntimeMethods = Set.fromFoldable
-  [ "STArrayInts", "STArrayInt32s", "STArrayFloats", "STArrayBools", "STArrayStrs", "STArrayVals", "STArrayTyped"
+  [ "STArrayInts", "STArrayInt32s", "STArrayBytes", "STArrayFloats", "STArrayBools", "STArrayStrs", "STArrayVals", "STArrayTyped"
   , "STArrayPeekIntMaybeSlow", "STArrayPeekFloatMaybeSlow", "STArrayPeekBoolMaybeSlow", "STArrayPeekStringMaybeSlow", "STArrayPeekValueMaybeSlow", "STArrayPeekTypedMaybeSlow"
   , "STArrayPartialPeekIntSlow", "STArrayPartialPeekFloatSlow", "STArrayPartialPeekBoolSlow", "STArrayPartialPeekStringSlow", "STArrayPartialPeekValueSlow", "STArrayPartialPeekTypedSlow"
   , "STArrayPokeIntSlow", "STArrayPokeFloatSlow", "STArrayPokeBoolSlow", "STArrayPokeStringSlow", "STArrayPokeValueSlow", "STArrayPokeTypedSlow"
   , "STArrayLength"
-  , "MakeSliceInt32", "MakeSliceInt64", "MakeSliceFloat64", "MakeSliceBool"
+  , "MakeSliceByte", "MakeSliceInt32", "MakeSliceInt64", "MakeSliceFloat64", "MakeSliceBool"
   , "CloneSliceInt64", "CloneSliceFloat64", "CloneSliceBool"
   , "MakeRangeSliceInt32", "MakeRangeSliceInt64"
   , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntMulGuardedLeft", "IntMulGuardedRight", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32", "IntNeg", "IntNegate", "IntAbs"
@@ -98,7 +108,7 @@ resizeFreeRuntimeMethods = Set.fromFoldable
   , "BoolAnd", "BoolOr", "BoolNot"
   , "Int", "Float", "Bool", "Str", "Box", "Unbox", "Fail", "CoerceToStruct"
   , "RecordGet", "RecordUpdate1", "RecordUpdate2"
-  , "AllInt32", "AllInt21", "AxpyFloat64", "SumInt64Wrap32", "AddConstInt64Wrap32InPlace", "AddConstInt32InPlace", "ArgMinDistSq2DFloat64"
+  , "AllByte", "AllInt32", "AllInt21", "AxpyFloat64", "SumInt64Wrap32", "AddConstInt64Wrap32InPlace", "AddConstInt32InPlace", "ArgMinDistSq2DFloat64"
   ]
 resizeFreeBuiltins :: Set String
 resizeFreeBuiltins = Set.fromFoldable
@@ -232,7 +242,8 @@ unwrapInt64Else :: Array GoExpr -> Array GoExpr
 unwrapInt64Else = case _ of
   [ GoIfElse (GoRaw { text }) _ innerNo ]
     | Just site <- matchSliceCond text
-    , site.sliceFn == "gopurs_runtime.STArrayInts" -> innerNo
+    , site.sliceFn == "gopurs_runtime.STArrayInts" || site.sliceFn == "gopurs_runtime.STArrayBytes" ->
+        unwrapInt64Else innerNo
   other -> other
 
 collectSliceSites :: Array GoExpr -> Array SliceSite

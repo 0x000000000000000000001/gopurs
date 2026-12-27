@@ -175,6 +175,18 @@ func (b *StringBuilder) Len() int {
 	return len(b.buf) + len(b.single)
 }
 
+func (b *StringBuilder) Truncate(n int) {
+	if len(b.single) != 0 {
+		if n < len(b.single) {
+			b.single = b.single[:n]
+		}
+		return
+	}
+	if n < len(b.buf) {
+		b.buf = b.buf[:n]
+	}
+}
+
 func (b *StringBuilder) Reset() {
 	b.buf = b.buf[:0]
 	b.single = ""
@@ -194,7 +206,14 @@ func (b *StringBuilder) flushSingle(extra int) {
 }
 
 //go:noinline
-func (b *StringBuilder) writeSecondString(s string) {
+func (b *StringBuilder) writeStringSlow(s string) {
+	if len(s) == 0 {
+		return
+	}
+	if len(b.single) == 0 {
+		b.single = s
+		return
+	}
 	first := b.single
 	b.single = ""
 	need := len(first) + len(s)
@@ -210,18 +229,11 @@ func (b *StringBuilder) writeSecondString(s string) {
 }
 
 func (b *StringBuilder) WriteString(s string) (int, error) {
-	if len(s) == 0 {
-		return 0, nil
-	}
 	if len(b.buf) != 0 {
 		b.buf = append(b.buf, s...)
-		return len(s), nil
+	} else {
+		b.writeStringSlow(s)
 	}
-	if len(b.single) == 0 {
-		b.single = s
-		return len(s), nil
-	}
-	b.writeSecondString(s)
 	return len(s), nil
 }
 
@@ -255,12 +267,12 @@ func (b *StringBuilder) WriteJoinWith(sep string, xs []string) {
 		copy(nb, b.buf)
 		b.buf = nb
 	}
-	b.buf = append(b.buf, xs[0]...)
+	b.WriteString(xs[0])
 	for i := 1; i < n; i++ {
 		if len(sep) > 0 {
-			b.buf = append(b.buf, sep...)
+			b.WriteString(sep)
 		}
-		b.buf = append(b.buf, xs[i]...)
+		b.WriteString(xs[i])
 	}
 }
 
@@ -302,12 +314,12 @@ func (b *StringBuilder) WriteJoinWithValue(sep string, v Value) {
 		copy(nb, b.buf)
 		b.buf = nb
 	}
-	b.buf = append(b.buf, StrValue(vals[0])...)
+	b.WriteString(StrValue(vals[0]))
 	for i := 1; i < n; i++ {
 		if len(sep) > 0 {
-			b.buf = append(b.buf, sep...)
+			b.WriteString(sep)
 		}
-		b.buf = append(b.buf, StrValue(vals[i])...)
+		b.WriteString(StrValue(vals[i]))
 	}
 }
 
@@ -332,6 +344,53 @@ func (b *StringBuilder) WriteInt(n int64) {
 		return
 	}
 	b.buf = strconv.AppendInt(b.buf, n, 10)
+}
+
+//go:noinline
+func (b *StringBuilder) writeNumberSci(n float64) {
+	var buf [32]byte
+	out := strconv.AppendFloat(buf[:0], n, 'e', -1, 64)
+	idx := bytes.IndexByte(out, 'e')
+	b.buf = append(b.buf, out[:idx+2]...)
+	exp := out[idx+2:]
+	for len(exp) > 0 && exp[0] == '0' {
+		exp = exp[1:]
+	}
+	b.buf = append(b.buf, exp...)
+}
+
+// WriteNumber formats n with exact Data.Show.showNumberImpl semantics directly
+// into b.buf without allocating an intermediate Go string.
+func (b *StringBuilder) WriteNumber(n float64) {
+	if len(b.single) != 0 {
+		b.flushSingle(32)
+	}
+	if n == 0 {
+		b.buf = append(b.buf, '0', '.', '0')
+		return
+	}
+	if math.IsNaN(n) {
+		b.buf = append(b.buf, 'N', 'a', 'N')
+		return
+	}
+	if math.IsInf(n, 1) {
+		b.buf = append(b.buf, 'I', 'n', 'f', 'i', 'n', 'i', 't', 'y')
+		return
+	}
+	if math.IsInf(n, -1) {
+		b.buf = append(b.buf, '-', 'I', 'n', 'f', 'i', 'n', 'i', 't', 'y')
+		return
+	}
+	absN := math.Abs(n)
+	if absN >= 1e21 || absN < 1e-6 {
+		b.writeNumberSci(n)
+		return
+	}
+	start := len(b.buf)
+	b.buf = strconv.AppendFloat(b.buf, n, 'f', -1, 64)
+	if bytes.IndexByte(b.buf[start:], '.') < 0 {
+		b.buf = append(b.buf, '.', '0')
+	}
 }
 
 func (b *StringBuilder) Write(p []byte) (int, error) {
@@ -360,6 +419,14 @@ func (b *StringBuilder) Grow(n int) {
 	}
 }
 
+//go:noinline
+func finishNormalizedString(s string) string {
+	if HasIsolatedSurrogateWTF8(s) {
+		return JoinCodeUnitSurrogates(s)
+	}
+	return s
+}
+
 func (b *StringBuilder) String() string {
 	if len(b.single) != 0 {
 		return b.single
@@ -370,7 +437,11 @@ func (b *StringBuilder) String() string {
 	if len(b.buf) == 1 {
 		return singleByteStrings[b.buf[0]]
 	}
-	return string(b.buf)
+	s := string(b.buf)
+	if len(s) >= 6 && strings.IndexByte(s, 0xed) >= 0 {
+		return finishNormalizedString(s)
+	}
+	return s
 }
 
 func (b *StringBuilder) Finish() string {
@@ -384,5 +455,8 @@ func (b *StringBuilder) Finish() string {
 	}
 	s := unsafe.String(unsafe.SliceData(b.buf), len(b.buf))
 	b.buf = nil
+	if len(s) >= 6 && strings.IndexByte(s, 0xed) >= 0 {
+		return finishNormalizedString(s)
+	}
 	return s
 }

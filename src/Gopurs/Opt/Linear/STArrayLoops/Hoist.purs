@@ -25,7 +25,7 @@ import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, optimize
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.FastBody (eliminateMaskedBounds, stripSlowFallbacks)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.FastBody (unboxDeadLocalMaybe) as FastBodyExport
 import Gopurs.Opt.Linear.STArrayLoops.Hoist.RecordAccum (optimizeInPlaceRecordSTArray, optimizeLoopRecordUpdates)
-import Gopurs.Opt.Linear.STArrayLoops.Int32Range (ForRangeBounds, Int32ReturnMap, analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range (ForRangeBounds, Int32ReturnMap, analyzeFastInt32Pokes, classifyByteHoistedSlices, int32ArraysPassedToCalls, rewriteInt32ToByteSlice, rewriteInt32ToInt64Slice)
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 
 rewriteExpr :: Int32ReturnMap -> Set String -> Set String -> Set String -> Map String String -> GoExpr -> GoExpr
@@ -389,7 +389,7 @@ specializeNonEmptyFastLoop int32RetFns rfFns ksFns ks64Fns nativeSlices mbForLab
         stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven false rewrittenBody
         int32Pairs = Array.filter (\(Tuple _ fn) -> fn == "gopurs_runtime.STArrayInt32s") pairs
         allPairsInt32 = Array.length int32Pairs == Array.length pairs
-        buildFastBranch suffixStart varList kindsToUse varsToUse strippedStmts pokeCheckVars extraPreLoop fallbackStmts =
+        buildFastBranch suffixStart varList kindsToUse varsToUse strippedStmts pokeCheckVars extraGuardsIn extraPreLoop fallbackStmts =
           let
             inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot varsToUse strippedStmts
             fastFinalBody0 = Array.concatMap (rewriteStmtInBlock int32RetFns rfFns ksFns ks64Fns nativeSlices) inPlaceFast
@@ -408,7 +408,7 @@ specializeNonEmptyFastLoop int32RetFns rfFns ksFns ks64Fns nativeSlices mbForLab
                   baseGuards = map (\h -> "len(" <> h <> ") > 0") varList
                   pokeGuards = map (\v -> "int64(int32(" <> v <> ")) == " <> v)
                     (Set.toUnfoldable pokeCheckVars :: Array String)
-                  guardCond = rawGo (String.joinWith " && " (baseGuards <> pokeGuards <> counted.extraGuards <> masked.guards))
+                  guardCond = rawGo (String.joinWith " && " (baseGuards <> pokeGuards <> extraGuardsIn <> counted.extraGuards <> masked.guards))
                 in
                   counted.beforeGuard <> [ GoIfElse guardCond (extraPreLoop <> counted.preLoopStmts <> [ fastLoop ]) fallbackStmts ]
         tryReadOnlyInt64Branch suffixStart fallback =
@@ -444,11 +444,99 @@ specializeNonEmptyFastLoop int32RetFns rfFns ksFns ks64Fns nativeSlices mbForLab
                   vars64 = Set.fromFoldable varList64
                   stmts64 = map (rewriteInt32ToInt64Slice renameMap) stripped64.stmts
                 in
-                  Just (roDecls64 <> buildFastBranch suffixStart varList64 kinds64 vars64 stmts64 Set.empty [] fallback)
+                  Just (roDecls64 <> buildFastBranch suffixStart varList64 kinds64 vars64 stmts64 Set.empty [] [] fallback)
       in
         if stripped.count > 0 && bodyIsKindStable false ksFns stripped.stmts then
-          let fallbackStmts = fromMaybe [ slowLoop ] (tryReadOnlyInt64Branch 1 [ slowLoop ])
-          in buildFastBranch 0 hoistedVarList hoistedKinds hoistedVars stripped.stmts stripped.int32Checks [] fallbackStmts
+          let
+            byteClass = classifyByteHoistedSlices nativeSlices int32HoistedVars info resolveRoot isInvariantRoot stripped.stmts
+            hasByteTier = not (Set.isEmpty byteClass.byteSlices)
+            int32OnlyPairs = Array.filter
+              (\pair -> case Map.lookup pair hoistMap of
+                Just h -> not (Set.member h byteClass.byteSlices)
+                Nothing -> false)
+              int32Pairs
+            int32Roots = Set.fromFoldable (map fst int32Pairs)
+            canEnsureInt32 =
+              not (Array.null int32OnlyPairs)
+                && not (int32ArraysPassedToCalls resolveRoot int32Roots stripped.stmts)
+            ensureInt32Stmts =
+              if canEnsureInt32 then
+                Array.mapMaybe
+                  (\pair@(Tuple root _) -> map (\h ->
+                    GoIfElse
+                      (rawGo ("len(" <> h <> ") == 0 && len(gopurs_runtime.STArrayBytes(" <> root <> ")) > 0"))
+                      [ rawGo (h <> " = gopurs_runtime.STArrayEnsureInt32s(" <> root <> ")") ]
+                      []) (Map.lookup pair hoistMap))
+                  int32OnlyPairs
+              else []
+            int32SuffixStart = if hasByteTier then 1 else 0
+            ro64SuffixStart = if hasByteTier then 2 else 1
+            fallbackStmts = fromMaybe [ slowLoop ] (tryReadOnlyInt64Branch ro64SuffixStart [ slowLoop ])
+            int32Branch =
+              buildFastBranch int32SuffixStart hoistedVarList hoistedKinds hoistedVars stripped.stmts stripped.int32Checks [] [] fallbackStmts
+          in
+            if not hasByteTier then
+              ensureInt32Stmts <> int32Branch
+            else
+              let
+                bytePairs = Array.filter
+                  (\pair -> case Map.lookup pair hoistMap of
+                    Just h -> Set.member h byteClass.byteSlices
+                    Nothing -> false)
+                  int32Pairs
+                byteRenameMap = Map.fromFoldable $ Array.mapMaybe
+                  (\pair -> map (\h -> Tuple h (h <> "_u8")) (Map.lookup pair hoistMap))
+                  bytePairs
+                byteDecls = Array.concatMap
+                  (\pair@(Tuple root _) -> case Map.lookup pair hoistMap of
+                    Just h ->
+                      let h8 = h <> "_u8"
+                      in [ rawGo (h8 <> " := gopurs_runtime.STArrayBytes(" <> root <> ")"), rawGo ("_ = " <> h8) ]
+                    Nothing -> [])
+                  bytePairs
+                varListByte = map (\h -> fromMaybe h (Map.lookup h byteRenameMap)) hoistedVarList
+                kindsByte = Map.fromFoldable
+                  (Array.mapMaybe
+                    (\pair@(Tuple _ sliceFn) ->
+                      map (\h -> case Map.lookup h byteRenameMap of
+                        Just h8 -> Tuple h8 "gopurs_runtime.STArrayBytes"
+                        Nothing -> Tuple h sliceFn)
+                        (Map.lookup pair hoistMap))
+                    pairs)
+                varsByte = Set.fromFoldable varListByte
+                stmtsByte = map (rewriteInt32ToByteSlice byteRenameMap) stripped.stmts
+                byteScalarGuards = map (\v -> "uint64(" <> v <> ") <= 255")
+                  (Set.toUnfoldable byteClass.byteDeps.scalars :: Array String)
+                byteSliceGuards = map (\sl -> "gopurs_runtime.AllByte(" <> sl <> ")")
+                  (Set.toUnfoldable byteClass.byteDeps.slices :: Array String)
+                remInt32Checks = Set.difference stripped.int32Checks byteClass.byteDeps.scalars
+                canPromoteByteForTier2 =
+                  not (int32ArraysPassedToCalls resolveRoot int32Roots stripped.stmts)
+                tier2PromoteStmts =
+                  if not canPromoteByteForTier2 then []
+                  else
+                    let
+                      allEligible = String.joinWith " && " $ Array.mapMaybe
+                        (\pair -> map (\h ->
+                          case Map.lookup h byteRenameMap of
+                            Just h8 -> "(len(" <> h <> ") > 0 || len(" <> h8 <> ") > 0)"
+                            Nothing -> "len(" <> h <> ") > 0") (Map.lookup pair hoistMap))
+                        int32Pairs
+                      anyNeedsPromo = String.joinWith " || " $ Array.mapMaybe
+                        (\pair -> map (\h -> "len(" <> h <> ") == 0") (Map.lookup pair hoistMap))
+                        bytePairs
+                      promoEach = Array.mapMaybe
+                        (\pair@(Tuple root _) -> map (\h ->
+                          GoIfElse
+                            (rawGo ("len(" <> h <> ") == 0"))
+                            [ rawGo (h <> " = gopurs_runtime.STArrayEnsureInt32s(" <> root <> ")") ]
+                            []) (Map.lookup pair hoistMap))
+                        bytePairs
+                    in
+                      if allEligible == "" || anyNeedsPromo == "" then []
+                      else [ GoIfElse (rawGo ("(" <> anyNeedsPromo <> ") && " <> allEligible)) promoEach [] ]
+              in
+                ensureInt32Stmts <> byteDecls <> buildFastBranch 0 varListByte kindsByte varsByte stmtsByte remInt32Checks (byteScalarGuards <> byteSliceGuards) [] (tier2PromoteStmts <> int32Branch)
         else if not (Set.isEmpty int32HoistedVars) then
           case tryPromoteInt32FastLoop int32RetFns rfFns ksFns ks64Fns nativeSlices info resolveRoot rootToVar hoistedVars hoistedVarList pairs int32Pairs hoistMap wrapLoop rewrittenBody slowLoop of
             Just promoted -> promoted

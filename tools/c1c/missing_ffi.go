@@ -560,7 +560,7 @@ func storesRuntimeValue(source *ffiSource, expression ast.Expr) bool {
 		"ComposeCountedIntIteratorsSlow", "AddCountedIntIteratorsSlow",
 		"SuccCountedIterOuterSlow", "SuccCountedIterInnerSlow",
 		"Wrap0", "Wrap1", "Wrap2", "Wrap3", "Wrap4", "Wrap5",
-		"Any", "AnyToValue", "Box", "Array", "IntArray", "Int32Array", "StringArray", "FloatArray", "Record", "RecordDict",
+		"Any", "AnyToValue", "Box", "Array", "IntArray", "Int32Array", "ByteArray", "StringArray", "FloatArray", "Record", "RecordDict",
 		"RecordDict0", "RecordDict1", "RecordDict2", "RecordDict3", "RecordDict4", "RecordDict5",
 		"RecordDictInterned", "RecordDictWithShape", "InternRecordShape",
 		"RecordShape1", "RecordShape2", "RecordShape3", "RecordShape4", "RecordShape5",

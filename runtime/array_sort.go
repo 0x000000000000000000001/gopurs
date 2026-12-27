@@ -29,6 +29,11 @@ func STArraySortInt(arr Value) Value {
 	switch st.Kind {
 	case stArrayEmpty:
 		return arr
+	case stArrayBytes:
+		if len(st.Bytes) >= 2 {
+			slices.Sort(st.Bytes)
+		}
+		return arr
 	case stArrayInt32s:
 		if len(st.Ints32) >= 2 {
 			slices.Sort(st.Ints32)

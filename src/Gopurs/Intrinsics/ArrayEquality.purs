@@ -122,10 +122,14 @@ emitScalarArrayEq translate context@{ codegenStateRef, modNameStr } nextId scala
         else if leftIsValue && left.elementType == TypeValue && right.elementType == TypeInt64 then
           [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayWithValue") [ GoVar "arrayEq_rightValue", GoVar "arrayEq_leftValue" ]) ]
         else if leftIsValue && rightIsValue && left.elementType == TypeValue && right.elementType == TypeValue then
-          [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeInt32Array && arrayEq_rightValue.Type == gopurs_runtime.TypeInt32Array")
-              [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualInt32Array")
-                  [ rawGo "gopurs_runtime.Int32Slice(arrayEq_leftValue)", rawGo "gopurs_runtime.Int32Slice(arrayEq_rightValue)" ]) ]
-              [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayValues") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
+          [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeByteArray && arrayEq_rightValue.Type == gopurs_runtime.TypeByteArray")
+              [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualByteArray")
+                  [ rawGo "gopurs_runtime.ByteSlice(arrayEq_leftValue)", rawGo "gopurs_runtime.ByteSlice(arrayEq_rightValue)" ]) ]
+              [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeInt32Array && arrayEq_rightValue.Type == gopurs_runtime.TypeInt32Array")
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualInt32Array")
+                      [ rawGo "gopurs_runtime.Int32Slice(arrayEq_leftValue)", rawGo "gopurs_runtime.Int32Slice(arrayEq_rightValue)" ]) ]
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayValues") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
+              ]
           ]
         else []
       else if scalarType == TypeString && not bothNative then

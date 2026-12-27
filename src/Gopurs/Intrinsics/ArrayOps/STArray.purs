@@ -433,6 +433,7 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
   in case targetElem of
     Just TypeInt64 ->
       let
+        slBVar = "__stPoSlB_" <> suffix
         sl64Var = "__stPoSl64_" <> suffix
         v = coerceGoExpr codegenStateRef modNameStr rv.expr rv.exprType TypeInt64
         pre = ri.stmts <> rv.stmts <> rarr.stmts
@@ -446,11 +447,17 @@ emitSTPoke translate context@{ codegenStateRef, modNameStr } nextId idx val arr 
                 , GoMutate okVar (rawGo "true")
                 ]
                 [ GoIfElse
-                    (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
-                    [ GoMutate (sl64Var <> "[" <> idxVar <> "]") (GoVar valVar)
+                    (rawGo (slBVar <> " := gopurs_runtime.STArrayBytes(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slBVar <> ")) && uint64(" <> valVar <> ") <= 255"))
+                    [ GoMutate (slBVar <> "[" <> idxVar <> "]") (GoCall (GoVar "byte") [ GoVar valVar ])
                     , GoMutate okVar (rawGo "true")
                     ]
-                    [ GoMutate okVar (GoCall (rtCall "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ]
+                    [ GoIfElse
+                        (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                        [ GoMutate (sl64Var <> "[" <> idxVar <> "]") (GoVar valVar)
+                        , GoMutate okVar (rawGo "true")
+                        ]
+                        [ GoMutate okVar (GoCall (rtCall "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ]
+                    ]
                 ])
       in { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
     Just TypeFloat64 ->
@@ -516,6 +523,7 @@ emitSTPeek translate context@{ codegenStateRef, modNameStr } nextId justFn idx a
       let
         maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeInt64, TypeBool ]
         structStr = goTypeToStr maybeStructTy
+        slBVar = "__stPkSlB_" <> suffix
         sl64Var = "__stPkSl64_" <> suffix
         pre = ri.stmts <> rarr.stmts
           <> StmtLeaf (GoAssign idxVar (asInt ri))
@@ -525,9 +533,13 @@ emitSTPeek translate context@{ codegenStateRef, modNameStr } nextId justFn idx a
                 (rawGo (slVar <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
                 [ GoMutate resVar (rawGo (structStr <> "{int64(" <> slVar <> "[" <> idxVar <> "]), true}")) ]
                 [ GoIfElse
-                    (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
-                    [ GoMutate resVar (rawGo (structStr <> "{" <> sl64Var <> "[" <> idxVar <> "], true}")) ]
-                    [ GoMutate resVar (GoCall (rtCall "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    (rawGo (slBVar <> " := gopurs_runtime.STArrayBytes(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slBVar <> "))"))
+                    [ GoMutate resVar (rawGo (structStr <> "{int64(" <> slBVar <> "[" <> idxVar <> "]), true}")) ]
+                    [ GoIfElse
+                        (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                        [ GoMutate resVar (rawGo (structStr <> "{" <> sl64Var <> "[" <> idxVar <> "], true}")) ]
+                        [ GoMutate resVar (GoCall (rtCall "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    ]
                 ])
       in { stmts: pre, expr: GoVar resVar, exprType: maybeStructTy, nextId: rarr.nextId + 1 }
     Just TypeFloat64 ->
@@ -579,6 +591,7 @@ emitSTPartialPeek translate context@{ codegenStateRef, modNameStr } nextId fnExp
   in case stArrayPartialElemGo context arr fnExpr of
     Just TypeInt64 ->
       let
+        slBVar = "__stPkSlB_" <> suffix
         sl64Var = "__stPkSl64_" <> suffix
         pre = ri.stmts <> rarr.stmts
           <> StmtLeaf (GoAssign idxVar (asInt ri))
@@ -588,9 +601,13 @@ emitSTPartialPeek translate context@{ codegenStateRef, modNameStr } nextId fnExp
                 (rawGo (slVar <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
                 [ GoMutate resVar (rawGo ("int64(" <> slVar <> "[" <> idxVar <> "])")) ]
                 [ GoIfElse
-                    (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
-                    [ GoMutate resVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
-                    [ GoMutate resVar (GoCall (rtCall "STArrayPartialPeekIntSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    (rawGo (slBVar <> " := gopurs_runtime.STArrayBytes(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slBVar <> "))"))
+                    [ GoMutate resVar (rawGo ("int64(" <> slBVar <> "[" <> idxVar <> "])")) ]
+                    [ GoIfElse
+                        (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                        [ GoMutate resVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
+                        [ GoMutate resVar (GoCall (rtCall "STArrayPartialPeekIntSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    ]
                 ])
       in { stmts: pre, expr: GoVar resVar, exprType: TypeInt64, nextId: rarr.nextId + 1 }
     Just TypeFloat64 ->
@@ -830,11 +847,17 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, modNameStr, bound } n
       ]
     elseBranch =
       if elemGo == TypeInt64 then
-        let sl64Var = "__stPkSl64_" <> suffix
+        let
+          slBVar = "__stPkSlB_" <> suffix
+          sl64Var = "__stPkSl64_" <> suffix
         in [ GoIfElse
-              (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
-              [ GoMutate valVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
-              slowFallback
+              (rawGo (slBVar <> " := gopurs_runtime.STArrayBytes(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slBVar <> "))"))
+              [ GoMutate valVar (rawGo ("int64(" <> slBVar <> "[" <> idxVar <> "])")) ]
+              [ GoIfElse
+                  (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                  [ GoMutate valVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
+                  slowFallback
+              ]
            ]
       else slowFallback
     prefixStmts = ri.stmts <> rarr.stmts

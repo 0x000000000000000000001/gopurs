@@ -296,8 +296,15 @@ matchSTArrayIfElse cond yes no = case cond of
       _, _ -> Nothing
   _ -> Nothing
 
+unwrapByteTier :: Array GoExpr -> Array GoExpr
+unwrapByteTier = case _ of
+  [ GoIfElse (GoRaw { text }) _ innerNo ]
+    | Just s <- matchSliceCond text
+    , s.sliceFn == "gopurs_runtime.STArrayBytes" -> innerNo
+  other -> other
+
 matchIntPoke :: { slVar :: String, sliceFn :: String, arrVar :: String, idxVar :: String, int32ValVar :: Maybe String } -> String -> Array GoExpr -> Array GoExpr -> Maybe MatchedSTOp
-matchIntPoke site valVar yes no = case yes, no of
+matchIntPoke site valVar yes no = case yes, unwrapByteTier no of
   [ GoMutate lhs1 (GoCall (GoVar "int32") [ GoVar v1 ]), GoMutate okVar (GoRaw { text: "true" }) ]
   , [ GoIfElse (GoRaw { text: cond64 })
         [ GoMutate lhs64 (GoVar v2), GoMutate okVar2 (GoRaw { text: "true" }) ]
@@ -334,7 +341,7 @@ matchSimplePoke site fn yes no =
     _, _ -> Nothing
 
 matchIntPeek :: { slVar :: String, sliceFn :: String, arrVar :: String, idxVar :: String, int32ValVar :: Maybe String } -> Array GoExpr -> Array GoExpr -> Maybe MatchedSTOp
-matchIntPeek site yes no = case yes, no of
+matchIntPeek site yes no = case yes, unwrapByteTier no of
   [ GoMutate resVar (GoRaw { text: fast32Text }) ]
   , [ GoIfElse (GoRaw { text: cond64 })
         [ GoMutate resVar2 (GoRaw { text: fast64Text }) ]

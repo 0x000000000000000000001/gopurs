@@ -22,7 +22,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent)
-import Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes (ForRangeBounds, Int32ReturnMap, analyzeFastInt32Pokes, computeInt32ReturnFns, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice) as FastPokesExport
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes (ByteDeps, ForRangeBounds, Int32ReturnMap, analyzeFastBytePokes, analyzeFastInt32Pokes, classifyByteHoistedSlices, computeInt32ReturnFns, int32ArraysPassedToCalls, rewriteInt32ToByteSlice, rewriteInt32ToInt64Slice) as FastPokesExport
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (Int32Key(..), isProvenInt32, isSignedInt32, matchGuardedMul)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (intLitOf, rawCouldMutateOrAddr, simplifyProvenInt32Muls) as ProofExport
 
@@ -117,7 +117,7 @@ optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries stmts =
         (Map.toUnfoldable hoistedKinds :: Array (Tuple String String)))
     int32Hoisted :: Set String
     int32Hoisted = Set.fromFoldable
-      (Array.mapMaybe (\(Tuple h k) -> if k == "gopurs_runtime.STArrayInt32s" then Just h else Nothing)
+      (Array.mapMaybe (\(Tuple h k) -> if k == "gopurs_runtime.STArrayInt32s" || k == "gopurs_runtime.STArrayBytes" then Just h else Nothing)
         (Map.toUnfoldable hoistedKinds :: Array (Tuple String String)))
     int32Slices :: Set String
     int32Slices = Set.union int32Hoisted

@@ -368,8 +368,7 @@ computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
           extractor = if group.recursive then extractUncurriedAbs else extractModuleAbsFor metadata modNameStr
         in
           if group.recursive
-            && (Array.length group.bindings >= 2
-              || not (isJust (traverse (\(Tuple _ v) -> extractor v) group.bindings))) then
+            && not (isJust (traverse (\(Tuple _ v) -> extractor v) group.bindings)) then
             []
           else
             Array.mapMaybe
@@ -382,7 +381,8 @@ computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
                     , info.arity == Array.length args
                     , Array.length args == Array.length fArgs
                     , Array.all DirectEffects.isConcreteDirectType info.fArgs
-                    , group.recursive || (isJust (DirectEffects.effectInnerType fRet) && DirectEffects.isDirectEffectHelperBody modNameStr body) ->
+                    , (group.recursive && Array.length group.bindings == 1)
+                        || (isJust (DirectEffects.effectInnerType fRet) && DirectEffects.isDirectEffectHelperBody modNameStr body) ->
                       case DirectEffects.directEffectReturnType metadata modNameStr fRet of
                         Just directRet ->
                           let
@@ -483,7 +483,7 @@ declarations translate metadata backendModule codegenStateRef modNameStr moduleF
             in
               case mutRecBinds of
                 Just fns ->
-                  case if group.recursive && Array.length fns >= 2 then MutualTailRec.declarations translate context fns else Nothing of
+                  case if group.recursive && Array.length fns >= 2 && not (Array.any (\f -> Map.member f.ident moduleDirectEffects) fns) then MutualTailRec.declarations translate context fns else Nothing of
                     Just sccDecls -> sccDecls
                     Nothing ->
                       map (ModuleWorkers.declaration translate context moduleBindingNames countedCombinators localInsertWithOrd (group.recursive && Array.length group.bindings == 1)) fns

@@ -701,21 +701,26 @@ emitScalarRefTraverseFold translate context@{ codegenStateRef, modNameStr } next
       in finish l.stmts l.nextId
     _ ->
       let
+        s8 = "refTrav_s8_" <> suffix
         s32 = "refTrav_s32_" <> suffix
         s64 = "refTrav_s64_" <> suffix
         sVal = "refTrav_sVal_" <> suffix
-        l32Fallback = buildInt64Loop s32 (GoCall (GoVar "int64") [ GoVar valName ]) (foldCb.foldFallback.nextId + 1)
+        l8 = buildInt64Loop s8 (GoCall (GoVar "int64") [ GoVar valName ]) (foldCb.foldFallback.nextId + 1)
+        l32Fallback = buildInt64Loop s32 (GoCall (GoVar "int64") [ GoVar valName ]) l8.nextId
         l64 = buildInt64Loop s64 (GoVar valName) l32Fallback.nextId
         lVal = buildInt64Loop sVal (GoSelector (GoVar valName) "IntVal") l64.nextId
         stmts32 = case pureInt32Step of
           Just emit32 -> emit32 s32
           Nothing -> l32Fallback.stmts
       in finish
-        [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsName <> ")")) ] <> stmts32)
-            [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsName <> ")")) ] <> l64.stmts)
-                ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
+        [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeByteArray"))
+            ([ GoAssign s8 (rawGo ("gopurs_runtime.ByteSlice(" <> xsName <> ")")) ] <> l8.stmts)
+            [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsName <> ")")) ] <> stmts32)
+                [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsName <> ")")) ] <> l64.stmts)
+                    ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
+                ]
             ]
         ] lVal.nextId
 

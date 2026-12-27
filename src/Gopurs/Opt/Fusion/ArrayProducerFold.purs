@@ -473,11 +473,19 @@ emitIndexedFoldLanes translate context nextId fn args = do
             in [ source.assignment, nativeLoop ]
           _ ->
             let
+              u8Slice = valuesName <> "_u8"
               i32Slice = valuesName <> "_i32"
               i64Slice = valuesName <> "_i64"
+              u8Fallback = loopOver u8Slice (GoCall (GoVar "int64") [ GoVar valueName ])
               i32Fallback = loopOver i32Slice (GoCall (GoVar "int64") [ GoVar valueName ])
               i64Fallback = loopOver i64Slice (GoVar valueName)
               valFallback = loopOver valuesName (GoSelector (GoVar valueName) "IntVal")
+              u8Loop = case inline32 of
+                Just step32 ->
+                  IndexedAddLanes.emitContribution32
+                    { source: u8Slice, prefix: "indexedFold_lane8_" <> suffix, result: resultName, offset: Nothing }
+                    (\i v -> step32 i (GoCall (GoVar "int32") [ v ])) u8Fallback
+                Nothing -> lanes64 u8Slice "lane8" (\v -> GoCall (GoVar "int64") [ v ]) u8Fallback
               i32Loop = case inline32 of
                 Just step32 ->
                   IndexedAddLanes.emitContribution32
@@ -491,16 +499,21 @@ emitIndexedFoldLanes translate context nextId fn args = do
                     (\i v -> step32 i (GoCall (GoVar "int32") [ v ])) i64Fallback
                 Nothing -> lanes64 i64Slice "lane64" identity i64Fallback
             in
-              [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                  [ GoAssign i32Slice (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
-                  , i32Loop
+              [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeByteArray"))
+                  [ GoAssign u8Slice (rawGo ("gopurs_runtime.ByteSlice(" <> inputName <> ")"))
+                  , u8Loop
                   ]
-                  [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                      [ GoAssign i64Slice (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
-                      , i64Loop
+                  [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                      [ GoAssign i32Slice (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
+                      , i32Loop
                       ]
-                      [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
-                      , lanes64 valuesName "laneV" (\v -> GoSelector v "IntVal") valFallback
+                      [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
+                          [ GoAssign i64Slice (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
+                          , i64Loop
+                          ]
+                          [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
+                          , lanes64 valuesName "laneV" (\v -> GoSelector v "IntVal") valFallback
+                          ]
                       ]
                   ]
               ]

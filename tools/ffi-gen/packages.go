@@ -298,7 +298,7 @@ var pureRuntimeInitFuncs = map[string]bool{
 	"Int": true, "Number": true, "Float": true, "Str": true, "String": true, "StrWithCodeUnits": true,
 	"Bool": true, "Boolean": true, "Char": true, "Unit": true, "Nil": true,
 	"Any": true, "AnyToValue": true, "Box": true,
-	"Array": true, "IntArray": true, "Int32Array": true, "FloatArray": true, "StringArray": true,
+	"Array": true, "IntArray": true, "Int32Array": true, "ByteArray": true, "FloatArray": true, "StringArray": true,
 	"Func": true, "Func1": true, "Func2": true, "Func3": true, "Func4": true,
 	"Func5": true, "Func6": true, "Func7": true, "Func8": true, "Func9": true, "Func10": true, "Func11": true,
 	"FuncAny": true, "WithFunctionData": true, "MemoSuperclassThunk": true,

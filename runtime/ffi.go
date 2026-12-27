@@ -24,6 +24,17 @@ func unboxCompositeSlow(val Value, zero any) any {
 	case []string:
 		return UnboxStringArray(val)
 	case []any:
+		if val.Type == TypeByteArray {
+			var src []byte
+			if val.UnsafePtr != nil {
+				src = ByteSlice(val)
+			}
+			res := make([]any, len(src))
+			for i, v2 := range src {
+				res[i] = Int(int64(v2))
+			}
+			return res
+		}
 		if val.Type == TypeInt32Array {
 			var src []int32
 			if val.UnsafePtr != nil {
@@ -380,6 +391,12 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 				ints = Int64Slice(value)
 			}
 			return foreignDataKey{kind: 5, pointer: unsafe.Pointer(unsafe.SliceData(ints)), length: len(ints)}, true
+		case TypeByteArray:
+			var bs []byte
+			if value.UnsafePtr != nil {
+				bs = ByteSlice(value)
+			}
+			return foreignDataKey{kind: 10, pointer: unsafe.Pointer(unsafe.SliceData(bs)), length: len(bs)}, true
 		case TypeInt32Array:
 			var ints []int32
 			if value.UnsafePtr != nil {
@@ -454,7 +471,7 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 				values = ValueSlice(value)
 			}
 			node.source = values
-		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray || value.Type == TypeTypedArray {
+		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeByteArray || value.Type == TypeStringArray || value.Type == TypeFloatArray || value.Type == TypeTypedArray {
 			node.source = ArrayValues(value)
 		} else if value.Type == TypeObject || value.Type == TypeObjectTable {
 			node.source = AsObjectMap(value)
@@ -504,7 +521,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeTypedArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord2Int32, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeByteArray, TypeStringArray, TypeFloatArray, TypeTypedArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord2Int32, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")

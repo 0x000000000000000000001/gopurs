@@ -943,7 +943,25 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
         iifeBodyStmts =
           if rArr.exprType == TypeValue && effectiveRequestedElement == Just TypeInt64 && not needsElemCoerce && isScalarAcc then
             let
-              rBody32 = translate bodyCtx rBody.nextId setup.cbBody
+              rBody8 = translate bodyCtx rBody.nextId setup.cbBody
+              nextAcc8 = coerceNextAcc context accTy rBody8.expr rBody8.exprType
+              u8SliceName = arrGoName <> "_u8"
+              u8OkName = arrGoName <> "_ok8"
+              v8Name = vName <> "_u8"
+              loopStmts8 = accSnapStmts
+                <> [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v8Name ]), GoMutate "_" (GoVar vName) ]
+                <> flattenStmts rBody8.stmts
+                <> [ GoMutate resGoName nextAcc8 ]
+              arm8 = case mbAssocPar of
+                Nothing ->
+                  [ GoForRange ("_, " <> v8Name <> " := range " <> u8SliceName) loopStmts8 ]
+                Just assoc ->
+                  [ mkParFoldStmt assoc u8SliceName
+                      (\idx -> [ GoAssign vName (GoCall (GoVar "int64") [ GoIndex (GoVar u8SliceName) (GoVar idx) ]), GoMutate "_" (GoVar vName) ])
+                      (flattenStmts rBody8.stmts)
+                      nextAcc8
+                  ]
+              rBody32 = translate bodyCtx rBody8.nextId setup.cbBody
               nextAcc32 = coerceNextAcc context accTy rBody32.expr rBody32.exprType
               i32SliceName = arrGoName <> "_i32"
               i32OkName = arrGoName <> "_ok32"
@@ -978,9 +996,12 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
                   [ GoAssign arrValName rArr.expr
                   , GoMutate "_" (GoVar arrValName)
                   , GoAssign resGoName setup.initExpr
-                  , GoIfElse (rawGo (i32SliceName <> ", " <> i32OkName <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> i32OkName))
-                      arm32
-                      armFallback
+                  , GoIfElse (rawGo (u8SliceName <> ", " <> u8OkName <> " := gopurs_runtime.BorrowByteSlice(" <> arrValName <> "); " <> u8OkName))
+                      arm8
+                      [ GoIfElse (rawGo (i32SliceName <> ", " <> i32OkName <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> i32OkName))
+                          arm32
+                          armFallback
+                      ]
                   ]
               , nextId: rBody32.nextId
               }

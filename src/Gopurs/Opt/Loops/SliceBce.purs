@@ -138,18 +138,22 @@ isSliceProducer known = case _ of
   GoCall (GoVar "make") [ GoRaw { text }, _ ] -> String.stripPrefix (Pattern "[]") (String.trim text) /= Nothing
   GoCall (GoVar "make") [ GoRaw { text }, _, _ ] -> String.stripPrefix (Pattern "[]") (String.trim text) /= Nothing
   GoCall (GoSelector (GoVar "gopurs_runtime") fn) _ ->
-    fn == "STArrayInt32s"
+    fn == "STArrayBytes"
+      || fn == "STArrayInt32s"
       || fn == "STArrayInts"
+      || fn == "STArrayEnsureInt32s"
       || fn == "STArrayEnsureInt64s"
       || fn == "STArrayFloats"
       || fn == "STArrayBools"
       || fn == "STArrayStrs"
       || fn == "STArrayVals"
+      || fn == "ByteSlice"
       || fn == "Int32Slice"
       || fn == "Int64Slice"
       || fn == "Float64Slice"
       || fn == "StringSlice"
       || fn == "ValueSlice"
+      || fn == "MakeSliceByte"
       || fn == "MakeSliceInt32"
       || fn == "MakeSliceInt64"
       || fn == "MakeSliceFloat64"
@@ -167,14 +171,17 @@ parseSliceRawDecl raw =
   case String.split (Pattern " := ") (String.trim raw) of
     [ lhs, rhs ] | isSimpleIdent (String.trim lhs) ->
       let r = String.trim rhs
-      in if String.contains (Pattern "gopurs_runtime.STArrayInt32s(") r
+      in if String.contains (Pattern "gopurs_runtime.STArrayBytes(") r
+           || String.contains (Pattern "gopurs_runtime.STArrayInt32s(") r
            || String.contains (Pattern "gopurs_runtime.STArrayInts(") r
+           || String.contains (Pattern "gopurs_runtime.STArrayEnsureInt32s(") r
            || String.contains (Pattern "gopurs_runtime.STArrayEnsureInt64s(") r
            || String.contains (Pattern "gopurs_runtime.STArrayFloats(") r
            || String.contains (Pattern "gopurs_runtime.STArrayBools(") r
            || String.contains (Pattern "gopurs_runtime.STArrayStrs(") r
            || String.contains (Pattern "gopurs_runtime.STArrayVals(") r
            || String.contains (Pattern "gopurs_runtime.STArrayTyped[") r
+           || String.contains (Pattern "gopurs_runtime.ByteSlice(") r
            || String.contains (Pattern "gopurs_runtime.Int32Slice(") r
            || String.contains (Pattern "gopurs_runtime.Int64Slice(") r
            || String.contains (Pattern "gopurs_runtime.Float64Slice(") r

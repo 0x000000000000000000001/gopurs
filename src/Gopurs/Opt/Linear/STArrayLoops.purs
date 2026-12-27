@@ -135,7 +135,9 @@ exprHasEnsureInt64s :: GoExpr -> Boolean
 exprHasEnsureInt64s = go
   where
   go = case _ of
-    GoRaw { text } -> String.contains (Pattern "STArrayEnsureInt64s") text
+    GoRaw { text } ->
+      String.contains (Pattern "STArrayEnsureInt64s") text
+        || String.contains (Pattern "STArrayEnsureInt32s") text
     GoBlock ss -> Array.any go ss
     GoIfElse c y n -> go c || Array.any go y || Array.any go n
     GoFor _ ss -> Array.any go ss
@@ -199,6 +201,7 @@ collectNativeSlices params body =
   let
     fromParams = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple p ty) -> case ty of
+        TypeNativeArray (TypeInterface "byte") -> Just (Tuple p "gopurs_runtime.STArrayBytes")
         TypeNativeArray (TypeInterface "int32") -> Just (Tuple p "gopurs_runtime.STArrayInt32s")
         TypeNativeArray TypeInt64 -> Just (Tuple p "gopurs_runtime.STArrayInts")
         TypeNativeArray _ -> Just (Tuple p "native")
@@ -206,7 +209,8 @@ collectNativeSlices params body =
       params
     go acc = case _ of
       GoAssign lhs (GoCall (GoSelector (GoVar "gopurs_runtime") m) _) ->
-        if m == "MakeSliceInt32" || m == "MakeRangeSliceInt32" then Map.insert lhs "gopurs_runtime.STArrayInt32s" acc
+        if m == "MakeSliceByte" then Map.insert lhs "gopurs_runtime.STArrayBytes" acc
+        else if m == "MakeSliceInt32" || m == "MakeRangeSliceInt32" then Map.insert lhs "gopurs_runtime.STArrayInt32s" acc
         else if m == "MakeSliceInt64" || m == "CloneSliceInt64" || m == "MakeRangeSliceInt64" then Map.insert lhs "gopurs_runtime.STArrayInts" acc
         else if m == "MakeSliceFloat64" || m == "CloneSliceFloat64" || m == "MakeSliceBool" || m == "CloneSliceBool" then Map.insert lhs "native" acc
         else acc

@@ -638,22 +638,30 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
             Tuple iifeBodyStmts finalNextId =
               if requestedElement == Just TypeInt64 && rArr.exprType == TypeValue then
                 let
+                  arr8Name = arrGoName <> "_8"
                   arr32Name = arrGoName <> "_32"
-                  -- Translate the fallback arm with a fresh nextId so branch labels
+                  -- Translate each arm with a fresh nextId so branch labels
                   -- (`end_branch_N`) stay unique within the enclosing Go function.
-                  rBodyFallback = translate bodyCtx rBody.nextId cbBody
+                  rBody32 = translate bodyCtx rBody.nextId cbBody
+                  rBodyFallback = translate bodyCtx rBody32.nextId cbBody
                 in
                   Tuple
                     [ GoAssign arrValName rArr.expr
                     , GoMutate "_" (GoVar arrValName)
                     , GoAssign resGoName initExpr
-                    , GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                        [ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
-                        , GoMutate "_" (GoVar arr32Name)
-                        , mkLoop rBody arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])")
+                    , GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeByteArray"))
+                        [ GoAssign arr8Name (GoCall (GoSelector (GoVar "gopurs_runtime") "ByteSlice") [ GoVar arrValName ])
+                        , GoMutate "_" (GoVar arr8Name)
+                        , mkLoop rBody arr8Name ("int64(" <> arr8Name <> "[" <> iName <> "])")
                         ]
-                        [ source.assignment
-                        , mkLoop rBodyFallback source.target (source.target <> "[" <> iName <> "]")
+                        [ GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                            [ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
+                            , GoMutate "_" (GoVar arr32Name)
+                            , mkLoop rBody32 arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])")
+                            ]
+                            [ source.assignment
+                            , mkLoop rBodyFallback source.target (source.target <> "[" <> iName <> "]")
+                            ]
                         ]
                     ]
                     rBodyFallback.nextId
@@ -765,9 +773,11 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
           Tuple iifeBodyStmts finalNextId =
             if requestedElement == Just TypeInt64 && rArr.exprType == TypeValue then
               let
+                arr8Name = arrGoName <> "_8"
                 arr32Name = arrGoName <> "_32"
-                emittedFallback = emitPieces emitted.nextId
-                bufDecl = if emitted.usesBuf || emittedFallback.usesBuf then [ rawGo ("var " <> bufName <> " [24]byte") ] else []
+                emitted32 = emitPieces emitted.nextId
+                emittedFallback = emitPieces emitted32.nextId
+                bufDecl = if emitted.usesBuf || emitted32.usesBuf || emittedFallback.usesBuf then [ rawGo ("var " <> bufName <> " [24]byte") ] else []
               in
                 Tuple
                   (seedDecl <>
@@ -775,11 +785,16 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
                     , GoMutate "_" (GoVar arrValName)
                     , GoRaw { text: "var " <> sbName <> " strings.Builder", imports: [ "strings" ] }
                     ] <> bufDecl <>
-                    [ GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                        ([ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
-                         , GoMutate "_" (GoVar arr32Name)
-                         ] <> mkFwdLoop emitted.stmts arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])"))
-                        ([ source.assignment ] <> mkFwdLoop emittedFallback.stmts source.target (source.target <> "[" <> iName <> "]"))
+                    [ GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeByteArray"))
+                        ([ GoAssign arr8Name (GoCall (GoSelector (GoVar "gopurs_runtime") "ByteSlice") [ GoVar arrValName ])
+                         , GoMutate "_" (GoVar arr8Name)
+                         ] <> mkFwdLoop emitted.stmts arr8Name ("int64(" <> arr8Name <> "[" <> iName <> "])"))
+                        [ GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                            ([ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
+                             , GoMutate "_" (GoVar arr32Name)
+                             ] <> mkFwdLoop emitted32.stmts arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])"))
+                            ([ source.assignment ] <> mkFwdLoop emittedFallback.stmts source.target (source.target <> "[" <> iName <> "]"))
+                        ]
                     ] <> tailSeedStmt)
                   emittedFallback.nextId
             else
@@ -1056,6 +1071,9 @@ tryEmitInlineMap translate context@{ metadata, codegenStateRef, modNameStr, dept
     Tuple iifeBodyStmts finalNextId =
       if rArr.exprType == TypeValue && effectiveRequestedElement == Just TypeInt64 then
         let
+          arr8 = arrGoName <> "_u8"
+          ok8 = arrGoName <> "_ok8"
+          v8 = vName <> "_u8"
           arr32 = arrGoName <> "_i32"
           ok32 = arrGoName <> "_ok32"
           v32 = vName <> "_i32"
@@ -1063,19 +1081,23 @@ tryEmitInlineMap translate context@{ metadata, codegenStateRef, modNameStr, dept
           ok64 = arrGoName <> "_ok64"
           arrBox = arrGoName <> "_box"
           vBox = vName <> "_box"
-          b32 = buildLoop probe.nextId (Just probe) arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ]
+          b8 = buildLoop probe.nextId (Just probe) arr8 v8 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v8 ]) ]
+          b32 = buildLoop b8.nextId Nothing arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ]
           b64 = buildLoop b32.nextId Nothing arr64 vName []
           bBox = buildLoop b64.nextId Nothing arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ]
           mkBranch srcName b isI64 =
             [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
             ] <> wrapGpu gpuTag srcName isI64 b.loopStmt
           dispatchStmt =
-            GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
-              (mkBranch arr32 b32 false)
-              [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
-                  (mkBranch arr64 b64 true)
-                  ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
-                    <> mkBranch arrBox bBox false)
+            GoIfElse (rawGo (arr8 <> ", " <> ok8 <> " := gopurs_runtime.BorrowByteSlice(" <> arrValName <> "); " <> ok8))
+              (mkBranch arr8 b8 false)
+              [ GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+                  (mkBranch arr32 b32 false)
+                  [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+                      (mkBranch arr64 b64 true)
+                      ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
+                        <> mkBranch arrBox bBox false)
+                  ]
               ]
         in
           Tuple
@@ -1985,13 +2007,16 @@ emitUncurriedFilter context@{ codegenStateRef, modNameStr } argCount setup =
   in
     { stmts: setup.accArgs.stmts, expr: freshFilterExpr, exprType: TypeNativeArray resultElement, nextId: setup.accArgs.nextId }
 
--- | Zero-copy 3-way dispatch for boxed Int arrays (Int32 slice -> Int64 slice -> boxed Value slice).
+-- | Zero-copy 4-way dispatch for boxed Int arrays (Byte slice -> Int32 slice -> Int64 slice -> boxed Value slice).
 dispatchIntArrayLoop
   :: { arrValName :: String, arrGoName :: String, vName :: String }
   -> (String -> String -> Array GoExpr -> Array GoExpr)
   -> GoExpr
 dispatchIntArrayLoop { arrValName, arrGoName, vName } mkBranch =
   let
+    arr8 = arrGoName <> "_u8"
+    ok8 = arrGoName <> "_ok8"
+    v8 = vName <> "_u8"
     arr32 = arrGoName <> "_i32"
     ok32 = arrGoName <> "_ok32"
     v32 = vName <> "_i32"
@@ -2000,10 +2025,13 @@ dispatchIntArrayLoop { arrValName, arrGoName, vName } mkBranch =
     arrBox = arrGoName <> "_box"
     vBox = vName <> "_box"
   in
-    GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
-      (mkBranch arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ])
-      [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
-          (mkBranch arr64 vName [])
-          ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
-            <> mkBranch arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
+    GoIfElse (rawGo (arr8 <> ", " <> ok8 <> " := gopurs_runtime.BorrowByteSlice(" <> arrValName <> "); " <> ok8))
+      (mkBranch arr8 v8 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v8 ]) ])
+      [ GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+          (mkBranch arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ])
+          [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+              (mkBranch arr64 vName [])
+              ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
+                <> mkBranch arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
+          ]
       ]

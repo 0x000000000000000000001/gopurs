@@ -237,10 +237,14 @@ test("Phase 8 gopurs: 2-hop cross-module PureWorkerInfo propagation, Wire roundt
     /gopurs_runtime\.ParFoldInt64\(/,
     "2-hop cross-module associative chain foldl emits ParFoldInt64",
   );
-  assert.equal(
-    (outMain.code.match(/ParFoldInt64/g) || []).length,
-    1,
-    "floatFold stays sequential (only 1 ParFoldInt64)",
+  const floatFoldStart = outMain.code.indexOf("func Call_Main_floatFold(");
+  assert.ok(floatFoldStart >= 0, "floatFold emitted");
+  const floatFoldEnd = outMain.code.indexOf("\nfunc ", floatFoldStart + 1);
+  const floatFoldBody = floatFoldEnd >= 0 ? outMain.code.slice(floatFoldStart, floatFoldEnd) : outMain.code.slice(floatFoldStart);
+  assert.doesNotMatch(
+    floatFoldBody,
+    /ParFoldInt64|ParForRanges/,
+    "floatFold stays strictly sequential (IEEE-754 non-associativity)",
   );
 
   // 2) Impure LibA.stepA -> LibB.stepB loses pureWorker -> Main falls back to 1c

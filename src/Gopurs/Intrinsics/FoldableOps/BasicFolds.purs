@@ -89,8 +89,9 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
         { stmt, nextId: finalNextId } ->
           mkResult [ GoAssign inName resXs.expr, stmt, GoReturn nothingExpr ] finalNextId
     TypeValue, TypeInt64 ->
-      -- Fast path for BOTH TypeInt32Array (zero copy, zero alloc!) and TypeIntArray!
+      -- Fast path for TypeByteArray, TypeInt32Array, and TypeIntArray (zero copy, zero alloc).
       let
+        s8 = "findArr_s8_" <> suffix
         s32 = "findArr_s32_" <> suffix
         s64 = "findArr_s64_" <> suffix
         sVal = "findArr_sv_" <> suffix
@@ -100,11 +101,17 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
             case makeLoopBody sVal TypeValue nid64 of
               { stmt: stmtVal, nextId: nidVal } ->
                 let
-                  -- For TypeInt32Array, cast int32 -> int64 in register without allocating a slice!
                   varName = "findArr_e32_" <> suffix
                   bound32 = Map.insert paramKey { name: varName, goType: TypeInt64 } context.bound
                   cond32 = translate (childContext (context { bound = bound32 }) (Just Boolean)) nidVal predBody
                   cond32Bool = coerceGoExpr codegenStateRef modNameStr cond32.expr cond32.exprType TypeBool
+                  cond8 = translate (childContext (context { bound = bound32 }) (Just Boolean)) cond32.nextId predBody
+                  cond8Bool = coerceGoExpr codegenStateRef modNameStr cond8.expr cond8.exprType TypeBool
+                  stmt8 = GoForRange ("_, " <> valName <> " := range " <> s8)
+                    ([ GoAssign varName (GoCall (GoVar "int64") [ GoVar valName ]) ] <> flattenStmts cond8.stmts <>
+                      [ GoIfElse cond8Bool
+                          [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar varName ], rawGo "true" ]) ] []
+                      ])
                   stmt32 = GoForRange ("_, " <> valName <> " := range " <> s32)
                     ([ GoAssign varName (GoCall (GoVar "int64") [ GoVar valName ]) ] <> flattenStmts cond32.stmts <>
                       [ GoIfElse cond32Bool
@@ -113,6 +120,11 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
                 in
                   mkResult
                     [ GoAssign inName resXs.expr
+                    , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeByteArray"))
+                        [ GoAssign s8 (rawGo ("gopurs_runtime.ByteSlice(" <> inName <> ")"))
+                        , stmt8
+                        , GoReturn nothingExpr
+                        ] []
                     , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
                         [ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
                         , stmt32
@@ -127,7 +139,7 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
                     , stmtVal
                     , GoReturn nothingExpr
                     ]
-                    cond32.nextId
+                    cond8.nextId
     _, _ ->
       let s = arraySource inName ("findArr_src_" <> suffix) resXs.exprType
       in
@@ -271,16 +283,21 @@ emitDirectFoldlWithIndex translate context@{ metadata, modNameStr, moduleFunctio
           let inName = "directFoldI_in_" <> suffix
           in
             [ GoAssign inName resArr.expr
-            , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                [ GoAssign (srcName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
-                , loopFor (srcName <> "_i32") (GoCall (GoVar "int64") [ GoVar valName ])
+            , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeByteArray"))
+                [ GoAssign (srcName <> "_u8") (rawGo ("gopurs_runtime.ByteSlice(" <> inName <> ")"))
+                , loopFor (srcName <> "_u8") (GoCall (GoVar "int64") [ GoVar valName ])
                 ]
-                [ GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
-                    [ GoAssign (srcName <> "_i64") (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
-                    , loopFor (srcName <> "_i64") (GoVar valName)
+                [ GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                    [ GoAssign (srcName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
+                    , loopFor (srcName <> "_i32") (GoCall (GoVar "int64") [ GoVar valName ])
                     ]
-                    [ GoAssign (srcName <> "_v") (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
-                    , loopFor (srcName <> "_v") (GoSelector (GoVar valName) "IntVal")
+                    [ GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
+                        [ GoAssign (srcName <> "_i64") (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
+                        , loopFor (srcName <> "_i64") (GoVar valName)
+                        ]
+                        [ GoAssign (srcName <> "_v") (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
+                        , loopFor (srcName <> "_v") (GoSelector (GoVar valName) "IntVal")
+                        ]
                     ]
                 ]
             ]
@@ -451,7 +468,12 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                   if arrSrc.elementType == TypeValue then
                     case elGoTy of
                       TypeInt64 | rArr.exprType == TypeValue ->
-                        [ GoIfElse (rawGo (arrValVar <> ".Type == gopurs_runtime.TypeInt32Array && " <> arrValVar <> ".UnsafePtr != nil"))
+                        [ GoIfElse (rawGo (arrValVar <> ".Type == gopurs_runtime.TypeByteArray"))
+                            [ GoForRange ("_, _ic_u8 := range gopurs_runtime.ByteSlice(" <> arrValVar <> ")")
+                                ([ GoAssign elVar (rawGo "int64(_ic_u8)"), GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
+                            , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                            ] []
+                        , GoIfElse (rawGo (arrValVar <> ".Type == gopurs_runtime.TypeInt32Array && " <> arrValVar <> ".UnsafePtr != nil"))
                             [ GoForRange ("_, _ic_i32 := range *(*[]int32)(" <> arrValVar <> ".UnsafePtr)")
                                 ([ GoAssign elVar (rawGo "int64(_ic_i32)"), GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
                             , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])

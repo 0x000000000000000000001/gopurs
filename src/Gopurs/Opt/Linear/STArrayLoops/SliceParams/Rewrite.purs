@@ -525,10 +525,13 @@ buildWrappedPhaseCall id seeds calleeSym args pairs emitCallStmt =
     varMap = Map.fromFoldable $ Array.mapWithIndex
       (\j p -> Tuple (Tuple p.arrVar p.kind) ("__st_cs_" <> show id <> "_" <> show j))
       uniqueVars
+    extractFnFor = case _ of
+      ElemInt32 -> "gopurs_runtime.STArrayEnsureInt32s"
+      k -> elemKindSliceFn k
     extractDecls = Array.mapWithIndex
       (\j p ->
         let slVar = "__st_cs_" <> show id <> "_" <> show j
-        in [ rawGo (slVar <> " := " <> elemKindSliceFn p.kind <> "(" <> p.arrVar <> ")")
+        in [ rawGo (slVar <> " := " <> extractFnFor p.kind <> "(" <> p.arrVar <> ")")
            , rawGo ("_ = " <> slVar)
            ])
       uniqueVars

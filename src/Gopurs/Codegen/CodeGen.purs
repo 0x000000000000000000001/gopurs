@@ -87,6 +87,7 @@ import Gopurs.Codegen.ModuleDeclarations as ModuleDeclarations
 import Gopurs.Opt.Linear.OwnedListLoops as OwnedListLoops
 import Gopurs.Opt.Loops.CharCodeLoops as CharCodeLoops
 import Gopurs.Opt.Fusion.ListProducerFusion as ListProducerFusion
+import Gopurs.Opt.Fusion.STStringBuilderFusion as STStringBuilderFusion
 import Gopurs.Opt.Fusion.StringWriterSpec as StringWriterSpec
 import Gopurs.Opt.Loops.Int32Loops as Int32Loops
 import Gopurs.Opt.Loops.SimdLoops as SimdLoops
@@ -177,12 +178,18 @@ workerInputs available = foldWorkerReferences
           k2 = prefix <> ImmediateEffects.factoryKey name
           k3 = prefix <> ImmediateEffects.statelessFactoryKey name
           k4 = prefix <> DirectEffects.execKey name
+          k5 = prefix <> StringWriterSpec.writeKey name
+          k6 = prefix <> ValueArrayLoops.valArrKey name
+          k7 = prefix <> ValueArrayLoops.valArrExecKey name
         in
-          Map.insert k4 (Map.lookup k4 available)
-            (Map.insert k3 (Map.lookup k3 available)
-              (Map.insert k2 (Map.lookup k2 available)
-                (Map.insert k1 (Map.lookup k1 available)
-                  (Map.insert primary (Map.lookup primary available) acc)))))
+          Map.insert k7 (Map.lookup k7 available)
+            (Map.insert k6 (Map.lookup k6 available)
+              (Map.insert k5 (Map.lookup k5 available)
+                (Map.insert k4 (Map.lookup k4 available)
+                  (Map.insert k3 (Map.lookup k3 available)
+                    (Map.insert k2 (Map.lookup k2 available)
+                      (Map.insert k1 (Map.lookup k1 available)
+                        (Map.insert primary (Map.lookup primary available) acc))))))))
   Map.empty
 
 -- The emitter can resolve immutable owner contributions without decoding every
@@ -295,14 +302,36 @@ translatePreparedWithFunctions sourceMetadata prepared =
         , value: foreignSymbol modNameStr ("_Gopurs_" <> modNameStr <> "_" <> capitalize (sanitizeName name))
         })
       (Map.toUnfoldable mod.foreign)
+    externalWriters = Map.fromFoldable $ Array.mapMaybe
+      (\(Tuple key info) ->
+        if String.contains (Pattern ".$gopursWrite$") key then
+          case info.reference of
+            SymbolReference writeSym -> case String.stripPrefix (Pattern "Write_") writeSym.name of
+              Just suffix -> Just (Tuple ("Call_" <> suffix) writeSym)
+              Nothing -> Nothing
+            _ -> Nothing
+        else Nothing)
+      (Map.toUnfoldable metadata.globalFunctions :: Array (Tuple String FunctionInfo))
+    externalValArrs = Map.fromFoldable $ Array.mapMaybe
+      (\(Tuple key info) ->
+        if String.contains (Pattern ".$gopursValArr$") key || String.contains (Pattern ".$gopursValArrExec$") key then
+          case info.reference of
+            SymbolReference vaSym -> do
+              ext <- ValueArrayLoops.parseExternalValArr vaSym info.arity
+              pure (Tuple ext.origName ext)
+            _ -> Nothing
+        else Nothing)
+      (Map.toUnfoldable metadata.globalFunctions :: Array (Tuple String FunctionInfo))
     rawModuleDecls = allDeclsAst <> prepared.declarations <> helpers.declarations
     reboxDecls = unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
-    declarationGroups =
+    Tuple declarationGroups extraGlobalFunctions =
       if prepared.devMode then
-        [ rawModuleDecls
-        , reboxDecls
-        , foreignGetters
-        ]
+        Tuple
+          [ rawModuleDecls
+          , reboxDecls
+          , foreignGetters
+          ]
+          Map.empty
       else
         let
           feats = DeclFeatures.scanDecls rawModuleDecls
@@ -310,7 +339,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
           hasAny = DeclFeatures.hasAnyFeature feats
           hasLoop = hasAny (DeclFeatures.bitGoFor .|. DeclFeatures.bitGoForRange)
           runWhen cond pass ds = if cond then pass ds else ds
-          allModuleDecls =
+          preValArrDecls =
             rawModuleDecls
               # ConstArrayCafs.optimizeDecls modNameStr reboxDecls
               # runWhen (hasLoop || hasAny (DeclFeatures.bitOrdMap .|. DeclFeatures.bitCharCode)) (OwnedListLoops.optimizeDecls metadata)
@@ -322,7 +351,47 @@ translatePreparedWithFunctions sourceMetadata prepared =
                     { hasFuncLit: has DeclFeatures.bitFuncLit
                     , hasConstructor: has DeclFeatures.bitConstructor
                     } modNameStr)
-              # runWhen (has DeclFeatures.bitGoForRange) (ValueArrayLoops.optimizeDecls modNameStr)
+          valArrRes =
+            if hasAny (DeclFeatures.bitGoForRange .|. DeclFeatures.bitNativeArray) || not (Map.isEmpty externalValArrs) then
+              ValueArrayLoops.optimizeDeclsWith modNameStr externalValArrs preValArrDecls
+            else
+              { decls: preValArrDecls, generatedValArrs: Map.empty }
+          exportedValArrs = Map.fromFoldable $ Array.concatMap
+            (\group -> Array.concatMap
+              (\(Tuple (Ident rawName) _) ->
+                let
+                  san = sanitizeName rawName
+                  callEntry = case Map.lookup ("Call_" <> modNameStr <> "_" <> san) valArrRes.generatedValArrs of
+                    Just g ->
+                      [ Tuple (unwrap mod.name <> "." <> ValueArrayLoops.valArrKey rawName)
+                          { reference: SymbolReference g.sym
+                          , fArgs: map (\(Tuple _ ty) -> ty) g.params
+                          , fRet: g.result
+                          , arity: Array.length g.params
+                          , arrayFold: Nothing
+                          , codePointFold: Nothing
+                          , pureWorker: Nothing
+                          }
+                      ]
+                    Nothing -> []
+                  execEntry = case Map.lookup ("Exec_" <> modNameStr <> "_" <> san) valArrRes.generatedValArrs of
+                    Just g ->
+                      [ Tuple (unwrap mod.name <> "." <> ValueArrayLoops.valArrExecKey rawName)
+                          { reference: SymbolReference g.sym
+                          , fArgs: map (\(Tuple _ ty) -> ty) g.params
+                          , fRet: g.result
+                          , arity: Array.length g.params
+                          , arrayFold: Nothing
+                          , codePointFold: Nothing
+                          , pureWorker: Nothing
+                          }
+                      ]
+                    Nothing -> []
+                in callEntry <> execEntry)
+              group.bindings)
+            preparedBindings.bindings
+          preWriterDecls =
+            valArrRes.decls
               # runWhen (has DeclFeatures.bitCharCode) (CharCodeLoops.optimizeDecls modNameStr)
               # runWhen (has DeclFeatures.bitStructValueReturn) (MultiReturn.optimizeDecls modNameStr)
               # runWhen hasLoop (LinearArraySnoc.optimizeDecls modNameStr)
@@ -336,8 +405,31 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen (hasAny (DeclFeatures.bitGoForRange .|. DeclFeatures.bitNativeArrayReturn)) (SliceProducerFusion.optimizeDecls modNameStr)
               # runWhen (hasLoop || has DeclFeatures.bitCharCode) OwnedListLoops.versionAsciiLoops
               # runWhen (has DeclFeatures.bitOrdMap) LinearOrdMapOwned.hoistShortStrMemberDecls
-              # runWhen (hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith)) (StringWriterSpec.optimizeDecls modNameStr)
               # runWhen (has DeclFeatures.bitSTRef) LocalSTRefs.optimizeDecls
+              # runWhen (has DeclFeatures.bitSTArray && has DeclFeatures.bitJoinWith) (STStringBuilderFusion.optimizeDecls modNameStr)
+          swRes =
+            if hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith) then
+              StringWriterSpec.optimizeDeclsWith modNameStr externalWriters preWriterDecls
+            else
+              { decls: preWriterDecls, generatedWriters: Map.empty }
+          exportedWriters = Map.fromFoldable $ Array.concatMap
+            (\group -> Array.mapMaybe
+              (\(Tuple (Ident rawName) _) -> do
+                let callKey = "Call_" <> modNameStr <> "_" <> sanitizeName rawName
+                w <- Map.lookup callKey swRes.generatedWriters
+                pure $ Tuple (unwrap mod.name <> "." <> StringWriterSpec.writeKey rawName)
+                  { reference: SymbolReference w.writerSym
+                  , fArgs: Array.cons (TypeInterface "*gopurs_runtime.StringBuilder") (map (\(Tuple _ ty) -> ty) w.params)
+                  , fRet: TypeInterface ""
+                  , arity: Array.length w.params
+                  , arrayFold: Nothing
+                  , codePointFold: Nothing
+                  , pureWorker: Nothing
+                  })
+              group.bindings)
+            preparedBindings.bindings
+          allModuleDecls =
+            swRes.decls
               # STArrayLoops.optimizeDeclsWith
                   { hasSTArray: has DeclFeatures.bitSTArray
                   , hasLoopRecord: hasLoop && has DeclFeatures.bitRecord
@@ -356,15 +448,17 @@ translatePreparedWithFunctions sourceMetadata prepared =
             if has DeclFeatures.bitRecord then Int32Loops.collapseDecls <<< map RecordReadGroups.declaration
             else Int32Loops.collapseDecls
         in
-          [ finalizeDecls allModuleDecls
-          , Int32Loops.collapseDecls (map RecordReadGroups.declaration reboxDecls)
-          , foreignGetters
-          ]
+          Tuple
+            [ finalizeDecls allModuleDecls
+            , Int32Loops.collapseDecls (map RecordReadGroups.declaration reboxDecls)
+            , foreignGetters
+            ]
+            (Map.union exportedWriters exportedValArrs)
     goFile = { packageName: "purescript", imports: collectImports declarationGroups, declarationGroups }
 
   in
     { code: printGoFile goFile
-    , functions: Map.union normalFunctions (Map.union directEffectGlobalFunctions ffiGlobalFunctions)
+    , functions: Map.union normalFunctions (Map.union directEffectGlobalFunctions (Map.union extraGlobalFunctions ffiGlobalFunctions))
     , file: goFile
     }
 

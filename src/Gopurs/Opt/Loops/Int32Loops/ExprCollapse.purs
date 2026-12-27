@@ -269,7 +269,8 @@ rewrite names nonNeg normTemps = wide
 -- dereferencing UnsafePtr.
 
 data HoistKind
-  = HoistInt32
+  = HoistByte
+  | HoistInt32
   | HoistInt64
   | HoistArray
   | HoistString
@@ -379,21 +380,24 @@ emitHoistedBranches labelPrefix label setup result stmts { root, sourceExprName,
   let
     sliceVar = "__gopurs_hoisted_" <> root
     kinds =
-      if intValOnly then [ HoistInt32, HoistInt64, HoistArray ]
-      else [ HoistInt32, HoistInt64, HoistArray, HoistString ]
+      if intValOnly then [ HoistByte, HoistInt32, HoistInt64, HoistArray ]
+      else [ HoistByte, HoistInt32, HoistInt64, HoistArray, HoistString ]
     branch kind =
       let
         tagName = case kind of
+          HoistByte -> "TypeByteArray"
           HoistInt32 -> "TypeInt32Array"
           HoistInt64 -> "TypeIntArray"
           HoistArray -> "TypeArray"
           HoistString -> "TypeStringArray"
         sliceHelper = case kind of
+          HoistByte -> "ByteSlice"
           HoistInt32 -> "Int32Slice"
           HoistInt64 -> "Int64Slice"
           HoistArray -> "ValueSlice"
           HoistString -> "StringSlice"
         kindSuffix = case kind of
+          HoistByte -> labelPrefix <> "__hu8"
           HoistInt32 -> labelPrefix <> "__hi32"
           HoistInt64 -> labelPrefix <> "__hi64"
           HoistArray -> labelPrefix <> "__harr"
@@ -553,6 +557,7 @@ rewriteArrayAccess kind targets sliceVar = go
       | isTarget target ->
           let idx' = go idx
           in case kind of
+            HoistByte -> cast "int32" (GoIndex (GoVar sliceVar) idx')
             HoistInt32 -> GoIndex (GoVar sliceVar) idx'
             HoistInt64 -> cast "int32" (GoIndex (GoVar sliceVar) idx')
             HoistArray -> cast "int32" (GoSelector (GoIndex (GoVar sliceVar) idx') "IntVal")
@@ -561,6 +566,7 @@ rewriteArrayAccess kind targets sliceVar = go
       | isTarget target ->
           let idx' = go idx
           in case kind of
+            HoistByte -> cast "int64" (GoIndex (GoVar sliceVar) idx')
             HoistInt32 -> cast "int64" (GoIndex (GoVar sliceVar) idx')
             HoistInt64 -> GoIndex (GoVar sliceVar) idx'
             HoistArray -> GoSelector (GoIndex (GoVar sliceVar) idx') "IntVal"
@@ -569,6 +575,7 @@ rewriteArrayAccess kind targets sliceVar = go
       | isTarget target ->
           let idx' = go idx
           in case kind of
+            HoistByte -> GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ cast "int64" (GoIndex (GoVar sliceVar) idx') ]
             HoistInt32 -> GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ cast "int64" (GoIndex (GoVar sliceVar) idx') ]
             HoistInt64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoIndex (GoVar sliceVar) idx' ]
             HoistArray -> GoIndex (GoVar sliceVar) idx'

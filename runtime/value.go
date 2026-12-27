@@ -99,6 +99,7 @@ const (
 	TypeTypedArray       = 46
 	TypeFuncCapInt       = 47
 	TypeOrdMapTinyStrInt = 48
+	TypeByteArray        = 49
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.

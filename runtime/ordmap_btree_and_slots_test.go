@@ -384,11 +384,21 @@ func TestOrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
 		wg.Wait()
 	}
 
-	// STArrayReplicateInt across SIMD/tail/zero boundaries (wide int64 for small, compact int32 for large >= stArrayInt32MinLen)
+	// STArrayReplicateInt across SIMD/tail/zero boundaries (wide int64 for small, compact byte/int32 for large >= stArrayInt32MinLen)
 	for _, n := range []int64{0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 500, 512, 600} {
-		for _, val := range []int64{0, -1, 42, -9876543210} {
+		for _, val := range []int64{0, -1, 42, 300, -9876543210} {
 			arr := STArrayReplicateInt(n, val)
-			if n >= stArrayInt32MinLen && int64(int32(val)) == val {
+			if n >= stArrayInt32MinLen && uint64(val) <= 255 {
+				xs := STArrayBytes(arr)
+				if int64(len(xs)) != n {
+					t.Fatalf("STArrayReplicateInt(%d, %d) byte len=%d", n, val, len(xs))
+				}
+				for i, got := range xs {
+					if int64(got) != val {
+						t.Fatalf("STArrayReplicateInt(%d, %d)[%d] = %d", n, val, i, got)
+					}
+				}
+			} else if n >= stArrayInt32MinLen && int64(int32(val)) == val {
 				xs := STArrayInt32s(arr)
 				if int64(len(xs)) != n {
 					t.Fatalf("STArrayReplicateInt(%d, %d) int32 len=%d", n, val, len(xs))

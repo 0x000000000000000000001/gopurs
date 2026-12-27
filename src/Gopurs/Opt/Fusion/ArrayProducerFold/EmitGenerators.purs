@@ -48,7 +48,8 @@ type LinearUnfold =
   }
 
 data SourceKind
-  = SrcInt32
+  = SrcByte
+  | SrcInt32
   | SrcInt64
   | SrcValue
 
@@ -87,12 +88,14 @@ envInt core expression from =
 
 elemInt64 :: EmitCore -> GoExpr -> SourceKind -> GoExpr
 elemInt64 core expr = case _ of
+  SrcByte -> GoCall (GoVar "int64") [ expr ]
   SrcInt32 -> GoCall (GoVar "int64") [ expr ]
   SrcInt64 -> expr
   SrcValue -> envInt core expr TypeValue
 
 elemInt32 :: EmitCore -> GoExpr -> SourceKind -> GoExpr
 elemInt32 core expr = case _ of
+  SrcByte -> GoCall (GoVar "int32") [ expr ]
   SrcInt32 -> expr
   SrcInt64 -> GoCall (GoVar "int32") [ expr ]
   SrcValue -> GoCall (GoVar "int32") [ envInt core expr TypeValue ]
@@ -102,6 +105,7 @@ inlineContrib32 core kind = do
   info <- core.contributionInfo
   let
     valMags = case kind of
+      SrcByte -> Map.singleton (snd info.value) 31
       SrcInt32 -> Map.singleton (snd info.value) 31
       _ -> Map.empty
   -- Probe once to check static int32 safety before returning the lane builder.
@@ -129,14 +133,18 @@ withIntSource core index render =
     TypeNativeArray _ ->
       [ GoAssign baseName (GoVar inputName) ] <> render { target: baseName, kind: SrcValue }
     _ ->
-      [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-          ([ GoAssign (baseName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
-            <> render { target: baseName <> "_i32", kind: SrcInt32 })
-          [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-              ([ GoAssign (baseName <> "_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
-                <> render { target: baseName <> "_i", kind: SrcInt64 })
-              ([ GoAssign (baseName <> "_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
-                <> render { target: baseName <> "_v", kind: SrcValue })
+      [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeByteArray"))
+          ([ GoAssign (baseName <> "_u8") (rawGo ("gopurs_runtime.ByteSlice(" <> inputName <> ")")) ]
+            <> render { target: baseName <> "_u8", kind: SrcByte })
+          [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
+              ([ GoAssign (baseName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
+                <> render { target: baseName <> "_i32", kind: SrcInt32 })
+              [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
+                  ([ GoAssign (baseName <> "_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
+                    <> render { target: baseName <> "_i", kind: SrcInt64 })
+                  ([ GoAssign (baseName <> "_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
+                    <> render { target: baseName <> "_v", kind: SrcValue })
+              ]
           ]
       ]
 
@@ -363,6 +371,7 @@ emitMapMaybe core paramKey mmPlan =
     renderMM sourceInfo =
       let
         tag = case sourceInfo.kind of
+          SrcByte -> "u8"
           SrcInt32 -> "i32"
           SrcInt64 -> "i64"
           SrcValue -> "val"

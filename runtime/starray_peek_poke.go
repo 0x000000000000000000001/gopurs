@@ -25,6 +25,13 @@ func STArrayRangeInt(start int64, end int64) Value {
 	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 }
 
+func STArrayBytes(arr Value) []byte {
+	if arr.Type == TypeSTArray {
+		return (*STArray)(arr.UnsafePtr).Bytes
+	}
+	return nil
+}
+
 func STArrayInts(arr Value) []int64 {
 	if arr.Type == TypeSTArray {
 		return (*STArray)(arr.UnsafePtr).Ints
@@ -98,6 +105,18 @@ func STArrayPeekIntMaybeSlow(arr Value, i int64) struct {
 	V1 bool
 } {
 	st := asSTArray(arr)
+	if st.Kind == stArrayBytes {
+		if uint64(i) < uint64(len(st.Bytes)) {
+			return struct {
+				V0 int64
+				V1 bool
+			}{int64(st.Bytes[i]), true}
+		}
+		return struct {
+			V0 int64
+			V1 bool
+		}{}
+	}
 	if st.Kind == stArrayInt32s {
 		if uint64(i) < uint64(len(st.Ints32)) {
 			return struct {
@@ -276,6 +295,23 @@ func STArrayPeekTypedMaybeSlow[T any](arr Value, i int64, unbox func(Value) T) s
 //go:noinline
 func STArrayPokeIntSlow(arr Value, i int64, x int64) bool {
 	st := asSTArray(arr)
+	if st.Kind == stArrayBytes {
+		if uint64(i) < uint64(len(st.Bytes)) {
+			if uint64(x) <= 255 {
+				st.Bytes[i] = byte(x)
+				return true
+			}
+			if int64(int32(x)) == x {
+				st.promoteBytesToInt32()
+				st.Ints32[i] = int32(x)
+				return true
+			}
+			st.promoteBytesToInt64()
+			st.Ints[i] = x
+			return true
+		}
+		return false
+	}
 	if st.Kind == stArrayInt32s {
 		if uint64(i) < uint64(len(st.Ints32)) {
 			if int64(int32(x)) == x {
@@ -408,6 +444,9 @@ func STArrayPeekValueMaybe(arr Value, i int64) struct {
 func STArrayPeek(arr Value, i int64) (Value, bool) {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayBytes && uint64(i) < uint64(len(st.Bytes)) {
+			return Value{Type: TypeInt, IntVal: int64(st.Bytes[i])}, true
+		}
 		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) {
 			return Value{Type: TypeInt, IntVal: int64(st.Ints32[i])}, true
 		}
@@ -422,6 +461,10 @@ func STArrayPeek(arr Value, i int64) (Value, bool) {
 func stArrayPeekSlow(arr Value, i int64) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		if uint64(i) < uint64(len(st.Bytes)) {
+			return Int(int64(st.Bytes[i])), true
+		}
 	case stArrayInt32s:
 		if uint64(i) < uint64(len(st.Ints32)) {
 			return Int(int64(st.Ints32[i])), true
@@ -466,6 +509,24 @@ func STArrayPoke(arr Value, i int64, x Value) bool {
 func stArrayPokeBody(arr Value, i int64, x Value) bool {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayBytes:
+		if uint64(i) >= uint64(len(st.Bytes)) {
+			return false
+		}
+		if x.Type == TypeInt {
+			if uint64(x.IntVal) <= 255 {
+				st.Bytes[i] = byte(x.IntVal)
+				return true
+			}
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.promoteBytesToInt32()
+				st.Ints32[i] = int32(x.IntVal)
+				return true
+			}
+			st.promoteBytesToInt64()
+			st.Ints[i] = x.IntVal
+			return true
+		}
 	case stArrayInt32s:
 		if uint64(i) >= uint64(len(st.Ints32)) {
 			return false

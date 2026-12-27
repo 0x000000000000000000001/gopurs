@@ -12,17 +12,28 @@ func ConcatArrays(xss []Value) Value {
 		return Array(nil)
 	}
 	total := 0
+	allByte := true
 	allInt32 := true
 	allInt := true
 	allStr := true
 	allFloat := true
 	for _, v := range xss {
 		switch v.Type {
+		case TypeByteArray:
+			if v.UnsafePtr != nil {
+				n := len(ByteSlice(v))
+				if n > 0 {
+					total += n
+					allStr = false
+					allFloat = false
+				}
+			}
 		case TypeInt32Array:
 			if v.UnsafePtr != nil {
 				n := len(Int32Slice(v))
 				if n > 0 {
 					total += n
+					allByte = false
 					allStr = false
 					allFloat = false
 				}
@@ -32,6 +43,7 @@ func ConcatArrays(xss []Value) Value {
 				n := len(Int64Slice(v))
 				if n > 0 {
 					total += n
+					allByte = false
 					allInt32 = false
 					allStr = false
 					allFloat = false
@@ -42,6 +54,7 @@ func ConcatArrays(xss []Value) Value {
 				n := len(StringSlice(v))
 				if n > 0 {
 					total += n
+					allByte = false
 					allInt32 = false
 					allInt = false
 					allFloat = false
@@ -52,6 +65,7 @@ func ConcatArrays(xss []Value) Value {
 				n := len(Float64Slice(v))
 				if n > 0 {
 					total += n
+					allByte = false
 					allInt32 = false
 					allInt = false
 					allStr = false
@@ -62,6 +76,7 @@ func ConcatArrays(xss []Value) Value {
 				n := len(ValueSlice(v))
 				if n > 0 {
 					total += n
+					allByte = false
 					allInt32 = false
 					allInt = false
 					allStr = false
@@ -73,6 +88,7 @@ func ConcatArrays(xss []Value) Value {
 				n := int(v.IntVal)
 				if n > 0 {
 					total += n
+					allByte = false
 					allInt32 = false
 					allInt = false
 					allStr = false
@@ -83,6 +99,7 @@ func ConcatArrays(xss []Value) Value {
 			vs := ArrayValues(v)
 			if len(vs) > 0 {
 				total += len(vs)
+				allByte = false
 				allInt32 = false
 				allInt = false
 				allStr = false
@@ -93,12 +110,30 @@ func ConcatArrays(xss []Value) Value {
 	if total == 0 {
 		return Array(nil)
 	}
+	if allByte {
+		out := make([]byte, total)
+		off := 0
+		for _, v := range xss {
+			if v.Type == TypeByteArray && v.UnsafePtr != nil {
+				off += copy(out[off:], ByteSlice(v))
+			}
+		}
+		return ByteArray(out)
+	}
 	if allInt32 {
 		out := make([]int32, total)
 		off := 0
 		for _, v := range xss {
-			if v.Type == TypeInt32Array && v.UnsafePtr != nil {
+			if v.UnsafePtr == nil {
+				continue
+			}
+			if v.Type == TypeInt32Array {
 				off += copy(out[off:], Int32Slice(v))
+			} else if v.Type == TypeByteArray {
+				for _, x := range ByteSlice(v) {
+					out[off] = int32(x)
+					off++
+				}
 			}
 		}
 		return Int32Array(out)
@@ -114,6 +149,11 @@ func ConcatArrays(xss []Value) Value {
 				off += copy(out[off:], Int64Slice(v))
 			} else if v.Type == TypeInt32Array {
 				for _, x := range Int32Slice(v) {
+					out[off] = int64(x)
+					off++
+				}
+			} else if v.Type == TypeByteArray {
+				for _, x := range ByteSlice(v) {
 					out[off] = int64(x)
 					off++
 				}
@@ -497,6 +537,18 @@ func SliceArrayCap(arr Value, n int) Value {
 		return arr
 	}
 	switch arr.Type {
+	case TypeByteArray:
+		s := ByteSlice(arr)
+		if n <= 0 {
+			return Value{Type: TypeByteArray, UnsafePtr: unsafe.Pointer(&emptyByteSlice)}
+		}
+		if n >= len(s) {
+			if cap(s) == len(s) {
+				return arr
+			}
+			n = len(s)
+		}
+		return ByteArray(s[:n:n])
 	case TypeInt32Array:
 		s := Int32Slice(arr)
 		if n <= 0 {

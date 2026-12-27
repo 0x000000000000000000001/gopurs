@@ -235,17 +235,32 @@ func TestSTArrayIntLenAndEnsureInt64s(t *testing.T) {
 		t.Fatalf("float STArrayEnsureInt64s = %v, want nil", s)
 	}
 
+	// Large byte-backed STArray: promotes cleanly to []int32 / []int64 preserving values and aliasing.
+	arrByte := STArrayReplicateInt(600, 7)
+	if got := STArrayIntLen(arrByte); got != 600 {
+		t.Fatalf("byte STArrayIntLen = %d, want 600", got)
+	}
+	if sB := STArrayBytes(arrByte); len(sB) != 600 || sB[0] != 7 || sB[599] != 7 {
+		t.Fatalf("large byte replicate STArrayBytes len=%d", len(sB))
+	}
+	if s32 := STArrayEnsureInt32s(arrByte); len(s32) != 600 || s32[0] != 7 || s32[599] != 7 {
+		t.Fatalf("promoted STArrayEnsureInt32s len=%d", len(s32))
+	}
+	if STArrayBytes(arrByte) != nil {
+		t.Fatalf("promoted STArrayBytes must be nil after int32 promotion")
+	}
+
 	// Large int32-backed STArray: promotes once in place to []int64 preserving values and aliasing.
-	arr := STArrayReplicateInt(600, 7)
+	arr := STArrayReplicateInt(600, -7)
 	alias := arr
 	if got := STArrayIntLen(arr); got != 600 {
 		t.Fatalf("int32 STArrayIntLen = %d, want 600", got)
 	}
-	if s32 := STArrayInt32s(arr); len(s32) != 600 || s32[0] != 7 || s32[599] != 7 {
+	if s32 := STArrayInt32s(arr); len(s32) != 600 || s32[0] != -7 || s32[599] != -7 {
 		t.Fatalf("large replicate STArrayInt32s len=%d", len(s32))
 	}
 	s64 := STArrayEnsureInt64s(arr)
-	if len(s64) != 600 || s64[0] != 7 || s64[599] != 7 {
+	if len(s64) != 600 || s64[0] != -7 || s64[599] != -7 {
 		t.Fatalf("promoted STArrayEnsureInt64s len=%d", len(s64))
 	}
 	// Already int64-backed: STArrayIntLen stays 600 and alias sees the exact same backing slice.
