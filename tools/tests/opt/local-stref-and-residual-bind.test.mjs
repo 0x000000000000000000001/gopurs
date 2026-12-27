@@ -859,3 +859,59 @@ test("Wave 6A: ResidualEffectBind collapses identity Let, inert PrimEffect/Effec
     "non-inert write operand must remain bound outside EffectDefer to preserve strict evaluation order",
   );
 });
+
+test("Wave 6F-5: ResidualEffectBind inlines single-use EffectDefer let into Branch arms under bind_ while failing closed on multi-use", () => {
+  const nqvar = (m, n) => new S.Var(new C.Qualified(new Just(m), n));
+  const nloc = (lvl, n = "v") => new S.Local(new Just(n), lvl);
+  const nint = (k) => new S.Lit(new C.LitInt(k));
+  const napp = (fn, ...args) => new S.App(fn, args);
+  const neffApp = (m, n, ...args) => new S.UncurriedEffectApp(nqvar(m, n), args);
+
+  const clauseDefer = new S.EffectDefer(neffApp("Data.Array.ST", "pushImpl", nint(1), nloc(0, "arr")));
+  const actSingle = new S.Let(
+    new Just("$clause1"),
+    10,
+    clauseDefer,
+    new S.Branch([new S.Pair(nloc(1, "cond"), nloc(10, "$clause1"))], new S.EffectDefer(new S.EffectPure(nint(0)))),
+  );
+  const bindSingle = napp(
+    nqvar("Control.Monad.ST.Internal", "bind_"),
+    actSingle,
+    new S.Abs([new Tuple(new Just("_u"), 11)], napp(nqvar("Control.Monad.ST.Internal", "pure_"), nint(42))),
+  );
+
+  const actMulti = new S.Let(
+    new Just("$clause1"),
+    20,
+    clauseDefer,
+    new S.Branch([new S.Pair(nloc(1, "cond"), nloc(20, "$clause1"))], nloc(20, "$clause1")),
+  );
+  const bindMulti = napp(
+    nqvar("Control.Monad.ST.Internal", "bind_"),
+    actMulti,
+    new S.Abs([new Tuple(new Just("_u"), 21)], napp(nqvar("Control.Monad.ST.Internal", "pure_"), nint(42))),
+  );
+
+  const mod = ResidualEffectBind.optimize({
+    name: "Wave6F5Probe",
+    bindings: [
+      {
+        recursive: false,
+        bindings: [new Tuple("singleBranch", bindSingle), new Tuple("multiBranch", bindMulti)],
+      },
+    ],
+  });
+
+  const hasLetNamed = (target, expr) => {
+    if (!expr || typeof expr !== "object") return false;
+    if (expr instanceof S.Let && expr.value0 instanceof Just && expr.value0.value0 === target) return true;
+    return Object.values(expr).some((v) =>
+      Array.isArray(v) ? v.some((x) => hasLetNamed(target, x)) : hasLetNamed(target, v),
+    );
+  };
+
+  const singleOut = mod.bindings[0].bindings[0].value1;
+  const multiOut = mod.bindings[0].bindings[1].value1;
+  assert.equal(hasLetNamed("$clause1", singleOut), false, "single-use $clause1 EffectDefer must inline into Branch arm");
+  assert.equal(hasLetNamed("$clause1", multiOut), true, "multi-use $clause1 EffectDefer must fail closed without duplicating code");
+});

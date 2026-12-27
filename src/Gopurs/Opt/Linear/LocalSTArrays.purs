@@ -26,6 +26,8 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Walk (containsIdent, foldGoExprChildren, mapGoExprChildren)
@@ -35,6 +37,7 @@ data ArrKind
   | ArrFloat64
   | ArrString
   | ArrValue
+  | ArrStructPtr String String -- fullPath, tagHash
 
 derive instance eqArrKind :: Eq ArrKind
 
@@ -51,14 +54,19 @@ optimizeDecl = case _ of
   GoFunctionDecl fn ->
     let
       params = Set.fromFoldable (map fst fn.params)
+      paramPtrTypes = Map.fromFoldable $ Array.mapMaybe
+        (\(Tuple p ty) -> case ty of
+          TypeStructPointer sp | Array.null sp.typeArgs -> Just (Tuple p sp.fullPath)
+          _ -> Nothing)
+        fn.params
       body1 = fuseUnboxIntArraySlice fn.body
-      body2 = optimizeBody params body1
+      body2 = optimizeBody params paramPtrTypes body1
     in
       GoFunctionDecl (fn { body = body2 })
   GoCachedValue b ->
-    GoCachedValue (b { expression = optimizeBody Set.empty (fuseUnboxIntArraySlice b.expression) })
+    GoCachedValue (b { expression = optimizeBody Set.empty Map.empty (fuseUnboxIntArraySlice b.expression) })
   GoInitDecl sym expr ->
-    GoInitDecl sym (optimizeBody Set.empty (fuseUnboxIntArraySlice expr))
+    GoInitDecl sym (optimizeBody Set.empty Map.empty (fuseUnboxIntArraySlice expr))
   other -> other
 
 -- =============================================================================
@@ -141,11 +149,12 @@ matchLengthCall = case _ of
     Just arrVar
   _ -> Nothing
 
-optimizeBody :: Set String -> GoExpr -> GoExpr
-optimizeBody paramNames body =
+optimizeBody :: Set String -> Map String String -> GoExpr -> GoExpr
+optimizeBody paramNames paramPtrTypes body =
   let
     st = analyzeArrays paramNames body
-    plans = buildPlans st body
+    plans0 = buildPlans st body
+    plans = promoteStructPtrPlans paramPtrTypes plans0 body
   in
     if Map.isEmpty plans then body
     else
@@ -289,6 +298,172 @@ mutatesAfterFreeze target = go
     GoFuncLit _ ss _ _ -> goStmts ss
     _ -> false
 
+matchUnboxStructPtrSlice :: GoExpr -> Maybe { fullPath :: String, inner :: GoExpr }
+matchUnboxStructPtrSlice = case _ of
+  GoCall (GoRaw { text }) [ inner ] -> do
+    rest <- String.stripPrefix (Pattern "gopurs_runtime.UnboxStructPtrSlice[") (String.trim text)
+    fullPath <- String.stripSuffix (Pattern "]") rest
+    if fullPath /= "" && not (String.contains (Pattern "[") fullPath) then Just { fullPath, inner }
+    else Nothing
+  _ -> Nothing
+
+-- Promote `ArrValue` local STArrays to typed `[]*StructName` when every push
+-- boxes a `*StructName` with the same runtime tag and at least one freeze is
+-- consumed directly by `gopurs_runtime.UnboxStructPtrSlice[StructName](...)`.
+promoteStructPtrPlans :: Map String String -> Map String ArrPlan -> GoExpr -> Map String ArrPlan
+promoteStructPtrPlans paramPtrTypes plans0 root =
+  let
+    valArrs = Set.fromFoldable $ Array.mapMaybe
+      (\(Tuple k p) -> if p.kind == ArrValue then Just k else Nothing)
+      (Map.toUnfoldable plans0 :: Array (Tuple String ArrPlan))
+  in
+    if Set.isEmpty valArrs then plans0
+    else
+      let
+        ptrTypes = collectPtrVarTypes paramPtrTypes root
+        boxVars = collectBoxStructPtrVars root
+        unboxTargets = collectUnboxStructPtrTargets valArrs root
+        pushTags = collectPushStructPtrTags valArrs ptrTypes boxVars root
+      in
+        Map.mapMaybeWithKey
+          (\arrVar plan -> Just $
+            if plan.kind /= ArrValue then plan
+            else case Map.lookup arrVar unboxTargets, Map.lookup arrVar pushTags of
+              Just (Just fullPath), Just (Just { fullPath: pushFp, tag })
+                | fullPath == pushFp -> plan { kind = ArrStructPtr fullPath tag }
+              _, _ -> plan)
+          plans0
+  where
+  -- Track single-assignment locals statically known to have Go type `*FullPath`.
+  collectPtrVarTypes initMap expr =
+    let
+      step acc = case _ of
+        GoAssign v (GoConstructor _ sym [] _) -> Map.insert v sym.name acc
+        GoAssign v (GoVar u) -> case Map.lookup u acc of
+          Just fp -> Map.insert v fp acc
+          Nothing -> acc
+        other -> foldGoExprChildren step acc other
+    in step initMap expr
+
+  -- Track single-assignment locals `v := GoBoxStructPointer tag ptrExpr` that are
+  -- ONLY ever used as the value argument of `STArrayPush*` (never escaping elsewhere)
+  -- and always immediately precede their push statement.
+  collectBoxStructPtrVars expr =
+    let
+      stepStmt acc s = case s of
+        GoAssign v (GoBoxStructPointer tag ptrExpr) ->
+          let acc1 = acc { defs = Map.insert v { tag, ptrExpr } acc.defs, decls = Map.alter (\c -> Just (fromMaybe 0 c + 1)) v acc.decls }
+          in stepExpr acc1 ptrExpr
+        GoAssign v rhs -> case matchPushCall rhs of
+          Just p -> case p.valExpr of
+            GoVar _ -> acc { decls = Map.alter (\c -> Just (fromMaybe 0 c + 1)) v acc.decls }
+            _ -> stepExpr (acc { decls = Map.alter (\c -> Just (fromMaybe 0 c + 1)) v acc.decls }) p.valExpr
+          Nothing -> stepExpr (acc { decls = Map.alter (\c -> Just (fromMaybe 0 c + 1)) v acc.decls }) rhs
+        GoMutate _ rhs -> case matchPushCall rhs of
+          Just p -> case p.valExpr of
+            GoVar _ -> acc
+            _ -> stepExpr acc p.valExpr
+          Nothing -> stepExpr acc rhs
+        GoBlock ss -> stepStmts acc ss
+        GoFor _ ss -> stepStmts acc ss
+        GoForRange _ ss -> stepStmts acc ss
+        GoIfElse c y n -> stepStmts (stepStmts (stepExpr acc c) y) n
+        GoFuncBlock _ ss _ -> stepStmts acc ss
+        GoFuncLit _ ss r _ -> stepExpr (stepStmts acc ss) r
+        other -> stepExpr acc other
+      stepStmts acc ss =
+        let
+          n = Array.length ss
+          go i a
+            | i >= n = a
+            | otherwise = case Array.index ss i of
+                Nothing -> a
+                Just s ->
+                  let
+                    a1 = stepStmt a s
+                    a2 = case s of
+                      GoAssign v (GoBoxStructPointer _ _) ->
+                        let
+                          nextIsPush = case Array.index ss (i + 1) of
+                            Just (GoAssign _ rhs) | Just p <- matchPushCall rhs, p.valExpr == GoVar v -> true
+                            Just (GoMutate "_" rhs) | Just p <- matchPushCall rhs, p.valExpr == GoVar v -> true
+                            _ -> false
+                        in if nextIsPush then a1 else a1 { bad = Set.insert v a1.bad }
+                      _ -> a1
+                  in go (i + 1) a2
+        in go 0 acc
+      stepExpr acc = case _ of
+        GoVar v -> acc { bad = Set.insert v acc.bad }
+        other -> foldGoExprChildren stepExpr acc other
+      res = stepStmt { defs: Map.empty, decls: Map.empty, bad: Set.empty } expr
+    in
+      Map.filterWithKey
+        (\v _ -> Map.lookup v res.decls == Just 1 && not (Set.member v res.bad))
+        res.defs
+
+  exprPtrFullPath ptrTypes = case _ of
+    GoConstructor _ sym [] _ -> Just sym.name
+    GoVar v -> Map.lookup v ptrTypes
+    _ -> Nothing
+
+  -- Find `UnboxStructPtrSlice[FullPath](STArrayUnsafeFreeze(arr))` or via `f := STArrayUnsafeFreeze(arr)`.
+  collectUnboxStructPtrTargets valArrs expr =
+    let
+      fMap = collectFrozenAliases valArrs expr
+      mergeTarget arr fp m = Map.alter
+        (\cur -> Just (case cur of
+          Nothing -> Just fp
+          Just (Just prev) | prev == fp -> Just fp
+          _ -> Nothing))
+        arr m
+      step acc e = case matchUnboxStructPtrSlice e of
+        Just { fullPath, inner } ->
+          let
+            mbArr = case matchFreezeCall inner of
+              Just f | Set.member f.arrVar valArrs -> Just f.arrVar
+              _ -> case inner of
+                GoVar fv -> Map.lookup fv fMap
+                _ -> Nothing
+          in case mbArr of
+            Just arr -> mergeTarget arr fullPath acc
+            Nothing -> foldGoExprChildren step acc e
+        Nothing -> foldGoExprChildren step acc e
+    in step Map.empty expr
+
+  collectFrozenAliases valArrs expr =
+    let
+      step acc = case _ of
+        GoAssign fv rhs | Just f <- matchFreezeCall rhs, Set.member f.arrVar valArrs ->
+          Map.insert fv f.arrVar acc
+        other -> foldGoExprChildren step acc other
+    in step Map.empty expr
+
+  -- Every push to `arrVar` must push a `GoBoxStructPointer tag ptr` (direct or via single-use temp)
+  -- with matching `(fullPath, tag)`.
+  collectPushStructPtrTags valArrs ptrTypes boxVars expr =
+    let
+      recordPush arr info m = Map.alter
+        (\cur -> Just (case cur of
+          Nothing -> info
+          Just (Just prev) | Just cur' <- info, prev.fullPath == cur'.fullPath && prev.tag == cur'.tag -> Just prev
+          _ -> Nothing))
+        arr m
+      checkVal valExpr = case valExpr of
+        GoBoxStructPointer tag ptrExpr ->
+          map (\fp -> { fullPath: fp, tag }) (exprPtrFullPath ptrTypes ptrExpr)
+        GoVar v -> case Map.lookup v boxVars of
+          Just { tag, ptrExpr } ->
+            map (\fp -> { fullPath: fp, tag }) (exprPtrFullPath ptrTypes ptrExpr)
+          Nothing -> Nothing
+        _ -> Nothing
+      step acc e = case matchPushCall e of
+        Just p | Set.member p.arrVar valArrs ->
+          -- Ignore the slow-path fallback `STArrayPush(arr, puVal)` that reuses the same `puVal` as `STArrayPushFast`
+          -- (checked uniformly: `checkVal` handles both!).
+          recordPush p.arrVar (checkVal p.valExpr) acc
+        _ -> foldGoExprChildren step acc e
+    in step Map.empty expr
+
 -- =============================================================================
 -- 3. Detect `f := STArrayUnsafeFreeze(arr)` consumed ONLY by matching Unbox
 -- =============================================================================
@@ -315,13 +490,17 @@ findDirectUnboxedFreezes paramNames plans root =
   where
   incM k m = Map.alter (\v -> Just (fromMaybe 0 v + 1)) k m
 
-  matchMatchingUnbox :: GoExpr -> Maybe (Tuple String ArrKind)
+  matchMatchingUnbox :: GoExpr -> Maybe (Tuple String (ArrKind -> Boolean))
   matchMatchingUnbox = case _ of
-    GoUnboxIntArray (GoVar v) -> Just (Tuple v ArrInt64)
-    GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxIntArray") [ GoVar v ] -> Just (Tuple v ArrInt64)
-    GoCall (GoSelector (GoVar "gopurs_runtime") "Float64Slice") [ GoVar v ] -> Just (Tuple v ArrFloat64)
-    GoCall (GoSelector (GoVar "gopurs_runtime") "StringSlice") [ GoVar v ] -> Just (Tuple v ArrString)
-    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar v ] -> Just (Tuple v ArrValue)
+    GoUnboxIntArray (GoVar v) -> Just (Tuple v (_ == ArrInt64))
+    GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxIntArray") [ GoVar v ] -> Just (Tuple v (_ == ArrInt64))
+    GoCall (GoSelector (GoVar "gopurs_runtime") "Float64Slice") [ GoVar v ] -> Just (Tuple v (_ == ArrFloat64))
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringSlice") [ GoVar v ] -> Just (Tuple v (_ == ArrString))
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar v ] -> Just (Tuple v (_ == ArrValue))
+    e | Just { fullPath, inner: GoVar v } <- matchUnboxStructPtrSlice e ->
+        Just (Tuple v (\k -> case k of
+          ArrStructPtr fp _ -> fp == fullPath
+          _ -> false))
     _ -> Nothing
 
   scan expr st = case expr of
@@ -338,9 +517,9 @@ findDirectUnboxedFreezes paramNames plans root =
     GoMutate lhs rhs ->
       let st1 = if lhs == "_" then st else st { bad = Set.insert lhs st.bad }
       in scan rhs st1
-    _ | Just (Tuple fVar unboxKind) <- matchMatchingUnbox expr ->
+    _ | Just (Tuple fVar matchesKind) <- matchMatchingUnbox expr ->
         case Map.lookup fVar st.cands of
-          Just info | info.kind == unboxKind ->
+          Just info | matchesKind info.kind ->
             st { unboxCount = incM fVar st.unboxCount }
           _ -> st { bad = Set.insert fVar st.bad }
     GoVar v -> st { bad = Set.insert v st.bad }
@@ -362,6 +541,12 @@ initSliceExpr = case _ of
   ArrFloat64 -> rawGo "[]float64{}"
   ArrString -> rawGo "[]string{}"
   ArrValue -> rawGo "[]gopurs_runtime.Value{}"
+  ArrStructPtr fullPath _ -> rawGo ("[]*" <> fullPath <> "{}")
+
+copySliceCall :: ArrKind -> GoExpr -> GoExpr
+copySliceCall kind arg = case kind of
+  ArrStructPtr fullPath _ -> GoCall (rawGo ("gopurs_runtime.CopySlice[*" <> fullPath <> "]")) [ arg ]
+  _ -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "CopySlice") [ elemGoType kind ]) [ arg ]
 
 elemGoType :: ArrKind -> GoType
 elemGoType = case _ of
@@ -369,25 +554,35 @@ elemGoType = case _ of
   ArrFloat64 -> TypeFloat64
   ArrString -> TypeString
   ArrValue -> TypeValue
+  ArrStructPtr _ _ -> TypeValue
 
 boxSliceExpr :: ArrKind -> Boolean -> String -> GoExpr
 boxSliceExpr kind copySlice arrVar =
   let
-    sliceArg =
-      if copySlice then
-        GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "CopySlice") [ elemGoType kind ]) [ GoVar arrVar ]
-      else GoVar arrVar
-    boxFn = case kind of
-      ArrInt64 -> "IntArrayRaw"
-      ArrFloat64 -> "FloatArray"
-      ArrString -> "StringArray"
-      ArrValue -> "Array"
-  in
-    GoCall (GoSelector (GoVar "gopurs_runtime") boxFn) [ sliceArg ]
+    sliceArg = if copySlice then copySliceCall kind (GoVar arrVar) else GoVar arrVar
+  in case kind of
+    ArrInt64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntArrayRaw") [ sliceArg ]
+    ArrFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ sliceArg ]
+    ArrString -> GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ sliceArg ]
+    ArrValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ sliceArg ]
+    ArrStructPtr _ tag -> GoCall (GoSelector (GoVar "gopurs_runtime") "BoxStructPtrSlice") [ sliceArg, rawGo tag ]
 
 rewriteArrays :: Map String ArrPlan -> Map String FrozenInfo -> GoExpr -> GoExpr
 rewriteArrays plans directFrozen = rwExpr
   where
+  -- For `ArrStructPtr`, unwrap `GoBoxStructPointer _ ptr` directly or peel the
+  -- immediately preceding single-use `puVal := GoBoxStructPointer _ ptr` stmt from `acc`.
+  unwrapStructPtrPush :: ArrKind -> Array GoExpr -> GoExpr -> Tuple (Array GoExpr) GoExpr
+  unwrapStructPtrPush kind acc valExpr = case kind of
+    ArrStructPtr _ _ -> case valExpr of
+      GoBoxStructPointer _ ptrExpr -> Tuple acc (rwExpr ptrExpr)
+      GoVar puVar -> case Array.unsnoc acc of
+        Just { init, last: GoAssign v (GoBoxStructPointer _ ptrExpr) } | v == puVar ->
+          Tuple init (rwExpr ptrExpr)
+        _ -> Tuple acc (rwExpr valExpr)
+      _ -> Tuple acc (rwExpr valExpr)
+    _ -> Tuple acc (rwExpr valExpr)
+
   rwStmts :: Array GoExpr -> Array GoExpr
   rwStmts ss = go 0 []
     where
@@ -406,9 +601,9 @@ rewriteArrays plans directFrozen = rwExpr
             GoAssign lenVar rhs
               | Just p <- matchPushCall rhs
               , p.isFast
-              , Map.member p.arrVar plans ->
+              , Just plan <- Map.lookup p.arrVar plans ->
                   let
-                    val' = rwExpr p.valExpr
+                    Tuple acc' val' = unwrapStructPtrPush plan.kind acc p.valExpr
                     appendStmt = GoMutate p.arrVar (GoCall (GoVar "append") [ GoVar p.arrVar, val' ])
                     lenStmt = GoAssign lenVar (GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar p.arrVar ] ])
                     skipNext = case Array.index ss (i + 1) of
@@ -418,28 +613,28 @@ rewriteArrays plans directFrozen = rwExpr
                         , not p2.isFast && p2.arrVar == p.arrVar -> true
                       _ -> false
                   in
-                    go (if skipNext then i + 2 else i + 1) (acc <> [ appendStmt, lenStmt ])
+                    go (if skipNext then i + 2 else i + 1) (acc' <> [ appendStmt, lenStmt ])
 
             -- Standalone push in GoAssign
             GoAssign lenVar rhs
               | Just p <- matchPushCall rhs
-              , Map.member p.arrVar plans ->
+              , Just plan <- Map.lookup p.arrVar plans ->
                   let
-                    val' = rwExpr p.valExpr
+                    Tuple acc' val' = unwrapStructPtrPush plan.kind acc p.valExpr
                     appendStmt = GoMutate p.arrVar (GoCall (GoVar "append") [ GoVar p.arrVar, val' ])
                     lenStmt = GoAssign lenVar (GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar p.arrVar ] ])
                   in
-                    go (i + 1) (acc <> [ appendStmt, lenStmt ])
+                    go (i + 1) (acc' <> [ appendStmt, lenStmt ])
 
             -- Standalone push in GoMutate "_"
             GoMutate "_" rhs
               | Just p <- matchPushCall rhs
-              , Map.member p.arrVar plans ->
+              , Just plan <- Map.lookup p.arrVar plans ->
                   let
-                    val' = rwExpr p.valExpr
+                    Tuple acc' val' = unwrapStructPtrPush plan.kind acc p.valExpr
                     appendStmt = GoMutate p.arrVar (GoCall (GoVar "append") [ GoVar p.arrVar, val' ])
                   in
-                    go (i + 1) (Array.snoc acc appendStmt)
+                    go (i + 1) (Array.snoc acc' appendStmt)
 
             -- STArrayNew() -> empty typed Go slice
             GoAssign name (GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayNew") [])
@@ -474,6 +669,18 @@ rewriteArrays plans directFrozen = rwExpr
       | Just info <- Map.lookup v directFrozen, info.kind == ArrString -> GoVar v
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar v ]
       | Just info <- Map.lookup v directFrozen, info.kind == ArrValue -> GoVar v
+    _ | Just { fullPath, inner: GoVar v } <- matchUnboxStructPtrSlice expr
+      , Just info <- Map.lookup v directFrozen
+      , ArrStructPtr fp _ <- info.kind
+      , fp == fullPath -> GoVar v
+    -- Direct nested UnboxStructPtrSlice[T](STArrayUnsafeFreeze(arr)) -> arr / CopySlice
+    _ | Just { fullPath, inner } <- matchUnboxStructPtrSlice expr
+      , Just f <- matchFreezeCall inner
+      , Just plan <- Map.lookup f.arrVar plans
+      , ArrStructPtr fp _ <- plan.kind
+      , fp == fullPath ->
+          if f.isUnsafe && not plan.needsCopyOnFreeze then GoVar f.arrVar
+          else copySliceCall plan.kind (GoVar f.arrVar)
     -- Direct nested UnboxIntArray(STArrayUnsafeFreeze(arr)) -> arr / CopySlice
     GoUnboxIntArray inner
       | Just f <- matchFreezeCall inner

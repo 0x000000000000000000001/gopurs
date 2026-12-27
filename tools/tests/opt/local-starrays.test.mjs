@@ -349,3 +349,49 @@ func TestLocalSTArraysRuntime(t *testing.T) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Wave 6F-5: LocalSTArrays promotes struct-pointer STArray to []*Struct without Value boxing or UnboxStructPtrSlice, and fails closed on mixed tags", () => {
+  const leafSym = GoSym.generated("Probe")("Constructor_Probe_Leaf");
+  const otherSym = GoSym.generated("Probe")("Constructor_Probe_Other");
+  const unboxLeaf = (inner) => new Go.GoCall(Go.rawGo("gopurs_runtime.UnboxStructPtrSlice[Constructor_Probe_Leaf]"), [inner]);
+
+  const goodFn = mkFn(
+    "BuildLeaves",
+    [new Tuple("n", Go.TypeInt64.value)],
+    new Go.TypeNativeArray(new Go.TypePointer(new Go.TypeNamed(leafSym))),
+    [
+      new Go.GoAssign("arr", rtCall("STArrayNew", [])),
+      new Go.GoForRange("i := int64(0); i < n; i++", [
+        new Go.GoAssign("leaf", new Go.GoConstructor("Leaf", leafSym, [], [new Go.GoVar("i")])),
+        new Go.GoAssign("puVal", new Go.GoBoxStructPointer("3027946688", new Go.GoVar("leaf"))),
+        ...pushPair("arr", "l", "STArrayPushFast", "STArrayPush", new Go.GoVar("puVal")),
+      ]),
+      new Go.GoReturn(unboxLeaf(rtCall("STArrayUnsafeFreeze", [new Go.GoVar("arr")]))),
+    ],
+  );
+
+  const mixedTagFn = mkFn(
+    "MixedLeaves",
+    [],
+    new Go.TypeNativeArray(new Go.TypePointer(new Go.TypeNamed(leafSym))),
+    [
+      new Go.GoAssign("arr", rtCall("STArrayNew", [])),
+      new Go.GoAssign("p1", new Go.GoBoxStructPointer("3027946688", new Go.GoConstructor("Leaf", leafSym, [], [new Go.GoInt(1)]))),
+      ...pushPair("arr", "l1", "STArrayPushFast", "STArrayPush", new Go.GoVar("p1")),
+      new Go.GoAssign("p2", new Go.GoBoxStructPointer("9999999999", new Go.GoConstructor("Other", otherSym, [], [new Go.GoInt(2)]))),
+      ...pushPair("arr", "l2", "STArrayPushFast", "STArrayPush", new Go.GoVar("p2")),
+      new Go.GoReturn(unboxLeaf(rtCall("STArrayUnsafeFreeze", [new Go.GoVar("arr")]))),
+    ],
+  );
+
+  const out = LocalSTArrays.optimizeDecls([goodFn, mixedTagFn]).map(printGoDecl);
+  const goodText = out[0];
+  const mixedText = out[1];
+
+  assert.match(goodText, /arr := \[\]\*Constructor_Probe_Leaf\{\}/, "uniform struct-ptr STArray should scalarize to []*Struct");
+  assert.match(goodText, /arr = append\(arr, leaf\)/, "push should append *Struct directly without GoBoxStructPointer");
+  assert.doesNotMatch(goodText, /UnboxStructPtrSlice/, "terminal unsafeFreeze + UnboxStructPtrSlice should return slice directly");
+  assert.doesNotMatch(goodText, /puVal :=/, "dead box temp should be dropped");
+  assert.match(mixedText, /arr := \[\]gopurs_runtime\.Value\{\}/, "mixed tags must stay []gopurs_runtime.Value");
+  assert.match(mixedText, /UnboxStructPtrSlice/, "mixed tags must keep UnboxStructPtrSlice fallback");
+});

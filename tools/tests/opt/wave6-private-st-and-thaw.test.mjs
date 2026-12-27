@@ -265,6 +265,21 @@ func TestWave6DAHelpers(t *testing.T) {
 	if base[:3][2] != 777 {
 		t.Fatalf("UnsafeThawSlice append overwrote spare capacity beyond slice len: got %d", base[:3][2])
 	}
+	// 8. MakeSliceCap: negative/zero/positive capacity across float64 and struct types
+	if got := MakeSliceCap[int64](-10); len(got) != 0 {
+		t.Fatalf("MakeSliceCap(-10) len=%d", len(got))
+	}
+	if got := MakeSliceCap[string](0); len(got) != 0 {
+		t.Fatalf("MakeSliceCap(0) len=%d", len(got))
+	}
+	mcF := MakeSliceCap[float64](4)
+	if len(mcF) != 0 || cap(mcF) < 4 {
+		t.Fatalf("MakeSliceCap(4) len=%d cap=%d", len(mcF), cap(mcF))
+	}
+	mcF = append(mcF, math.Copysign(0, -1), math.NaN(), math.Inf(1), math.Inf(-1))
+	if !math.Signbit(mcF[0]) || !math.IsNaN(mcF[1]) || !math.IsInf(mcF[2], 1) || !math.IsInf(mcF[3], -1) {
+		t.Fatalf("MakeSliceCap float edge cases lost: %v", mcF)
+	}
 }
 `,
     );
@@ -371,5 +386,115 @@ test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Num
     assert.ok(resUnsafe instanceof Just, `${tc.label}: unsafeThaw+poke should emit`);
     const codeUnsafe = flattenStmts(resUnsafe.value0.stmts).map(printGoExpr).join("\n");
     assert.match(codeUnsafe, /UnsafeThawSlice\[/, `${tc.label}: unsafeThaw should emit UnsafeThawSlice`);
+  }
+});
+
+test("Wave 6F-5: PrivateSTRegions pre-sizes NewArray with MakeSliceCap for For and Array.length-bounded While loops across types", () => {
+  const recGo = new Go.TypeRecord([new Tuple("k", Go.TypeString.value), new Tuple("v", Go.TypeInt64.value)]);
+  const cases = [
+    { label: "Int", elemGo: Go.TypeInt64.value, goExpr: new Go.GoInt(1) },
+    { label: "Number", elemGo: Go.TypeFloat64.value, goExpr: Go.rawGo("float64(-0.0)") },
+    { label: "String", elemGo: Go.TypeString.value, goExpr: new Go.GoString("s") },
+    { label: "Boolean", elemGo: Go.TypeBool.value, goExpr: Go.rawGo("true") },
+    { label: "Record", elemGo: recGo, goExpr: Go.rawGo("rec_99") },
+    { label: "ADT", elemGo: Go.TypeValue.value, goExpr: Go.rawGo("adt_98") },
+  ];
+
+  for (const tc of cases) {
+    const tr = (_c) => (nextId) => (node) => {
+      if (node.value1 instanceof S.PrimOp && node.value1.value0 instanceof S.Op1) {
+        const arg = node.value1.value0.value1;
+        const nm = arg.value1 instanceof S.Local && arg.value1.value1 === 50 ? "a_50" : "b_51";
+        return { stmts: StmtEmpty.value, expr: Go.rawGo(`int64(len(${nm}))`), exprType: Go.TypeInt64.value, nextId };
+      }
+      if (node.value1 instanceof S.Lit && node.value1.value0 instanceof C.LitInt) {
+        return { stmts: StmtEmpty.value, expr: new Go.GoInt(node.value1.value0.value0), exprType: Go.TypeInt64.value, nextId };
+      }
+      if (node.value1 instanceof S.PrimOp && node.value1.value0 instanceof S.Op2) {
+        return { stmts: StmtEmpty.value, expr: Go.rawGo("true"), exprType: Go.TypeBool.value, nextId };
+      }
+      return { stmts: StmtEmpty.value, expr: tc.goExpr, exprType: tc.elemGo, nextId };
+    };
+    const ctx = mkCtx(new Go.TypeNativeArray(tc.elemGo));
+
+    // While (i < len(a) || j < len(b)) { push x arr } -> MakeSliceCap[T](int64(len(a)) + int64(len(b)))
+    const lenA = te(new S.PrimOp(new S.Op1(S.OpArrayLength.value, tloc("a", 50))));
+    const lenB = te(new S.PrimOp(new S.Op1(S.OpArrayLength.value, tloc("b", 51))));
+    const cond = te(
+      new S.EffectBind(
+        new Just("iv"),
+        10,
+        te(new S.PrimEffect(new S.EffectRefRead(tloc("iRef", 4)))),
+        te(
+          new S.EffectBind(
+            new Just("jv"),
+            11,
+            te(new S.PrimEffect(new S.EffectRefRead(tloc("jRef", 5)))),
+            te(
+              new S.EffectPure(
+                te(
+                  new S.PrimOp(
+                    new S.Op2(
+                      S.OpBooleanOr.value,
+                      te(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpLt.value), tloc("iv", 10), tloc("nA", 2)))),
+                      te(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpLt.value), tloc("jv", 11), tloc("nB", 3)))),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const loopBody = te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pushImpl"), [tloc("x", 99), tloc("arr", 1)]));
+    const whileAction = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        tqvar("Data.Array.ST", "new"),
+        te(
+          new S.Let(
+            new Just("nA"),
+            2,
+            lenA,
+            te(
+              new S.Let(
+                new Just("nB"),
+                3,
+                lenB,
+                te(
+                  new S.EffectBind(
+                    new Just("iRef"),
+                    4,
+                    te(new S.PrimEffect(new S.EffectRefNew(te(new S.Lit(new C.LitInt(0)))))),
+                    te(
+                      new S.EffectBind(
+                        new Just("jRef"),
+                        5,
+                        te(new S.PrimEffect(new S.EffectRefNew(te(new S.Lit(new C.LitInt(0)))))),
+                        te(
+                          new S.EffectBind(
+                            Nothing.value,
+                            6,
+                            te(new S.App(tqvar("Control.Monad.ST.Internal", "while"), [cond, loopBody])),
+                            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const res = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([whileAction]);
+    assert.ok(res instanceof Just, `${tc.label}: bounded while NewArray should emit`);
+    const code = flattenStmts(res.value0.stmts).map(printGoExpr).join("\n");
+    assert.match(code, /MakeSliceCap\[/, `${tc.label}: bounded while should emit MakeSliceCap`);
+    assert.match(code, /\(int64\(len\(a_50\)\)\) \+ \(int64\(len\(b_51\)\)\)/, `${tc.label}: cap should sum both array lengths`);
   }
 });

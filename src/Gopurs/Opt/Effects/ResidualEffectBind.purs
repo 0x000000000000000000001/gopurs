@@ -437,7 +437,7 @@ isSafeSingleDeferSink target = go false
     EffectBind _ _ act cont ->
       let
         actOk =
-          if isLocalLevel target act then true
+          if isLocalLevel target act || isBranchArmLocal target act then true
           else go insideDefer act
       in actOk && go insideDefer cont
     App _ _ -> case matchCombinatorActionArgs expr of
@@ -522,6 +522,41 @@ isLocalLevel target expr = case strip expr of
   Local _ lvl -> lvl == target
   _ -> false
 
+-- True when `target` only appears in `expr` as a direct branch arm of a
+-- `Branch` (never in branch conditions or nested inside a lambda/sub-call).
+isBranchArmLocal :: Level -> NeutralExpr -> Boolean
+isBranchArmLocal target expr = case strip expr of
+  Branch cases def ->
+    Array.all (\(Pair cond arm) -> occurrences target cond == 0 && (isLocalLevel target arm || occurrences target arm == 0 || isBranchArmLocal target arm)) (NEA.toArray cases)
+      && (isLocalLevel target def || occurrences target def == 0 || isBranchArmLocal target def)
+  _ -> false
+
+-- Inline single-use inert effect-action bindings from `lets` into `Branch`
+-- arms so downstream `ImmediateEffectBranches` can execute `when`/`unless`/
+-- `if` branches directly without allocating closure thunks or `Apply`.
+inlineBranchDeferLets
+  :: Ref Int
+  -> Array { ident :: Maybe Ident, lvl :: Level, rhs :: NeutralExpr }
+  -> NeutralExpr
+  -> Effect { lets :: Array { ident :: Maybe Ident, lvl :: Level, rhs :: NeutralExpr }, inner :: NeutralExpr }
+inlineBranchDeferLets levelRef lets0 inner0 = case strip inner0 of
+  Branch _ _ -> go (Array.reverse lets0) [] inner0
+  _ -> pure { lets: lets0, inner: inner0 }
+  where
+  go revLets keptRev cur = case Array.uncons revLets of
+    Nothing -> pure { lets: Array.reverse keptRev, inner: cur }
+    Just { head: l, tail } ->
+      if isInertDirectEffect l.rhs
+        && occurrences l.lvl cur == 1
+        && isBranchArmLocal l.lvl cur
+        && Array.all (\k -> occurrences l.lvl k.rhs == 0) keptRev then do
+        current <- Ref.read levelRef
+        let Tuple renamed next = runState (freshen l.rhs) current
+        Ref.write next levelRef
+        go tail keptRev (simplifySubstitutedDefer (substitute l.lvl renamed cur))
+      else
+        go tail (Array.snoc keptRev l) cur
+
 lowerDirectSTRefPrim :: NeutralExpr -> Maybe NeutralExpr
 lowerDirectSTRefPrim expr =
   let Tuple head args = collectSpine expr
@@ -562,7 +597,8 @@ tryLowerApp levelRef env original =
     lowerBind act k rest = case splitAbs1 k of
       Nothing -> pure original
       Just { ident, lvl, body } -> do
-        let peeled = peelLeadingLets act
+        let peeled0 = peelLeadingLets act
+        peeled <- inlineBranchDeferLets levelRef peeled0.lets peeled0.inner
         base <- case strip peeled.inner of
           EffectDefer innerEff | isEffectBody innerEff ->
             pure (wrapLets peeled.lets (NeutralExpr (EffectDefer (buildEffectBind ident lvl innerEff body))))

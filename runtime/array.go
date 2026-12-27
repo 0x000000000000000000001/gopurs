@@ -866,6 +866,14 @@ func UnsafeThawSlice[T any](xs []T) []T {
 	return xs[:len(xs):len(xs)]
 }
 
+// MakeSliceCap returns an empty typed slice with pre-allocated capacity n (clamped to >= 0).
+func MakeSliceCap[T any](n int64) []T {
+	if n <= 0 {
+		return []T{}
+	}
+	return make([]T, 0, int(n))
+}
+
 // Zero returns the zero value of T.
 func Zero[T any]() (z T) {
 	return

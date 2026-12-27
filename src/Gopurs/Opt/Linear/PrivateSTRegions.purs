@@ -8,6 +8,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
+import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
@@ -21,7 +22,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn as CF
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(Abs, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Fail, Let, Lit, Local, PrimEffect, UncurriedEffectApp, Var), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(Abs, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Fail, Let, Lit, Local, PrimEffect, PrimOp, UncurriedEffectApp, Var), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
 data Handle = RefHandle | ArrayHandle
@@ -343,12 +344,44 @@ generate translate outerRetGo context@{ codegenStateRef, modNameStr } locals nex
       let
         elemTy = inferArrayElemType context outerRetGo level arrExprTy body
         name = "__st_array" <> show nextId
-        initExpr =
-          if elemTy == TypeValue then rawGo "[]gopurs_runtime.Value{}"
-          else GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "EmptySlice") [ elemTy ]) []
         canZeroCopyFreeze = not (planMutatesAfterFreeze level body)
-        rest = generate translate outerRetGo context (Map.insert level { name, goType: TypeNativeArray elemTy, terminalUnsafeFreeze: canZeroCopyFreeze } locals) (nextId + 1) body
-      in rest { stmts = StmtLeaf (GoAssign name initExpr) <> rest.stmts }
+        capInit = case inferInitialCapacity level body of
+          Just (CapForDiff loExpr hiExpr) ->
+            let
+              rLo = pureValue (nextId + 1) loExpr
+              rHi = pureValue rLo.nextId hiExpr
+              loI = coerceGoExpr codegenStateRef modNameStr rLo.expr rLo.exprType TypeInt64
+              hiI = coerceGoExpr codegenStateRef modNameStr rHi.expr rHi.exprType TypeInt64
+              capExpr = GoBinOp "-" hiI loI
+            in
+              { stmts: rLo.stmts <> rHi.stmts
+              , initExpr: GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "MakeSliceCap") [ elemTy ]) [ capExpr ]
+              , nextId: rHi.nextId
+              }
+          Just (CapSumLens lenExprs) ->
+            let
+              trLen acc e =
+                let r = pureValue acc.nextId e
+                    eI = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+                in { stmts: acc.stmts <> r.stmts, exprs: Array.snoc acc.exprs eI, nextId: r.nextId }
+              res = foldl trLen { stmts: StmtEmpty, exprs: [], nextId: nextId + 1 } lenExprs
+              sumExpr = case Array.uncons res.exprs of
+                Just { head, tail } -> foldl (\a b -> GoBinOp "+" a b) head tail
+                Nothing -> GoInt 0
+            in
+              { stmts: res.stmts
+              , initExpr: GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "MakeSliceCap") [ elemTy ]) [ sumExpr ]
+              , nextId: res.nextId
+              }
+          Nothing ->
+            { stmts: StmtEmpty
+            , initExpr:
+                if elemTy == TypeValue then rawGo "[]gopurs_runtime.Value{}"
+                else GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "EmptySlice") [ elemTy ]) []
+            , nextId: nextId + 1
+            }
+        rest = generate translate outerRetGo context (Map.insert level { name, goType: TypeNativeArray elemTy, terminalUnsafeFreeze: canZeroCopyFreeze } locals) capInit.nextId body
+      in rest { stmts = capInit.stmts <> StmtLeaf (GoAssign name capInit.initExpr) <> rest.stmts }
     ThawArray level isUnsafe srcExpr arrExprTy body ->
       let
         srcRes = pureValue nextId srcExpr
@@ -726,3 +759,98 @@ planMutatesAfterFreeze target = go
       go b || (planFreezesArray target b && planMutatesArray target b)
     Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
     _ -> false
+
+data CapHint
+  = CapForDiff TcoExpr TcoExpr
+  | CapSumLens (Array TcoExpr)
+
+-- Infer a safe, memory-bounded initial capacity hint for `NewArray` when its
+-- body immediately populates the slice via a counted `For lo hi` with an
+-- unconditional push or a `While` loop bounded by `Array.length` of existing
+-- arrays already in scope at `NewArray`.
+inferInitialCapacity :: Level -> Plan -> Maybe CapHint
+inferInitialCapacity arrLvl = go (Set.singleton arrLvl) Map.empty Set.empty
+  where
+  usesAny :: Set.Set Level -> TcoExpr -> Boolean
+  usesAny forbidden (TcoExpr _ syn) = case syn of
+    Local _ l -> Set.member l forbidden
+    _ -> Syn.anySyntaxChild (usesAny forbidden) syn
+
+  isArrayLenExpr :: TcoExpr -> Boolean
+  isArrayLenExpr e = case unwrapTcoExpr e of
+    PrimOp (Op1 OpArrayLength _) -> true
+    _ -> case arguments "Data.Array" "length" e of
+      Just [ _ ] -> true
+      _ -> false
+
+  isZeroIntExpr :: TcoExpr -> Boolean
+  isZeroIntExpr e = case unwrapTcoExpr e of
+    Lit (LitInt 0) -> true
+    _ -> false
+
+  unconditionallyPushes :: Plan -> Boolean
+  unconditionallyPushes = case _ of
+    Push l _ -> l == arrLvl
+    Bind _ _ a b -> unconditionallyPushes a || unconditionallyPushes b
+    LetValue _ _ _ b -> unconditionallyPushes b
+    NewRef _ _ b -> unconditionallyPushes b
+    NewArray _ _ b -> unconditionallyPushes b
+    ThawArray _ _ _ _ b -> unconditionallyPushes b
+    _ -> false
+
+  matchWhileCond :: Map.Map Level TcoExpr -> Set.Set Level -> Plan -> Maybe (Array TcoExpr)
+  matchWhileCond lenMap zeroRefs = walkCond Map.empty
+    where
+    walkCond readMap = case _ of
+      Bind _ vLvl (ReadRef refLvl) rest -> walkCond (Map.insert vLvl refLvl readMap) rest
+      LetValue _ _ _ rest -> walkCond readMap rest
+      Pure condExpr -> extractBounds readMap condExpr
+      _ -> Nothing
+
+    extractBounds readMap e = case unwrapTcoExpr e of
+      PrimOp (Op2 OpBooleanOr c1 c2) -> do
+        l1 <- matchRefLtLen readMap c1
+        l2 <- matchRefLtLen readMap c2
+        pure [ l1, l2 ]
+      _ -> map (\l -> [ l ]) (matchRefLtLen readMap e)
+
+    matchRefLtLen readMap e = case unwrapTcoExpr e of
+      PrimOp (Op2 (OpIntOrd OpLt) lhs rhs) -> do
+        rLvl <- case unwrapTcoExpr lhs of
+          Local _ vLvl -> Map.lookup vLvl readMap
+          _ -> Nothing
+        guard (Set.member rLvl zeroRefs)
+        case unwrapTcoExpr rhs of
+          Local _ lenLvl -> Map.lookup lenLvl lenMap
+          _ -> Nothing
+      _ -> Nothing
+
+  go :: Set.Set Level -> Map.Map Level TcoExpr -> Set.Set Level -> Plan -> Maybe CapHint
+  go boundInside lenMap zeroRefs = case _ of
+    LetValue _ lvl rhs rest ->
+      let
+        lenMap' =
+          if isArrayLenExpr rhs && not (usesAny boundInside rhs) then Map.insert lvl rhs lenMap
+          else lenMap
+      in go (Set.insert lvl boundInside) lenMap' zeroRefs rest
+    NewRef lvl initVal rest ->
+      let
+        zeroRefs' = if isZeroIntExpr initVal then Set.insert lvl zeroRefs else zeroRefs
+      in go (Set.insert lvl boundInside) lenMap zeroRefs' rest
+    Bind _ _ (For lo hi _ _ step) _ ->
+      if not (usesAny boundInside lo) && not (usesAny boundInside hi) && unconditionallyPushes step then
+        Just (CapForDiff lo hi)
+      else Nothing
+    For lo hi _ _ step ->
+      if not (usesAny boundInside lo) && not (usesAny boundInside hi) && unconditionallyPushes step then
+        Just (CapForDiff lo hi)
+      else Nothing
+    Bind _ _ (While cond loopBody) _ ->
+      if planPushesTo arrLvl loopBody then
+        CapSumLens <$> matchWhileCond lenMap zeroRefs cond
+      else Nothing
+    While cond loopBody ->
+      if planPushesTo arrLvl loopBody then
+        CapSumLens <$> matchWhileCond lenMap zeroRefs cond
+      else Nothing
+    _ -> Nothing
