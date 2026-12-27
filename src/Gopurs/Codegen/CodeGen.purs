@@ -113,6 +113,7 @@ import Gopurs.Opt.Calls.ReboxOpt as ReboxOpt
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
 import Gopurs.Opt.Fusion.SliceProducerFusion as SliceProducerFusion
 import Gopurs.Opt.Linear.STArrayLoops as STArrayLoops
+import Gopurs.Opt.Linear.LocalSTArrays as LocalSTArrays
 import Gopurs.Opt.Linear.LocalSTRefs as LocalSTRefs
 import Gopurs.Ast.GoImports (collectImports)
 import Gopurs.Codegen.ExprAnalysis (getExprType, isEffectNode)
@@ -411,6 +412,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen (has DeclFeatures.bitSTRef) LocalSTRefs.optimizeDecls
               # runWhen (has DeclFeatures.bitSTArray && has DeclFeatures.bitJoinWith) (STStringBuilderFusion.optimizeDecls modNameStr)
               # runWhen (has DeclFeatures.bitFromCodePointArray) (STCodePointBuilderFusion.optimizeDecls modNameStr)
+              # runWhen (hasAny (DeclFeatures.bitSTArray .|. DeclFeatures.bitNativeArray)) LocalSTArrays.optimizeDecls
           swRes =
             if hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith) then
               StringWriterSpec.optimizeDeclsWith modNameStr externalWriters preWriterDecls
