@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import * as Map from "../../../output/Data.Map/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import * as Ref from "../../../output/Effect.Ref/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import * as STArray from "../../../output/Gopurs.Intrinsics.ArrayOps.STArray/index.js";
+import * as PrivateSTRegions from "../../../output/Gopurs.Opt.Linear.PrivateSTRegions/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
+import { withReboxFields } from "../../harness/codegen-metadata.mjs";
+
+const te = (syn) => new TcoExpr({}, syn);
+const tloc = (name, lvl) => te(new S.Local(name ? new Just(name) : Nothing.value, lvl));
+const tqvar = (m, n) => te(new S.Var(new C.Qualified(new Just(m), n)));
+
+const mkCtx = (expectedGo) => ({
+  metadata: withReboxFields({
+    pointerAdtPaths: Map.empty,
+    pointerAdtNodes: emptySet,
+    pointerAdtLeaves: emptySet,
+    enumAdts: emptySet,
+    enumCtors: emptySet,
+    elidedCtors: emptySet,
+    ctorTypes: Map.empty,
+    classDeclsFields: Map.empty,
+    globalTypes: Map.empty,
+    globalFunctions: Map.empty,
+    ffiFunctions: Map.empty,
+  }),
+  codegenStateRef: Ref.new({
+    declarations: [],
+    globalId: 0,
+    reboxPairs: emptySet,
+    recordUnboxers: Map.empty,
+    recordBoxers: Map.empty,
+  })(),
+  depth: 0,
+  modNameStr: "Wave6DProbe",
+  recVars: [],
+  moduleFunctions: Map.empty,
+  liftedLocals: Map.empty,
+  inlineLoops: Map.empty,
+  directEffects: Map.empty,
+  bound: Map.empty,
+  localExprTypes: Map.empty,
+  tcoIdent: Nothing.value,
+  loopCtx: [],
+  options: { isTail: false, inEffectBlock: true },
+  mbExpectedExprType: Nothing.value,
+  mbExpectedGoType: expectedGo ? new Just(expectedGo) : Nothing.value,
+});
+
+test("Wave 6D-A: PrivateSTRegions types NewArray across Int, Number, String, Boolean, and Record with zero-copy terminal unsafeFreeze and defensive copy on post-freeze mutation", () => {
+  const recGo = new Go.TypeRecord([new Tuple("k", Go.TypeString.value), new Tuple("v", Go.TypeInt64.value)]);
+  const cases = [
+    { label: "Int", elemGo: Go.TypeInt64.value, lit: te(new S.Lit(new C.LitInt(7))), goExpr: new Go.GoInt(7) },
+    { label: "Number", elemGo: Go.TypeFloat64.value, lit: te(new S.Lit(new C.LitNumber(-0.0))), goExpr: Go.rawGo("float64(1.5)") },
+    { label: "String", elemGo: Go.TypeString.value, lit: te(new S.Lit(new C.LitString("hi"))), goExpr: new Go.GoString("hi") },
+    { label: "Boolean", elemGo: Go.TypeBool.value, lit: te(new S.Lit(new C.LitBoolean(true))), goExpr: Go.rawGo("true") },
+    { label: "Record", elemGo: recGo, lit: tloc("rec", 99), goExpr: Go.rawGo("rec_99") },
+  ];
+
+  for (const tc of cases) {
+    const tr = (_c) => (nextId) => (_node) => ({
+      stmts: StmtEmpty.value,
+      expr: tc.goExpr,
+      exprType: tc.elemGo,
+      nextId,
+    });
+    const ctx = mkCtx(new Go.TypeNativeArray(tc.elemGo));
+
+    // Terminal unsafeFreeze: new -> push -> unsafeFreeze
+    const terminalAction = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        tqvar("Data.Array.ST", "new"),
+        te(
+          new S.EffectBind(
+            Nothing.value,
+            2,
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pushImpl"), [tc.lit, tloc("arr", 1)])),
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+          ),
+        ),
+      ),
+    );
+    const resTerm = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([terminalAction]);
+    assert.ok(resTerm instanceof Just, `${tc.label}: terminal PrivateSTRegions should emit`);
+    const codeTerm =
+      flattenStmts(resTerm.value0.stmts).map(printGoExpr).join("\n") + "\nRET=" + printGoExpr(resTerm.value0.expr);
+    assert.match(codeTerm, /EmptySlice\[/, `${tc.label}: should allocate typed EmptySlice`);
+    assert.doesNotMatch(codeTerm, /CopySlice/, `${tc.label}: terminal unsafeFreeze must be zero-copy`);
+    assert.doesNotMatch(codeTerm, /\[\]gopurs_runtime\.Value/, `${tc.label}: must not fall back to []Value`);
+
+    // Post-freeze mutation: new -> push -> snap <- unsafeFreeze -> push -> pure snap (MUST CopySlice!)
+    const mutAfterAction = te(
+      new S.EffectBind(
+        new Just("arr"),
+        1,
+        tqvar("Data.Array.ST", "new"),
+        te(
+          new S.EffectBind(
+            Nothing.value,
+            2,
+            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pushImpl"), [tc.lit, tloc("arr", 1)])),
+            te(
+              new S.EffectBind(
+                new Just("snap"),
+                3,
+                te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
+                te(
+                  new S.EffectBind(
+                    Nothing.value,
+                    4,
+                    te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pushImpl"), [tc.lit, tloc("arr", 1)])),
+                    te(new S.EffectPure(tloc("snap", 3))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const resMut = PrivateSTRegions.emit(tr)(ctx)(1)(tqvar("Control.Monad.ST.Internal", "run"))([mutAfterAction]);
+    assert.ok(resMut instanceof Just, `${tc.label}: post-freeze mutation PrivateSTRegions should emit`);
+    const codeMut = flattenStmts(resMut.value0.stmts).map(printGoExpr).join("\n");
+    assert.match(codeMut, /CopySlice\[/, `${tc.label}: mutation after freeze must emit defensive CopySlice`);
+  }
+});
+
+test("Wave 6D-A: emitSTUnsafeThaw dispatches typed Go slices directly without boxing and runtime helpers pass go test -race", () => {
+  const ctx = mkCtx(null);
+  const trFor = (goTy) => (_c) => (nextId) => (_node) => ({
+    stmts: StmtEmpty.value,
+    expr: new Go.GoVar("xs"),
+    exprType: new Go.TypeNativeArray(goTy),
+    nextId,
+  });
+
+  const checks = [
+    [Go.TypeInt64.value, "STArrayUnsafeThawInts"],
+    [Go.TypeFloat64.value, "STArrayUnsafeThawFloats"],
+    [Go.TypeBool.value, "STArrayUnsafeThawBools"],
+    [Go.TypeString.value, "STArrayUnsafeThawStrings"],
+    [new Go.TypeRecord([new Tuple("a", Go.TypeInt64.value)]), "STArrayUnsafeThawTyped"],
+  ];
+  for (const [elemTy, expectedFn] of checks) {
+    const res = STArray.emitEffectST(trFor(elemTy))(ctx)(1)(tqvar("Data.Array.ST", "unsafeThawImpl"))([tloc("xs", 1)]);
+    assert.ok(res instanceof Just, `${expectedFn}: unsafeThawImpl should lower`);
+    const printed = printGoExpr(res.value0.expr);
+    assert.match(printed, new RegExp(expectedFn), `expected ${expectedFn}, got ${printed}`);
+  }
+
+  // Live Go -race execution of STArrayUnsafeThaw* + UnboxIntArraySlice + EmptySlice/CopySlice/Zero
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-wave6da-"));
+  try {
+    writeFileSync(join(dir, "go.mod"), "module wave6da\n\ngo 1.24\n");
+    writeFileSync(join(dir, "runtime.go"), runtimeGoCode);
+    writeFileSync(
+      join(dir, "wave6da_test.go"),
+      `package gopurs_runtime
+
+import (
+	"math"
+	"testing"
+)
+
+func TestWave6DAHelpers(t *testing.T) {
+	// 1. STArrayUnsafeThawBools protects spare cap and stays bool-backed
+	backing := make([]bool, 2, 8)
+	backing[0], backing[1] = true, false
+	backing[:3][2] = true
+	stB := STArrayUnsafeThawBools(backing[:2])
+	STArrayPushBool(stB, false)
+	if !backing[:3][2] {
+		t.Fatal("STArrayUnsafeThawBools overwrote spare capacity beyond slice len")
+	}
+	// 2. STArrayUnsafeThawFloats preserves NaN, -0.0, +/-Inf
+	fs := []float64{math.Copysign(0, -1), math.NaN(), math.Inf(1), math.Inf(-1)}
+	stF := STArrayUnsafeThawFloats(fs)
+	fr := STArrayUnsafeFreeze(stF)
+	outF := Float64Slice(fr)
+	if !math.Signbit(outF[0]) || !math.IsNaN(outF[1]) || !math.IsInf(outF[2], 1) || !math.IsInf(outF[3], -1) {
+		t.Fatalf("float edge cases not preserved: %v", outF)
+	}
+	// 3. STArrayUnsafeThawStrings and STArrayUnsafeThawInts
+	stS := STArrayUnsafeThawStrings([]string{"a", "b"})
+	if STArrayLength(stS) != 2 {
+		t.Fatalf("unexpected string len %d", STArrayLength(stS))
+	}
+	stI := STArrayUnsafeThawInts([]int64{10, 20, 30})
+	if STArrayLength(stI) != 3 {
+		t.Fatalf("unexpected int len %d", STArrayLength(stI))
+	}
+	// 4. UnboxIntArraySlice across TypeByteArray, TypeInt32Array, TypeIntArray, TypeArray
+	bSlice := UnboxIntArraySlice(1, 3, ByteArray([]byte{5, 6, 7, 8}))
+	if len(bSlice) != 2 || bSlice[0] != 6 || bSlice[1] != 7 {
+		t.Fatalf("byte slice mismatch: %v", bSlice)
+	}
+	i32Slice := UnboxIntArraySlice(1, 4, Int32Array([]int32{-1, 100, 200, 300}))
+	if len(i32Slice) != 3 || i32Slice[0] != 100 || i32Slice[2] != 300 {
+		t.Fatalf("int32 slice mismatch: %v", i32Slice)
+	}
+	i64Slice := UnboxIntArraySlice(0, 2, IntArrayRaw([]int64{9, 8, 7}))
+	if len(i64Slice) != 2 || i64Slice[0] != 9 || i64Slice[1] != 8 {
+		t.Fatalf("int64 slice mismatch: %v", i64Slice)
+	}
+	// 5. EmptySlice / CopySlice / Zero on struct type
+	type rec struct { K string; V int64 }
+	s := EmptySlice[rec]()
+	s = append(s, rec{"x", 1})
+	cp := CopySlice(s)
+	s[0].V = 99
+	if cp[0].V != 1 {
+		t.Fatalf("CopySlice aliased source: %v", cp)
+	}
+	z := Zero[rec]()
+	if z.K != "" || z.V != 0 {
+		t.Fatalf("Zero mismatch: %v", z)
+	}
+}
+`,
+    );
+    const res = spawnSync("go", ["test", "-race", "-count=1", "."], {
+      cwd: dir,
+      env: { ...process.env, GOMAXPROCS: "2" },
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, `go test failed:\n${res.stdout}\n${res.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

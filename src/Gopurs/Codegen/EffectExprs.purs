@@ -212,13 +212,17 @@ inferSTArrayExprType :: ExprContext -> TcoExpr -> GoExpr -> Maybe ExprType
 inferSTArrayExprType context realBinding goExpr = case goExpr of
   GoCall (GoSelector (GoVar "gopurs_runtime") fnName) _ -> case fnName of
     "STArrayThawInts" -> Just (stArrayOf Int)
+    "STArrayUnsafeThawInts" -> Just (stArrayOf Int)
     "STArrayReplicateInt" -> Just (stArrayOf Int)
     "STArrayRangeInt" -> Just (stArrayOf Int)
     "STArrayThawFloats" -> Just (stArrayOf Number)
+    "STArrayUnsafeThawFloats" -> Just (stArrayOf Number)
     "STArrayReplicateFloat" -> Just (stArrayOf Number)
     "STArrayThawBools" -> Just (stArrayOf Boolean)
+    "STArrayUnsafeThawBools" -> Just (stArrayOf Boolean)
     "STArrayReplicateBool" -> Just (stArrayOf Boolean)
     "STArrayThawStrings" -> Just (stArrayOf String)
+    "STArrayUnsafeThawStrings" -> Just (stArrayOf String)
     "STArrayReplicateString" -> Just (stArrayOf String)
     "STArrayClone" -> case unwrapTcoExpr realBinding of
       UncurriedEffectApp _ [ arrArg ] -> case unwrapTcoExpr arrArg of
@@ -229,7 +233,7 @@ inferSTArrayExprType context realBinding goExpr = case goExpr of
     "STArrayThaw" -> inferFromThawArg realBinding
     _ -> Nothing
   GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") fnName) _) _
-    | fnName == "STArrayThawTyped" || fnName == "STArrayReplicateTyped" ->
+    | fnName == "STArrayThawTyped" || fnName == "STArrayUnsafeThawTyped" || fnName == "STArrayReplicateTyped" ->
         inferFromThawArg realBinding
   _ -> Nothing
   where

@@ -9,17 +9,19 @@ import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), snd)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, isEffectNode, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalBinding, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
+import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn as CF
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(Abs, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Fail, Let, Lit, Local, PrimEffect, UncurriedEffectApp, Var), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
 data Handle = RefHandle | ArrayHandle
@@ -35,7 +37,7 @@ data Plan
   | Bind (Maybe Ident) Level Plan Plan
   | LetValue (Maybe Ident) Level TcoExpr Plan
   | NewRef Level TcoExpr Plan
-  | NewArray Level Plan
+  | NewArray Level ExprType Plan
   | ReadRef Level
   | WriteRef Level TcoExpr
   | Push Level TcoExpr
@@ -44,7 +46,7 @@ data Plan
   | ArrayPoke Level TcoExpr TcoExpr
   | ArrayPartialPeek Level TcoExpr
   | ArrayPartialPoke Level TcoExpr TcoExpr
-  | Freeze Level
+  | Freeze Level Boolean
   | While Plan Plan
   | For TcoExpr TcoExpr (Maybe Ident) Level Plan
   | Branches (Array (Tuple TcoExpr Plan)) Plan
@@ -63,7 +65,11 @@ emit translate context nextId fn args = do
     [ action ] -> Just action
     _ -> Nothing
   plan <- checked action
-  pure (generate translate (childContext context Nothing) Map.empty nextId plan)
+  let
+    outerRetGo = case context.mbExpectedGoType of
+      Just gt -> Just gt
+      Nothing -> map (goTypeOf context.metadata context.modNameStr) context.mbExpectedExprType
+  pure (generate translate outerRetGo (childContext context Nothing) Map.empty nextId plan)
 
 checked :: TcoExpr -> Maybe Plan
 checked action = do
@@ -88,7 +94,7 @@ inspect scope expression = case unwrapTcoExpr expression of
       Just (Just initial) -> do
         guard (independent scope initial)
         NewRef level initial <$> inspect (Map.insert level RefHandle scope) body
-      Just Nothing -> NewArray level <$> inspect (Map.insert level ArrayHandle scope) body
+      Just Nothing -> NewArray level (getExprType value) <$> inspect (Map.insert level ArrayHandle scope) body
       Nothing -> Bind ident level <$> inspect scope value <*> inspect scope body
   Let ident level value body -> do
     guard (not (Map.member level scope) && independent scope value)
@@ -140,7 +146,10 @@ inspect scope expression = case unwrapTcoExpr expression of
         Nothing -> Opaque expression <$ guard (independent scope expression)
     _ -> Nothing
   UncurriedEffectApp fn args | named "Data.Array.ST" "unsafeFreezeImpl" fn -> case args of
-    [ array ] -> Freeze <$> handle scope ArrayHandle array
+    [ array ] -> (\lvl -> Freeze lvl true) <$> handle scope ArrayHandle array
+    _ -> Nothing
+  UncurriedEffectApp fn args | named "Data.Array.ST" "freezeImpl" fn -> case args of
+    [ array ] -> (\lvl -> Freeze lvl false) <$> handle scope ArrayHandle array
     _ -> Nothing
   _ | Just args <- arguments "Control.Monad.ST.Internal" "while" expression -> case args of
     [ condition, body ] -> do
@@ -250,7 +259,7 @@ isCanonicalNothing expr = case unwrapTcoExpr expr of
 allocates :: Plan -> Boolean
 allocates = case _ of
   NewRef _ _ _ -> true
-  NewArray _ _ -> true
+  NewArray _ _ _ -> true
   Bind _ _ a b -> allocates a || allocates b
   LetValue _ _ _ b -> allocates b
   While a b -> allocates a || allocates b
@@ -258,16 +267,17 @@ allocates = case _ of
   Branches bs def -> any (\(Tuple _ body) -> allocates body) bs || allocates def
   _ -> false
 
-type Locals = Map.Map Level LocalBinding
+type LocalCell = { name :: String, goType :: GoType, terminalUnsafeFreeze :: Boolean }
+type Locals = Map.Map Level LocalCell
 
-generate :: TranslateExpr -> ExprContext -> Locals -> Int -> Plan -> ExprResult
-generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
+generate :: TranslateExpr -> Maybe GoType -> ExprContext -> Locals -> Int -> Plan -> ExprResult
+generate translate outerRetGo context@{ codegenStateRef, modNameStr } locals nextId plan =
   let
     pureValue = translate (childContext context Nothing)
     boxed result = boxGoExpr codegenStateRef modNameStr result.expr result.exprType
     cell level = case Map.lookup level locals of
       Just value -> value
-      Nothing -> { name: "__invalid_private_st_cell", goType: TypeValue }
+      Nothing -> { name: "__invalid_private_st_cell", goType: TypeValue, terminalUnsafeFreeze: false }
     unit = { stmts: StmtEmpty, expr: rawGo "gopurs_runtime.Value{}", exprType: TypeValue, nextId }
     localResult level = let value = cell level
       in { stmts: StmtEmpty, expr: GoVar value.name, exprType: value.goType, nextId }
@@ -275,7 +285,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
       let
         name = "__st_value" <> show result.nextId
         bound = Map.insert (localId ident level) { name, goType: result.exprType } context.bound
-        rest = generate translate (context { bound = bound }) locals (result.nextId + 1) body
+        rest = generate translate outerRetGo (context { bound = bound }) locals (result.nextId + 1) body
       in rest { stmts = result.stmts <> StmtLeaf (GoAssign name (scalarBinding result.exprType result.expr)) <> rest.stmts }
   in case plan of
     Pure expression -> pureValue nextId expression
@@ -292,7 +302,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
         else
           let result = translate (context { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId expression
           in result { expr = executeIfOpaque expression (boxed result), exprType = TypeValue }
-    Bind ident level value body -> continue ident level (generate translate context locals nextId value) body
+    Bind ident level value body -> continue ident level (generate translate Nothing context locals nextId value) body
     LetValue ident level value body -> continue ident level (pureValue nextId value) body
     NewRef level initial body ->
       let
@@ -311,13 +321,18 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
         value = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType ty
         -- Native scalar literals need an explicit Go type at their binding.
         initialValue = scalarBinding ty value
-        rest = generate translate context (Map.insert level { name, goType: ty } locals) (result.nextId + 1) body
+        rest = generate translate outerRetGo context (Map.insert level { name, goType: ty, terminalUnsafeFreeze: false } locals) (result.nextId + 1) body
       in rest { stmts = result.stmts <> StmtLeaf (GoAssign name initialValue) <> rest.stmts }
-    NewArray level body ->
+    NewArray level arrExprTy body ->
       let
+        elemTy = inferArrayElemType context outerRetGo level arrExprTy body
         name = "__st_array" <> show nextId
-        rest = generate translate context (Map.insert level { name, goType: TypeNativeArray TypeValue } locals) (nextId + 1) body
-      in rest { stmts = StmtLeaf (GoAssign name (rawGo "[]gopurs_runtime.Value{}")) <> rest.stmts }
+        initExpr =
+          if elemTy == TypeValue then rawGo "[]gopurs_runtime.Value{}"
+          else GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "EmptySlice") [ elemTy ]) []
+        canZeroCopyFreeze = not (planMutatesAfterFreeze level body)
+        rest = generate translate outerRetGo context (Map.insert level { name, goType: TypeNativeArray elemTy, terminalUnsafeFreeze: canZeroCopyFreeze } locals) (nextId + 1) body
+      in rest { stmts = StmtLeaf (GoAssign name initExpr) <> rest.stmts }
     ReadRef level -> localResult level
     WriteRef level expression ->
       let target = cell level
@@ -331,9 +346,14 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
          , expr: GoVar target.name, exprType: target.goType, nextId: result.nextId }
     Push level expression ->
       let target = cell level
-          result = pureValue nextId expression
+          elemTy = arrayElemOf target.goType
+          pushCtx =
+            if elemTy == TypeValue then childContext context Nothing
+            else (childContext context Nothing) { mbExpectedGoType = Just elemTy }
+          result = translate pushCtx nextId expression
+          elemExpr = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType elemTy
       in { stmts: result.stmts <> StmtLeaf (GoMutate target.name
-            (GoCall (GoVar "append") [ GoVar target.name, boxed result ]))
+            (GoCall (GoVar "append") [ GoVar target.name, elemExpr ]))
          , expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar target.name ] ]
          , exprType: TypeInt64, nextId: result.nextId }
     ArrayLen level ->
@@ -343,26 +363,31 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
          , exprType: TypeInt64, nextId }
     ArrayPeek level idxExpr ->
       let target = cell level
+          elemTy = arrayElemOf target.goType
           rIdx = pureValue nextId idxExpr
           idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
           sfx = show rIdx.nextId
           idxVar = "__st_pk_i" <> sfx
           resVar = "__st_pk_r" <> sfx
-          maybeTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
-          tyStr = goTypeToStr maybeTy
+          maybeTy = TypeStructValue "Data.Maybe.Maybe" [ elemTy, TypeBool ]
       in { stmts: rIdx.stmts
              <> StmtLeaf (GoAssign idxVar idxInt)
-             <> StmtLeaf (rawGo ("var " <> resVar <> " " <> tyStr))
+             <> StmtLeaf (GoAssign resVar (GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Zero") [ maybeTy ]) []))
              <> StmtLeaf (GoIfElse
                   (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> target.name <> "))"))
-                  [ GoMutate resVar (rawGo (tyStr <> "{" <> target.name <> "[" <> idxVar <> "], true}")) ]
+                  [ GoMutate resVar (GoStructValue "Data.Maybe.Maybe" [ elemTy, TypeBool ] [ GoIndex (GoVar target.name) (GoVar idxVar), rawGo "true" ]) ]
                   [])
          , expr: GoVar resVar, exprType: maybeTy, nextId: rIdx.nextId + 1 }
     ArrayPoke level idxExpr valExpr ->
       let target = cell level
+          elemTy = arrayElemOf target.goType
           rIdx = pureValue nextId idxExpr
-          rVal = pureValue rIdx.nextId valExpr
+          valCtx =
+            if elemTy == TypeValue then childContext context Nothing
+            else (childContext context Nothing) { mbExpectedGoType = Just elemTy }
+          rVal = translate valCtx rIdx.nextId valExpr
           idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+          valCoerced = coerceGoExpr codegenStateRef modNameStr rVal.expr rVal.exprType elemTy
           sfx = show rVal.nextId
           idxVar = "__st_po_i" <> sfx
           okVar = "__st_po_ok" <> sfx
@@ -371,40 +396,46 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
              <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
              <> StmtLeaf (GoIfElse
                   (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> target.name <> "))"))
-                  [ GoMutate (target.name <> "[" <> idxVar <> "]") (boxed rVal)
+                  [ GoMutate (target.name <> "[" <> idxVar <> "]") valCoerced
                   , GoMutate okVar (rawGo "true")
                   ]
                   [])
          , expr: GoVar okVar, exprType: TypeBool, nextId: rVal.nextId + 1 }
     ArrayPartialPeek level idxExpr ->
       let target = cell level
+          elemTy = arrayElemOf target.goType
           rIdx = pureValue nextId idxExpr
           idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
       in { stmts: rIdx.stmts
          , expr: GoIndex (GoVar target.name) idxInt
-         , exprType: TypeValue, nextId: rIdx.nextId }
+         , exprType: elemTy, nextId: rIdx.nextId }
     ArrayPartialPoke level idxExpr valExpr ->
       let target = cell level
+          elemTy = arrayElemOf target.goType
           rIdx = pureValue nextId idxExpr
-          rVal = pureValue rIdx.nextId valExpr
+          valCtx =
+            if elemTy == TypeValue then childContext context Nothing
+            else (childContext context Nothing) { mbExpectedGoType = Just elemTy }
+          rVal = translate valCtx rIdx.nextId valExpr
           idxInt = coerceGoExpr codegenStateRef modNameStr rIdx.expr rIdx.exprType TypeInt64
+          valCoerced = coerceGoExpr codegenStateRef modNameStr rVal.expr rVal.exprType elemTy
           sfx = show rVal.nextId
           idxVar = "__st_ppo_i" <> sfx
       in unit
            { stmts = rIdx.stmts <> rVal.stmts
                <> StmtLeaf (GoAssign idxVar idxInt)
-               <> StmtLeaf (GoMutate (target.name <> "[" <> idxVar <> "]") (boxed rVal))
+               <> StmtLeaf (GoMutate (target.name <> "[" <> idxVar <> "]") valCoerced)
            , nextId = rVal.nextId + 1
            }
-    Freeze level ->
+    Freeze level isUnsafe ->
       let target = cell level
-          name = "__st_frozen" <> show nextId
-      -- The ordinary bridge returns a snapshot. Keep that guarantee even when
-      -- the admitted ST program continues pushing after this publication.
-      in { stmts: StmtLeaf (GoAssign name (GoCall (GoVar "make")
-              [ rawGo "[]gopurs_runtime.Value", GoCall (GoVar "len") [ GoVar target.name ] ]))
-              <> StmtLeaf (GoCall (GoVar "copy") [ GoVar name, GoVar target.name ])
-         , expr: GoVar name, exprType: TypeNativeArray TypeValue, nextId: nextId + 1 }
+          elemTy = arrayElemOf target.goType
+      in if isUnsafe && target.terminalUnsafeFreeze then
+        { stmts: StmtEmpty, expr: GoVar target.name, exprType: TypeNativeArray elemTy, nextId }
+      else
+        let name = "__st_frozen" <> show nextId
+        in { stmts: StmtLeaf (GoAssign name (GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "CopySlice") [ elemTy ]) [ GoVar target.name ]))
+           , expr: GoVar name, exprType: TypeNativeArray elemTy, nextId: nextId + 1 }
     While condition body ->
       let
         -- Atomic opaque actions are values prepared before while is called.
@@ -418,7 +449,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
                , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
                    [ GoVar name, rawGo "gopurs_runtime.Value{}" ]
                , exprType: TypeValue, nextId: result.nextId + 1 } }
-        prepare start stepAction = { before: StmtEmpty, result: generate translate context locals start stepAction }
+        prepare start stepAction = { before: StmtEmpty, result: generate translate Nothing context locals start stepAction }
         testPlan = prepare nextId condition
         bodyPlan = prepare testPlan.result.nextId body
         test = testPlan.result
@@ -439,7 +470,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
         hiVar = "__st_for_hi" <> sfx
         idxVar = "__st_for_i" <> sfx
         stepCtx = context { bound = Map.insert (localId mbI iLvl) { name: idxVar, goType: TypeInt64 } context.bound }
-        rStep = generate translate stepCtx locals (rHi.nextId + 1) body
+        rStep = generate translate Nothing stepCtx locals (rHi.nextId + 1) body
         hdr = idxVar <> " := " <> loVar <> "; " <> idxVar <> " < " <> hiVar <> "; " <> idxVar <> "++"
         loopStmts = flattenStmts rStep.stmts <> [ GoMutate "_" rStep.expr ]
       in unit
@@ -452,10 +483,10 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
     Branches branches def ->
       let
         resultName = "__st_branch" <> show nextId
-        fallback = generate translate context locals (nextId + 1) def
+        fallback = generate translate outerRetGo context locals (nextId + 1) def
         addBranch acc (Tuple condition body) =
           let test = pureValue acc.nextId condition
-              action = generate translate context locals test.nextId body
+              action = generate translate outerRetGo context locals test.nextId body
               statements = flattenStmts test.stmts <> [ GoIfElse
                 (coerceGoExpr codegenStateRef modNameStr test.expr test.exprType TypeBool)
                 (flattenStmts action.stmts <> [ GoMutate resultName (boxed action) ]) acc.statements ]
@@ -471,3 +502,172 @@ scalarBinding TypeInt64 value = GoCall (GoVar "int64") [ value ]
 scalarBinding TypeFloat64 value = GoCall (GoVar "float64") [ value ]
 scalarBinding TypeUint32 value = GoCall (GoVar "uint32") [ value ]
 scalarBinding _ value = value
+
+arrayElemOf :: GoType -> GoType
+arrayElemOf (TypeNativeArray inner) = inner
+arrayElemOf _ = TypeValue
+
+hasGenericGoParam :: GoType -> Boolean
+hasGenericGoParam = case _ of
+  TypeGenericParam _ -> true
+  TypeRecord fields -> Array.any (hasGenericGoParam <<< snd) fields
+  TypeStructPointer { typeArgs } -> Array.any hasGenericGoParam typeArgs
+  TypePointer inner -> hasGenericGoParam inner
+  TypeNativeArray inner -> hasGenericGoParam inner
+  TypeFunc args ret -> hasGenericGoParam ret || Array.any hasGenericGoParam args
+  TypeResults results -> Array.any hasGenericGoParam results
+  TypeStructValue _ fields -> Array.any hasGenericGoParam fields
+  TypeChurchSum variants slots -> Array.any (hasGenericGoParam <<< snd) variants || Array.any hasGenericGoParam slots
+  _ -> false
+
+isConcreteSliceElem :: GoType -> Boolean
+isConcreteSliceElem = case _ of
+  TypeInt64 -> true
+  TypeFloat64 -> true
+  TypeString -> true
+  TypeBool -> true
+  TypeRecord fields -> not (Array.any (hasGenericGoParam <<< snd) fields)
+  TypeStructPointer sp -> not (Array.any hasGenericGoParam sp.typeArgs)
+  TypeNativeArray inner -> not (hasGenericGoParam inner)
+  _ -> false
+
+extractSTArrayElemExprType :: ExprType -> Maybe ExprType
+extractSTArrayElemExprType = case _ of
+  ADT "Control.Monad.ST.Internal.ST" _ [ _, inner ] -> extractSTArrayElemExprType inner
+  CF.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ [ _ ]) [ inner ] -> extractSTArrayElemExprType inner
+  CF.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, inner ] -> extractSTArrayElemExprType inner
+  ADT "Data.Array.ST.STArray" _ [ _, elem ] -> Just elem
+  CF.TypeApp (ADT "Data.Array.ST.STArray" _ [ _ ]) [ elem ] -> Just elem
+  CF.TypeApp (ADT "Data.Array.ST.STArray" _ []) [ _, elem ] -> Just elem
+  ForAll _ inner -> extractSTArrayElemExprType inner
+  ConstrainedType _ inner -> extractSTArrayElemExprType inner
+  _ -> Nothing
+
+inferArrayElemType :: ExprContext -> Maybe GoType -> Level -> ExprType -> Plan -> GoType
+inferArrayElemType context@{ metadata, modNameStr } outerRetGo targetLvl arrExprTy body =
+  let
+    toConcrete ty =
+      let gt = goTypeOf metadata modNameStr ty
+      in if isConcreteSliceElem gt then Just gt else Nothing
+    fromDecl = extractSTArrayElemExprType arrExprTy >>= toConcrete
+    fromOuterReturn =
+      if planReturnsFreeze targetLvl body then
+        case outerRetGo of
+          Just (TypeNativeArray inner) | isConcreteSliceElem inner -> Just inner
+          _ -> Nothing
+      else Nothing
+  in case fromDecl of
+    Just gt -> gt
+    Nothing -> case fromOuterReturn of
+      Just gt -> gt
+      Nothing ->
+        let
+          writeExprs = collectArrayWrites targetLvl body
+          writeTypes = Array.mapMaybe (inferExprGoType context) writeExprs
+        in case Array.head writeTypes of
+          Just first | Array.length writeTypes == Array.length writeExprs && Array.all (_ == first) writeTypes && isConcreteSliceElem first ->
+            first
+          _ -> TypeValue
+
+planReturnsFreeze :: Level -> Plan -> Boolean
+planReturnsFreeze target = go Map.empty
+  where
+  go frozenVars = case _ of
+    Freeze l _ -> l == target
+    Pure e -> case unwrapTcoExpr e of
+      Local _ l -> Map.member l frozenVars
+      _ -> false
+    Bind _ lvl (Freeze l _) body ->
+      go (if l == target then Map.insert lvl true frozenVars else frozenVars) body
+    Bind _ _ _ body -> go frozenVars body
+    LetValue _ _ _ body -> go frozenVars body
+    NewRef _ _ body -> go frozenVars body
+    NewArray _ _ body -> go frozenVars body
+    Branches bs def -> any (\(Tuple _ b) -> go frozenVars b) bs || go frozenVars def
+    _ -> false
+
+inferExprGoType :: ExprContext -> TcoExpr -> Maybe GoType
+inferExprGoType context@{ metadata, modNameStr } expr =
+  let
+    toConcrete ty = case ty of
+      Any -> Nothing
+      _ ->
+        let gt = goTypeOf metadata modNameStr ty
+        in if isConcreteSliceElem gt then Just gt else Nothing
+  in case toConcrete (getExprType expr) of
+    Just gt -> Just gt
+    Nothing -> case unwrapTcoExpr expr of
+      Lit (LitInt _) -> Just TypeInt64
+      Lit (LitNumber _) -> Just TypeFloat64
+      Lit (LitBoolean _) -> Just TypeBool
+      Lit (LitString _) -> Just TypeString
+      Local ident lvl ->
+        case Map.lookup (localId ident lvl) context.bound of
+          Just { goType } | isConcreteSliceElem goType -> Just goType
+          _ -> Map.lookup (localId ident lvl) context.localExprTypes >>= toConcrete
+      _ -> Nothing
+
+collectArrayWrites :: Level -> Plan -> Array TcoExpr
+collectArrayWrites target = go
+  where
+  go = case _ of
+    Push l e | l == target -> [ e ]
+    ArrayPoke l _ e | l == target -> [ e ]
+    ArrayPartialPoke l _ e | l == target -> [ e ]
+    Bind _ _ a b -> go a <> go b
+    LetValue _ _ _ b -> go b
+    NewRef _ _ b -> go b
+    NewArray _ _ b -> go b
+    While c b -> go c <> go b
+    For _ _ _ _ b -> go b
+    Branches bs def -> Array.concatMap (\(Tuple _ b) -> go b) bs <> go def
+    _ -> []
+
+planMutatesArray :: Level -> Plan -> Boolean
+planMutatesArray target = go
+  where
+  go = case _ of
+    Push l _ -> l == target
+    ArrayPoke l _ _ -> l == target
+    ArrayPartialPoke l _ _ -> l == target
+    Bind _ _ a b -> go a || go b
+    LetValue _ _ _ b -> go b
+    NewRef _ _ b -> go b
+    NewArray _ _ b -> go b
+    While c b -> go c || go b
+    For _ _ _ _ b -> go b
+    Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
+    _ -> false
+
+planFreezesArray :: Level -> Plan -> Boolean
+planFreezesArray target = go
+  where
+  go = case _ of
+    Freeze l _ -> l == target
+    Bind _ _ a b -> go a || go b
+    LetValue _ _ _ b -> go b
+    NewRef _ _ b -> go b
+    NewArray _ _ b -> go b
+    While c b -> go c || go b
+    For _ _ _ _ b -> go b
+    Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
+    _ -> false
+
+-- Conservative check: returns true if `target` can ever be mutated AFTER a
+-- `Freeze target _` (either sequentially in a `Bind`, or across iterations of
+-- an enclosing `While`/`For` loop that both freezes and mutates `target`).
+planMutatesAfterFreeze :: Level -> Plan -> Boolean
+planMutatesAfterFreeze target = go
+  where
+  go = case _ of
+    Bind _ _ a b ->
+      go a || go b || (planFreezesArray target a && planMutatesArray target b)
+    LetValue _ _ _ b -> go b
+    NewRef _ _ b -> go b
+    NewArray _ _ b -> go b
+    While c b ->
+      go c || go b || ((planFreezesArray target c || planFreezesArray target b) && (planMutatesArray target c || planMutatesArray target b))
+    For _ _ _ _ b ->
+      go b || (planFreezesArray target b && planMutatesArray target b)
+    Branches bs def -> any (\(Tuple _ b) -> go b) bs || go def
+    _ -> false

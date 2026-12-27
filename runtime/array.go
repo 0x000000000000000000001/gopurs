@@ -830,6 +830,51 @@ func widenInt32ToInt64Runtime(dst []int64, src []int32) {
 	}
 }
 
+// EmptySlice returns a typed nil slice without raw type strings in generated Go.
+func EmptySlice[T any]() []T {
+	return nil
+}
+
+// CopySlice returns a freshly allocated snapshot copy of xs.
+func CopySlice[T any](xs []T) []T {
+	if len(xs) == 0 {
+		return []T{}
+	}
+	out := make([]T, len(xs))
+	copy(out, xs)
+	return out
+}
+
+// Zero returns the zero value of T.
+func Zero[T any]() (z T) {
+	return
+}
+
+// UnboxIntArraySlice widens a bounded subslice of any integer/boxed array directly
+// into a single []int64 slice without allocating an intermediate sliced Value array.
+func UnboxIntArraySlice(start, end int64, arr Value) []int64 {
+	n := ArrayLength(arr)
+	s, e := normalizeSliceBounds(n, start, end)
+	if s >= e {
+		return make([]int64, 0)
+	}
+	out := make([]int64, e-s)
+	switch arr.Type {
+	case TypeByteArray:
+		widenByteToInt64Runtime(out, ByteSlice(arr)[s:e])
+	case TypeInt32Array:
+		widenInt32ToInt64Runtime(out, Int32Slice(arr)[s:e])
+	case TypeIntArray:
+		copy(out, Int64Slice(arr)[s:e])
+	default:
+		src := ValueSlice(arr)[s:e]
+		for i, v := range src {
+			out[i] = v.IntVal
+		}
+	}
+	return out
+}
+
 func UnboxIntArray(arr Value) []int64 {
 	if arr.Type == TypeByteArray {
 		if arr.UnsafePtr == nil {

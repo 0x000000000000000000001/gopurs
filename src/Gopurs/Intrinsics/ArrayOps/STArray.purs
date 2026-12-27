@@ -282,8 +282,21 @@ emitSTUnsafeThaw translate context@{ codegenStateRef, modNameStr } nextId xs =
           rh = translate (childContext context Nothing) rl.nextId hiArg
         in { stmts: rl.stmts <> rh.stmts, expr: GoCall (rtCall "STArrayRangeInt") [ asInt rl, asInt rh ], exprType: TypeValue, nextId: rh.nextId }
       Nothing ->
-        let r = translate (childContext context Nothing) nextId xs
-        in { stmts: r.stmts, expr: GoCall (rtCall "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
+        let
+          r = translate (childContext context Nothing) nextId xs
+          callExpr = case r.exprType of
+            TypeNativeArray TypeInt64 ->
+              GoCall (rtCall "STArrayUnsafeThawInts") [ r.expr ]
+            TypeNativeArray TypeFloat64 ->
+              GoCall (rtCall "STArrayUnsafeThawFloats") [ r.expr ]
+            TypeNativeArray TypeBool ->
+              GoCall (rtCall "STArrayUnsafeThawBools") [ r.expr ]
+            TypeNativeArray TypeString ->
+              GoCall (rtCall "STArrayUnsafeThawStrings") [ r.expr ]
+            TypeNativeArray elemGo | isTypedRecordGo elemGo ->
+              GoCall (GoTypeApply (rtCall "STArrayUnsafeThawTyped") [ elemGo ]) [ r.expr, boxElemFn context elemGo ]
+            _ -> GoCall (rtCall "STArrayUnsafeThaw") [ box r ]
+        in { stmts: r.stmts, expr: callExpr, exprType: TypeValue, nextId: r.nextId }
 
 emitSTThaw :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 emitSTThaw translate context@{ codegenStateRef, modNameStr } nextId xs =

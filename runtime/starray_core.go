@@ -315,6 +315,41 @@ func STArrayThawStrings(xs []string) Value {
 	return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
 }
 
+func STArrayUnsafeThawInts(xs []int64) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: xs[:len(xs):len(xs)]})
+}
+
+func STArrayUnsafeThawFloats(xs []float64) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: xs[:len(xs):len(xs)]})
+}
+
+func STArrayUnsafeThawBools(xs []bool) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	return wrapSTArray(&STArray{Kind: stArrayBools, Bools: xs[:len(xs):len(xs)]})
+}
+
+func STArrayUnsafeThawStrings(xs []string) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: xs[:len(xs):len(xs)]})
+}
+
+func STArrayUnsafeThawTyped[T any](xs []T, boxElem func(T) Value) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	return makeTypedSTArray(xs[:len(xs):len(xs)], boxElem)
+}
+
 func STArrayReplicateString(count int64, x string) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})
