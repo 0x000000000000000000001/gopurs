@@ -65,7 +65,7 @@ translateLet
   -> TcoExpr
   -> TcoExpr
   -> Maybe ExprResult
-translateLet executeNested translate context nextId actionIdent actionLevel binding body = case unwrapTcoExpr body of
+translateLet executeNested translate context nextId actionIdent actionLevel binding body = case unwrapDeferInEffectBlock context body of
   EffectBind resultIdent resultLevel action continuation -> do
     guard context.options.inEffectBlock
     case unwrapTcoExpr action of
@@ -509,7 +509,7 @@ canPeelToRepeatable modNameStr expr = case unwrapTcoExpr expr of
   canPeelLetToDefer e = case unwrapTcoExpr e of
     Let _ _ rhs body | not (isLambdaNode rhs) -> canPeelLetToDefer body
     EffectDefer _ -> true
-    _ -> false
+    _ -> isRepeatableSTAction modNameStr e
 
 -- Evaluate leading non-lambda `Let` bindings once before entering `ST.while` /
 -- `ST.until` (matching strict PureScript action-construction order) so the
@@ -556,7 +556,21 @@ isInertAction modNameStr expr = case unwrapTcoExpr expr of
     Just (VoidEffect inner) -> isInertAction modNameStr inner
     Just (ApplyFirstEffect a b) -> isInertAction modNameStr a && isInertAction modNameStr b
     Just (ApplySecondEffect a b) -> isInertAction modNameStr a && isInertAction modNameStr b
+    Just (STWhileEffect c b) -> isInertAction modNameStr c && isInertAction modNameStr b
+    Just (STUntilEffect b) -> isInertAction modNameStr b
+    Just (WhenEffect _ c a) -> isInertPure c && isInertAction modNameStr a
     _ -> false
+  where
+  isInertPure e = case unwrapTcoExpr e of
+    Local _ _ -> true
+    Var _ -> true
+    Lit _ -> true
+    _ -> false
+
+unwrapDeferInEffectBlock :: ExprContext -> TcoExpr -> BackendSyntax TcoExpr
+unwrapDeferInEffectBlock ctx expr = case unwrapTcoExpr expr of
+  EffectDefer inner | ctx.options.inEffectBlock -> unwrapTcoExpr inner
+  other -> other
 
 isRepeatableSTAction :: String -> TcoExpr -> Boolean
 isRepeatableSTAction modNameStr expr = case unwrapTcoExpr expr of

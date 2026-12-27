@@ -35,7 +35,7 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level, Pair(..))
 -- execute without thunk allocation or runtime Apply.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 emit translate context nextId expression = case unwrapTcoExpr expression of
-  EffectDefer inner | isEffectNode inner ->
+  EffectDefer inner | not (DirectEffects.isBareEffectDefer inner) && (isEffectNode inner || benefits context inner) ->
     Just (executeInnerEffect translate context nextId inner)
   Branch branches otherwise -> do
     guard (benefits context expression)
@@ -275,7 +275,7 @@ resolveTargetGoType context expression =
 
 benefits :: ExprContext -> TcoExpr -> Boolean
 benefits context expression = case unwrapTcoExpr expression of
-  EffectDefer inner -> isEffectNode inner
+  EffectDefer inner -> not (DirectEffects.isBareEffectDefer inner) && (isEffectNode inner || benefits context inner)
   Branch branches otherwise -> any (\(Pair _ body) -> benefits context body) branches || benefits context otherwise
   Let _ _ rhs body -> case unwrapTcoExpr body of
     EffectBind _ _ _ _ -> DirectEffects.isDirectCall context rhs || benefits context body

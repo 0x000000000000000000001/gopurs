@@ -764,3 +764,98 @@ test("STArray resolves record-field STArray element types across peek, Partial.p
     flattenStmts(popFlag.value0.stmts).map(printGoExpr).join("\n") + "\n" + printGoExpr(popFlag.value0.expr);
   assert.match(popFlagCode, /STArrayPopBoolMaybe/, "record-field Boolean STArray pop should use STArrayPopBoolMaybe");
 });
+
+test("Wave 6A: ResidualEffectBind collapses identity Let, inert PrimEffect/EffectDefer bindings, and ST.while binds while preserving Effect (Effect a) deferral", () => {
+  const mk = (s) => NeutralExpr(s);
+  const loc = (name, lvl) => mk(new S.Local(name ? new Just(name) : Nothing.value, lvl));
+  const qvar = (mod, name) => mk(new S.Var(new C.Qualified(new Just(mod), name)));
+  const app = (fn, args) => mk(new S.App(fn, args));
+  const runMod = (body) =>
+    ResidualEffectBind.optimize({
+      name: "Wave6AProbe",
+      bindings: [{ recursive: false, bindings: [new Tuple("probe", body)] }],
+    }).bindings[0].bindings[0].value1;
+
+  // 1. Identity Let (Let x = rhs in x) + PrimEffect EffectRefRead inside EffectBind + ST.while
+  const refVar = loc("ref", 1);
+  const condBind = mk(new S.EffectDefer(mk(new S.EffectBind(new Just("p"), 20, loc(null, 10), mk(new S.EffectPure(loc("p", 20)))))));
+  const bodyRead = mk(new S.PrimEffect(new S.EffectRefRead(refVar)));
+  const bodyBind = mk(new S.EffectDefer(mk(new S.EffectBind(new Just("x"), 21, loc(null, 11), mk(new S.EffectPure(loc("x", 21)))))));
+  const whileCall = app(qvar("Control.Monad.ST.Internal", "while"), [loc(null, 12), loc(null, 13)]);
+  const afterWhile = mk(new S.EffectDefer(mk(new S.EffectBind(Nothing.value, 22, loc(null, 14), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(7)))))))));
+  const expr1 = mk(
+    new S.Let(
+      Nothing.value,
+      10,
+      mk(new S.PrimEffect(new S.EffectRefRead(refVar))),
+      mk(
+        new S.Let(
+          Nothing.value,
+          11,
+          bodyRead,
+          mk(
+            new S.Let(
+              Nothing.value,
+              12,
+              condBind,
+              mk(
+                new S.Let(
+                  Nothing.value,
+                  13,
+                  bodyBind,
+                  mk(
+                    new S.Let(
+                      Nothing.value,
+                      14,
+                      whileCall,
+                      mk(new S.Let(Nothing.value, 15, afterWhile, loc(null, 15))),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  const out1 = runMod(expr1);
+  assert.ok(out1 instanceof S.EffectDefer, "expected outer EffectDefer after collapsing identity Let");
+  assert.ok(out1.value0 instanceof S.EffectBind, "expected ST.while collapsed directly into EffectBind");
+  const whileAct = out1.value0.value2;
+  assert.ok(whileAct instanceof S.App, "expected ST.while directly as EffectBind action");
+  const condArg = whileAct.value1[0];
+  assert.ok(condArg instanceof S.EffectDefer, "while cond should be direct EffectDefer");
+  assert.ok(condArg.value0 instanceof S.EffectBind, "while cond inner should be EffectBind");
+  assert.ok(
+    condArg.value0.value2 instanceof S.PrimEffect,
+    "while cond read ref should be collapsed directly into EffectBind action without Let closure",
+  );
+
+  // 2. Effect (Effect Int): returning a deferred inner action via EffectPure(EffectDefer ...) must NOT unwrap the inner EffectDefer
+  const innerAction = mk(new S.EffectDefer(mk(new S.PrimEffect(new S.EffectRefRead(refVar)))));
+  const nestedEff = mk(new S.EffectDefer(mk(new S.EffectPure(innerAction))));
+  const out2 = runMod(nestedEff);
+  assert.ok(out2 instanceof S.EffectDefer, "outer EffectDefer preserved");
+  assert.ok(out2.value0 instanceof S.EffectPure, "EffectPure preserved");
+  assert.ok(
+    out2.value0.value0 instanceof S.EffectDefer,
+    "inner deferred action inside EffectPure must stay deferred",
+  );
+
+  // 3. Non-inert operand in EffectRefWrite must NOT sink inside EffectDefer (preserves strict evaluation order)
+  const impureCall = app(qvar("External", "compute"), [mk(new S.Lit(new C.LitInt(1)))]);
+  const writeNonInert = mk(
+    new S.Let(
+      Nothing.value,
+      30,
+      mk(new S.PrimEffect(new S.EffectRefWrite(refVar, impureCall))),
+      mk(new S.EffectDefer(mk(new S.EffectBind(Nothing.value, 31, loc(null, 30), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(0))))))))),
+    ),
+  );
+  const out3 = runMod(writeNonInert);
+  assert.ok(
+    out3 instanceof S.Let,
+    "non-inert write operand must remain bound outside EffectDefer to preserve strict evaluation order",
+  );
+});

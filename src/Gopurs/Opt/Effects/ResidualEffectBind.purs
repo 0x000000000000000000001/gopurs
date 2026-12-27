@@ -13,6 +13,7 @@ module Gopurs.Opt.Effects.ResidualEffectBind
 
 import Prelude
 
+import Control.Monad.State (runState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
@@ -25,12 +26,12 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.Opt.Effects.ImmediateApplications.Scope (maximumLevel, occurrences)
+import Gopurs.Opt.Effects.ImmediateApplications.Scope (freshen, maximumLevel, occurrences, substitute)
 import Gopurs.Opt.IrSyntax (isLeafSyntax, strip)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendEffect(..), BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendEffect(..), BackendSyntax(..), Level(..), Pair(..))
 
 data KnownVal
   = KnownBindST
@@ -69,8 +70,9 @@ optimize mod = mod
 -- `_unsafePartial` incur near-zero overhead.
 needsPass :: NeutralExpr -> Boolean
 needsPass (NeutralExpr syn) = case syn of
+  EffectDefer _ -> true
   Var (Qualified (Just (ModuleName m)) (Ident n)) ->
-    (m == "Control.Monad.ST.Internal" && (n == "bind_" || n == "pure_" || n == "bindST" || n == "applicativeST"))
+    (m == "Control.Monad.ST.Internal" && (n == "bind_" || n == "pure_" || n == "bindST" || n == "applicativeST" || n == "while" || n == "whileImpl" || n == "until" || n == "untilImpl"))
       || (m == "Effect" && (n == "bindE" || n == "pureE" || n == "bindEffect" || n == "applicativeEffect"))
       || (m == "Partial.Unsafe" && n == "_unsafePartial")
   _ -> Array.any needsPass (foldl Array.snoc [] syn)
@@ -127,8 +129,15 @@ rewrite levelRef env original@(NeutralExpr syn) = case syn of
         Just k -> Map.insert lvl k env
         Nothing -> Map.delete lvl env
     body' <- rewrite levelRef env' body
-    if occurrences lvl body' == 0 && isPureDropable mbKnown rhs' then
+    if isLocalLevel lvl body' then
+      pure rhs'
+    else if occurrences lvl body' == 0 && isPureDropable mbKnown rhs' then
       pure body'
+    else if isInertDirectEffect rhs' && occurrences lvl body' == 1 && isSafeSingleDeferSink lvl body' then do
+      current <- Ref.read levelRef
+      let Tuple renamed next = runState (freshen rhs') current
+      Ref.write next levelRef
+      pure (simplifySubstitutedDefer (substitute lvl renamed body'))
     else
       case strip body' of
         EffectBind resIdent resLvl act cont
@@ -154,6 +163,18 @@ rewrite levelRef env original@(NeutralExpr syn) = case syn of
       in case strip peeled.inner of
         EffectDefer innerEff | isEffectBody innerEff ->
           pure (finish innerEff)
+        _ | isInertDirectEffect peeled.inner ->
+          pure (finish peeled.inner)
+        PrimEffect _ | not wrapDefer ->
+          pure (finish peeled.inner)
+        EffectPure _ | not wrapDefer ->
+          pure (finish peeled.inner)
+        EffectBind _ _ _ _ | not wrapDefer ->
+          pure (finish peeled.inner)
+        UncurriedEffectApp _ _ | not wrapDefer ->
+          pure (finish peeled.inner)
+        _ | isInertEffectCombinator peeled.inner ->
+          pure (finish peeled.inner)
         _ -> case lowerDirectSTRefPrim peeled.inner of
           Just prim -> case prim of
             NeutralExpr (PrimEffect (EffectRefNew initVal)) | not (isInert initVal) -> do
@@ -342,7 +363,120 @@ isInert expr = case strip expr of
   EffectPure _ -> true
   PrimEffect _ -> true
   UncurriedEffectApp _ _ -> true
+  _ -> isInertEffectCombinator expr
+
+isInertEffectCombinator :: NeutralExpr -> Boolean
+isInertEffectCombinator expr =
+  let
+    Tuple head args = case strip expr of
+      UncurriedEffectApp fn as -> Tuple fn as
+      _ -> collectSpine expr
+    isAbs e = case strip e of
+      Abs _ _ -> true
+      UncurriedAbs _ _ -> true
+      _ -> false
+  in case strip head of
+    Var (Qualified (Just (ModuleName m)) (Ident n)) -> case m, n, args of
+      "Control.Monad.ST.Internal", "while", [ c, b ] -> isInert c && isInert b
+      "Control.Monad.ST.Internal", "whileImpl", [ c, b ] -> isInert c && isInert b
+      "Control.Monad.ST.Internal", "until", [ b ] -> isInert b
+      "Control.Monad.ST.Internal", "untilImpl", [ b ] -> isInert b
+      "Control.Monad.ST.Internal", "for", [ lo, hi, cb ] -> isInert lo && isInert hi && (isInert cb || isAbs cb)
+      "Control.Monad.ST.Internal", "forImpl", [ lo, hi, cb ] -> isInert lo && isInert hi && (isInert cb || isAbs cb)
+      "Control.Monad.ST.Internal", "foreach", [ arr, cb ] -> isInert arr && (isInert cb || isAbs cb)
+      "Control.Monad.ST.Internal", "foreachImpl", [ arr, cb ] -> isInert arr && (isInert cb || isAbs cb)
+      "Control.Applicative", "when", [ dict, c, a ] -> isInert dict && isInert c && isInert a
+      "Control.Applicative", "unless", [ dict, c, a ] -> isInert dict && isInert c && isInert a
+      "Data.Functor", "void", [ dict, a ] -> isInert dict && isInert a
+      _, _, _ -> false
+    _ -> false
+
+isEffectDeferExpr :: NeutralExpr -> Boolean
+isEffectDeferExpr expr = case strip expr of
+  EffectDefer _ -> true
   _ -> false
+
+-- A direct effect action expression whose construction is 100% inert (zero
+-- observable side effects before the action is actually executed).
+isInertDirectEffect :: NeutralExpr -> Boolean
+isInertDirectEffect expr = case strip expr of
+  EffectDefer _ -> true
+  PrimEffect (EffectRefRead r) -> isInertPureOperand r
+  PrimEffect (EffectRefWrite r v) -> isInertPureOperand r && isInertPureOperand v
+  PrimEffect (EffectRefNew v) -> isInertPureOperand v
+  EffectPure v -> isInertPureOperand v
+  UncurriedEffectApp fn args -> isInertPureOperand fn && Array.all isInertPureOperand args
+  _ -> false
+
+isInertPureOperand :: NeutralExpr -> Boolean
+isInertPureOperand expr = case strip expr of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  _ -> false
+
+-- A single-use `EffectDefer` binding may safely sink into its sole use site
+-- when that use is either outside any lambda/`LetRec`/`EffectDefer` (e.g.
+-- direct `ST.while` / `when` / `void` / `EffectBind` argument) OR directly as
+-- the `act` of an `EffectBind` inside an enclosing `EffectDefer` spine (where
+-- `unwrapDeferIfEffect` eliminates the thunk instead of reallocating it).
+isSafeSingleDeferSink :: Level -> NeutralExpr -> Boolean
+isSafeSingleDeferSink target = go false
+  where
+  go insideDefer expr@(NeutralExpr syn) = case syn of
+    Local _ lvl -> lvl /= target || not insideDefer
+    Abs _ _ -> occurrences target expr == 0
+    UncurriedAbs _ _ -> occurrences target expr == 0
+    UncurriedEffectAbs _ _ -> occurrences target expr == 0
+    LetRec _ _ _ -> occurrences target expr == 0
+    EffectDefer inner -> go true inner
+    EffectBind _ _ act cont ->
+      let
+        actOk =
+          if isLocalLevel target act then true
+          else go insideDefer act
+      in actOk && go insideDefer cont
+    App _ _ -> case matchCombinatorActionArgs expr of
+      Just { pureArgs, actionArgs } ->
+        Array.all (go insideDefer) pureArgs
+          && Array.all (\a -> isLocalLevel target a || go insideDefer a) actionArgs
+      Nothing -> Array.all (go insideDefer) (foldl Array.snoc [] syn)
+    UncurriedEffectApp _ _ -> case matchCombinatorActionArgs expr of
+      Just { pureArgs, actionArgs } ->
+        Array.all (go insideDefer) pureArgs
+          && Array.all (\a -> isLocalLevel target a || go insideDefer a) actionArgs
+      Nothing -> Array.all (go insideDefer) (foldl Array.snoc [] syn)
+    _ -> Array.all (go insideDefer) (foldl Array.snoc [] syn)
+
+matchCombinatorActionArgs :: NeutralExpr -> Maybe { pureArgs :: Array NeutralExpr, actionArgs :: Array NeutralExpr }
+matchCombinatorActionArgs expr =
+  let
+    Tuple head args = case strip expr of
+      UncurriedEffectApp fn as -> Tuple fn as
+      _ -> collectSpine expr
+  in case strip head of
+    Var (Qualified (Just (ModuleName m)) (Ident n)) -> case m, n, args of
+      "Control.Monad.ST.Internal", "while", [ c, b ] -> Just { pureArgs: [], actionArgs: [ c, b ] }
+      "Control.Monad.ST.Internal", "whileImpl", [ c, b ] -> Just { pureArgs: [], actionArgs: [ c, b ] }
+      "Control.Monad.ST.Internal", "until", [ b ] -> Just { pureArgs: [], actionArgs: [ b ] }
+      "Control.Monad.ST.Internal", "untilImpl", [ b ] -> Just { pureArgs: [], actionArgs: [ b ] }
+      "Control.Applicative", "when", [ dict, c, a ] -> Just { pureArgs: [ dict, c ], actionArgs: [ a ] }
+      "Control.Applicative", "unless", [ dict, c, a ] -> Just { pureArgs: [ dict, c ], actionArgs: [ a ] }
+      "Data.Functor", "void", [ dict, a ] -> Just { pureArgs: [ dict ], actionArgs: [ a ] }
+      _, _, _ -> Nothing
+    _ -> Nothing
+
+simplifySubstitutedDefer :: NeutralExpr -> NeutralExpr
+simplifySubstitutedDefer original@(NeutralExpr syn) = case syn of
+  _ | isLeafSyntax syn -> original
+  Typed ty inner -> NeutralExpr (Typed ty (simplifySubstitutedDefer inner))
+  EffectBind mbIdent lvl act cont ->
+    buildEffectBind mbIdent lvl (simplifySubstitutedDefer act) (simplifySubstitutedDefer cont)
+  _ -> NeutralExpr (map simplifySubstitutedDefer syn)
 
 isEffectBody :: NeutralExpr -> Boolean
 isEffectBody expr = case strip expr of
@@ -351,7 +485,10 @@ isEffectBody expr = case strip expr of
   PrimEffect _ -> true
   UncurriedEffectApp _ _ -> true
   Let _ _ _ body -> isEffectBody body
-  _ -> false
+  Branch cases def ->
+    Array.all (\(Pair _ b) -> isEffectBody b || isEffectDeferExpr b) (NEA.toArray cases)
+      && (isEffectBody def || isEffectDeferExpr def)
+  _ -> isInertEffectCombinator expr
 
 -- Peel leading `Let`s wrapping an `EffectDefer` of a known effect body.
 peelLeadingLets :: NeutralExpr -> { lets :: Array { ident :: Maybe Ident, lvl :: Level, rhs :: NeutralExpr }, inner :: NeutralExpr }
