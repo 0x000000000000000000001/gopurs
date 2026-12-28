@@ -10,3 +10,7 @@ pub fn mark() {
 pub fn recorded() -> bool {
     DIAGNOSTIC_OBSERVED.load(Ordering::SeqCst)
 }
+
+pub fn reset() {
+    DIAGNOSTIC_OBSERVED.store(false, Ordering::SeqCst);
+}

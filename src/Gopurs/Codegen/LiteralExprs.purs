@@ -193,6 +193,7 @@ normalizeInferredRecordField ty = case ty of
   TypeBool -> TypeBool
   TypeString -> TypeString
   TypeUint32 -> TypeUint32
+  TypeBytes -> TypeBytes
   TypeRecord _ -> ty
   TypeChurchSum _ _ -> ty
   TypeNativeArray _ -> ty
@@ -210,5 +211,6 @@ normalizeInferredRecordField ty = case ty of
     TypeBool -> true
     TypeString -> true
     TypeUint32 -> true
+    TypeBytes -> true
     TypeStructValue _ slots -> isFlatSumSlots slots
     _ -> false

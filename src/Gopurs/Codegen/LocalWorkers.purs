@@ -111,6 +111,7 @@ inferCallSiteParams { metadata, modNameStr, bound } target params body =
         TypeBool -> true
         TypeString -> true
         TypeUint32 -> true
+        TypeBytes -> true
         TypeStructPointer p -> Array.all isConcreteGoType p.typeArgs
         TypeRecord fields -> Array.all (isConcreteGoType <<< snd) fields
         TypeNativeArray inner -> isConcreteGoType inner && inner /= TypeValue

@@ -9,16 +9,17 @@ module Gopurs.FfiBridge.Signatures
 import Prelude
 
 import Data.Array as Array
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
-import Gopurs.FfiBridge.TypeSupport (isPointerNode)
+import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, isByteSliceNode, isPointerNode, tastForArity)
 import Gopurs.Ast.GoAst (GoType(..), capitalize)
 import Gopurs.Ast.GoSymbol (GoReference(..), foreignSymbol)
+import Gopurs.Ast.GoTypes (isBytesExprType)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 -- Worker generation and direct-call publication share this candidate. A
@@ -69,31 +70,33 @@ hasFunctionParameter = Array.any case _ of
 
 functionInfo :: String -> NativeCandidate -> Maybe FunctionInfo
 functionInfo unit { declaration, tast, requiresWorker, callName } = do
-  args <- traverse argumentType declaration.args
+  let callTast = fromMaybe tast (tastForArity (Array.length declaration.args) tast)
+  args <- traverse (\(Tuple i t) -> argumentType (getTastArgType callTast i) t) (Array.mapWithIndex Tuple declaration.args)
   ret <- case declaration.ret of
-    Just t | requiresWorker && workerReturnsNative declaration -> typeNodeToGoType t
+    Just t | requiresWorker && workerReturnsNative declaration callTast -> typeNodeToGoType (getTastReturnType callTast) t
     Just _ | requiresWorker -> boxedResult
-    Just t -> typeNodeToGoType t
+    Just t -> typeNodeToGoType (getTastReturnType callTast) t
     Nothing -> boxedResult
   pure { arrayFold: Nothing, codePointFold: Nothing, pureWorker: Nothing, reference: SymbolReference (foreignSymbol unit callName), fArgs: args, fRet: ret, arity: Array.length declaration.args }
   where
-  argumentType (TFunc _ _) | requiresWorker = Just TypeValue
-  argumentType t | requiresWorker && isPointerNode t = Just TypeValue
-  argumentType t = typeNodeToGoType t
+  argumentType _ (TFunc _ _) | requiresWorker = Just TypeValue
+  argumentType _ t | requiresWorker && isPointerNode t = Just TypeValue
+  argumentType mbTast t = typeNodeToGoType mbTast t
 
   boxedResult = if isRecordResult tast then Nothing else Just TypeValue
 
--- Pointer adapters need boxed inputs, but scalar outputs can keep the same
--- direct representation as a handwritten scalar FFI function.
-workerReturnsNative :: FfiDecl -> Boolean
-workerReturnsNative declaration = Array.any isPointerNode declaration.args && case declaration.ret of
-  Just t -> case typeNodeToGoType t of
+-- Pointer adapters need boxed inputs, but scalar and byte-slice outputs can
+-- keep the same direct representation as a handwritten scalar FFI function.
+workerReturnsNative :: FfiDecl -> ExprType -> Boolean
+workerReturnsNative declaration tast = Array.any isPointerNode declaration.args && case declaration.ret of
+  Just t -> case typeNodeToGoType (getTastReturnType tast) t of
     Just TypeString -> true
     Just TypeInt64 -> true
     Just TypeFloat64 -> true
     Just TypeFloat32 -> true
     Just TypeBool -> true
     Just TypeUint32 -> true
+    Just TypeBytes -> true
     Just TypeValue -> true
     _ -> false
   Nothing -> false
@@ -105,8 +108,12 @@ isRecordResult = case _ of
   Row _ _ -> true
   _ -> false
 
-typeNodeToGoType :: TypeNode -> Maybe GoType
-typeNodeToGoType = case _ of
+typeNodeToGoType :: Maybe ExprType -> TypeNode -> Maybe GoType
+typeNodeToGoType mbTast node
+  | isByteSliceNode node = case mbTast of
+      Just ty | isBytesExprType ty -> Just TypeBytes
+      _ -> Nothing
+typeNodeToGoType mbTast node = case node of
   TNamed "gopurs_runtime.Value" -> Just TypeValue
   TNamed "string" -> Just TypeString
   TNamed "int64" -> Just TypeInt64
@@ -116,11 +123,16 @@ typeNodeToGoType = case _ of
   TNamed "uint32" -> Just TypeUint32
   TNamed "any" -> Just (TypeInterface "any")
   TNamed "interface{}" -> Just (TypeInterface "interface{}")
-  TArray elem -> TypeNativeArray <$> typeNodeToGoType elem
+  TArray elem ->
+    let elemTast = case mbTast of
+          Just (Array t) -> Just t
+          _ -> Nothing
+    in TypeNativeArray <$> typeNodeToGoType elemTast elem
   _ -> Nothing
 
 needsValueWorker :: TypeNode -> Boolean
-needsValueWorker = case _ of
+needsValueWorker node | isByteSliceNode node = false
+needsValueWorker node = case node of
   TNamed "any" -> true
   TNamed "interface{}" -> true
   TArray elem -> needsValueWorker elem

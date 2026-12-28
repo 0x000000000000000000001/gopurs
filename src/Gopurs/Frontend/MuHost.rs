@@ -282,6 +282,13 @@ pub fn readTextFile(path: &str) -> ReadResult {
     }
 }
 
+pub fn lookupEnvImpl(key: &str) -> ReadResult {
+    match std::env::var(key) {
+        Ok(value) => ReadResult { ok: true, value, error: String::new() },
+        Err(_) => ReadResult { ok: false, value: String::new(), error: String::new() },
+    }
+}
+
 pub fn readTextFilesPar(paths: &[String]) -> Vec<ReadFileItem> {
     let n = paths.len();
     if n == 0 {
@@ -687,29 +694,68 @@ pub fn printCompiledSummary(output_dir: &str, compact_stderr: bool, mod_names: &
 }
 
 struct PackCache {
-    path: String,
+    abs_path: PathBuf,
+    mtime_ns: u128,
+    file_len: u64,
     bytes: Vec<u8>,
     index: Option<FxHashMap<String, (usize, usize)>>,
 }
 
 static PACK_CACHE: Mutex<PackCache> = Mutex::new(PackCache {
-    path: String::new(),
+    abs_path: PathBuf::new(),
+    mtime_ns: 0,
+    file_len: 0,
     bytes: Vec::new(),
     index: None,
 });
 
+fn pack_resolve_abs(p: &str) -> PathBuf {
+    let path = Path::new(p);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else if let Ok(cwd) = std::env::current_dir() {
+        cwd.join(path)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+fn pack_stat_token(p: &Path) -> Option<(u128, u64)> {
+    let meta = std::fs::metadata(p).ok()?;
+    let mt = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((mt, meta.len()))
+}
+
 fn pack_invalidate(c: &mut PackCache) {
-    c.path.clear();
+    c.abs_path.clear();
+    c.mtime_ns = 0;
+    c.file_len = 0;
     c.bytes.clear();
     c.index = None;
 }
 
 fn pack_load_locked(c: &mut PackCache, pack_path: &str) {
-    if c.path == pack_path && c.index.is_some() {
+    let abs = pack_resolve_abs(pack_path);
+    let Some((mt, len)) = pack_stat_token(&abs) else {
+        c.abs_path = abs;
+        c.mtime_ns = 0;
+        c.file_len = 0;
+        c.bytes.clear();
+        c.index = Some(FxHashMap::default());
+        return;
+    };
+    if c.abs_path == abs && c.mtime_ns == mt && c.file_len == len && c.index.is_some() {
         return;
     }
-    let Ok(data) = std::fs::read(pack_path) else {
-        c.path = pack_path.to_owned();
+    let Ok(data) = std::fs::read(&abs) else {
+        c.abs_path = abs;
+        c.mtime_ns = 0;
+        c.file_len = 0;
         c.bytes.clear();
         c.index = Some(FxHashMap::default());
         return;
@@ -731,7 +777,9 @@ fn pack_load_locked(c: &mut PackCache, pack_path: &str) {
         idx.insert(key, (k_end, v_end));
         pos = v_end;
     }
-    c.path = pack_path.to_owned();
+    c.abs_path = abs;
+    c.mtime_ns = mt;
+    c.file_len = len;
     c.bytes = data;
     c.index = Some(idx);
 }

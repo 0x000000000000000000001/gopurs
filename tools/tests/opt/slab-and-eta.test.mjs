@@ -321,3 +321,40 @@ test("LinearOrdMapLoops emits inline MemberFast, LookupFast, InsertSmallBitsFast
   assert.match(promoted, /__ordTx_m\.LookupFast\(/, "OrdMapLookupIntFast IIFE must promote to LookupFast");
   assert.match(promoted, /__ordTx_m\.InsertDenseFast\(/, "linear general Int Map insert must use InsertDenseFast");
 });
+
+test("LinearOrdMapLoops marks tracked branch-temp and assigned carriers as used when rewriting returns to Finish()", () => {
+  const unitSym = generated("Data_Unit")("Get_Data_Unit_unit");
+  const params = [new Tuple("m", Go.TypeInt64.value), new Tuple("acc", Go.TypeValue.value)];
+  const loop = new Go.GoFor("go_loop", [
+    Go.rawGo("var m int64 = m_loop"),
+    Go.rawGo("var acc gopurs_runtime.Value = acc_loop"),
+    Go.rawGo("var __t91 gopurs_runtime.Value"),
+    new Go.GoBlock([
+      new Go.GoIfElse(
+        new Go.GoBinOp(">=", new Go.GoVar("m"), new Go.GoInt(10)),
+        [new Go.GoMutate("__t91", new Go.GoVar("acc")), Go.rawGo("goto end_branch_91")],
+        [],
+      ),
+    ]),
+    new Go.GoBlock([
+      new Go.GoAssign(
+        "nextAcc",
+        new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "OrdMapInsertInt"), [
+          new Go.GoVar("m"),
+          new Go.GoCall(new Go.GoRef(new SymbolReference(unitSym)), []),
+          new Go.GoVar("acc"),
+        ]),
+      ),
+      new Go.GoMutate("m_loop", new Go.GoBinOp("+", new Go.GoVar("m"), new Go.GoInt(1))),
+      new Go.GoMutate("acc_loop", new Go.GoVar("nextAcc")),
+      new Go.GoContinue("go_loop"),
+    ]),
+    Go.rawGo("end_branch_91:"),
+    new Go.GoReturn(new Go.GoVar("__t91")),
+  ]);
+  const promoted = printGoExpr(LinearOrdMapLoops.optimize(params)(loop));
+  assert.match(promoted, /OrdMapBeginInt\(acc_loop\)/, "loop must promote to OrdMapBeginInt transaction");
+  assert.match(promoted, /__ordTx_acc\.Finish\(\)/, "exit return must rewrite to tx.Finish()");
+  assert.match(promoted, /var __t91 gopurs_runtime\.Value\n_ = __t91/, "branch temp must be marked used after var decl");
+  assert.match(promoted, /_ = nextAcc/, "tracked assigned carrier must be marked used");
+});

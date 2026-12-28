@@ -77,9 +77,10 @@ gopurs --main Main -o hello && ./hello
 Or in an existing [Spago](https://github.com/purescript/spago) project:
 
 ```bash
-spago fetch                              # Once, to populate .spago/ and spago.lock
-gopurs --main Main -o app && ./app       # Release build (default)
-gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
+spago fetch                               # Once, to populate .spago/ and spago.lock
+gopurs --main Main -o app && ./app        # Optimized release build (default)
+gopurs --dev --daemon --main Main -o app  # Fast dev build + opt-in background daemon (warm caches across runs)
+gopurs --dev --watch --main Main -o app   # Fast dev build + foreground watcher (auto-rebuilds on save)
 ```
 
 Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
@@ -266,7 +267,7 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 | Migrate an existing JS PureScript project | [Migration guide](docs/migration.md#from-a-javascript-project) |
 | Call Go libraries from PureScript | [Go FFI guide](docs/ffi-idiomatic.md) |
 | Browse runnable examples | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) · [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) · [Task list API](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) ([all](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
-| Look up CLI flags, `--output`, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
+| Look up CLI flags, `--output`, `--daemon`, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
 | Check limitations or diagnose an error | [Limitations](docs/limitations.md) · [Troubleshooting & FAQ](docs/troubleshooting.md) |
 | Understand the compiler internals | [Architecture overview](docs/architecture-overview.md) · [All docs](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/README.md) |
 
@@ -275,12 +276,12 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 `gopurs` does not replace your editor's LSP. Keep using [`purescript-language-server`](https://github.com/nwolverson/purescript-language-server) (`purs ide`) or `purescript-analyzer` (`iris`) in VS Code, Cursor, Neovim, Emacs, Helix, or Zed.
 
 - **Go-only FFI projects (no `.js` files):** set `"purescript.codegenTargets": ["corefn"]` in your editor's LSP settings (for example `.vscode/settings.json`). This stops `purs ide` from requiring `.js` FFI modules; `gopurs` ignores upstream non-TAST `corefn.json` files automatically so both tools coexist cleanly in `output/` (or pass `--output <dir>` to isolate generated Go and caches in a separate build directory).
-- **Build loop while editing:** run `gopurs --dev --watch --main Main -o app` in a terminal, or wire `gopurs` directly as your LSP build command (`gopurs` emits `purs`-compatible `--json-errors` diagnostics):
+- **Build loop while editing:** run `gopurs --dev --watch --main Main -o app` in a terminal, use the opt-in persistent daemon (`--daemon` or `GOPURS_DAEMON=1`, auto-stops after 30 min idle, ignored in CI; manage with `gopurs daemon status|stop`, see [CLI reference](docs/cli.md)), or wire `gopurs` directly as your LSP build command (`gopurs` emits `purs`-compatible `--json-errors` diagnostics):
 
 ```json
 {
   "purescript.codegenTargets": ["corefn"],
-  "purescript.buildCommand": "gopurs --dev --json-errors --main Main -o app"
+  "purescript.buildCommand": "gopurs --dev --daemon --json-errors --main Main -o app"
 }
 ```
 

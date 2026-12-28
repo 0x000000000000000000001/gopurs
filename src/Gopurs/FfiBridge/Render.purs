@@ -85,7 +85,7 @@ valueWorker dataDecls { declaration, tast, callName } =
     callLine = case declaration.ret of
       Nothing -> "\t" <> call
       Just _ -> "\tgo_res := " <> call
-    nativeResult = workerReturnsNative declaration
+    nativeResult = workerReturnsNative declaration callTast
     resultType = case declaration.ret of
       Just t | nativeResult -> printTypeNode t
       _ -> "gopurs_runtime.Value"

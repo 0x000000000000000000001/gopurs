@@ -67,6 +67,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
             TypeFloat32 -> true
             TypeBool -> true
             TypeString -> true
+            TypeBytes -> true
             TypeNativeArray _ -> true
             _ -> false
           preserveErasedNativeArray = mbExpectedGoType == Nothing && expectedGoType == TypeNativeArray TypeValue && case type_, result.exprType of

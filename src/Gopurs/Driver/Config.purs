@@ -1,4 +1,4 @@
-module Gopurs.Driver.Config (CompilerConfig, readConfig) where
+module Gopurs.Driver.Config (CompilerConfig, readConfig, readConfigFromArgs) where
 
 import Prelude
 
@@ -50,18 +50,27 @@ type CompilerConfig =
   , verbose :: Boolean
   , quiet :: Boolean
   , explainRouting :: Boolean
+  , noGpu :: Boolean
+  , daemonMode :: Boolean
+  , noDaemon :: Boolean
+  , daemonSocket :: Maybe String
   }
 
 readConfig :: Effect CompilerConfig
-readConfig = do
-  argv <- Process.argv
+readConfig = Process.argv >>= readConfigFromArgs
+
+readConfigFromArgs :: Array String -> Effect CompilerConfig
+readConfigFromArgs argv = do
   let args = parseCLIArgs argv
   let devMode = Array.elem "--dev" argv
   when (devMode && Array.elem "--release" argv) $
     throw "Choose either --dev or --release, not both."
   outputDirOpt <- readRequiredOptionValue "--output" argv
+  daemonSocket <- readRequiredOptionValue "--socket" argv
   let
     outputDir = fromMaybe "output" outputDirOpt
+    daemonMode = Array.elem "--daemon" argv
+    noDaemon = Array.elem "--no-daemon" argv
     sources = collectOptionValues "--sources" argv
     spagoTest = Array.elem "--spago-test" argv
     explicitSpago = Array.elem "--spago" argv || spagoTest
@@ -102,16 +111,16 @@ readConfig = do
   prepareJobs <- readJobs "GOPURS_PREPARE_JOBS" 2
   emitJobs <- readJobs "GOPURS_EMIT_JOBS" 8
   optimizerJobs <- readJobs "GOPURS_PBO_JOBS" 1
-  pipeline <- Process.lookupEnv "GOPURS_PIPELINE"
-  allocationProfile <- Process.lookupEnv "GOPURS_ALLOC_PROFILE"
-  forceBuild <- Process.lookupEnv "GOPURS_FORCE_BUILD"
-  goPackages <- Process.lookupEnv "GOPURS_GO_PACKAGES"
-  buildManifest <- Process.lookupEnv "GOPURS_BUILD_MANIFEST"
-  noPrune <- Process.lookupEnv "GOPURS_NO_PRUNE"
-  emitPprof <- Process.lookupEnv "GOPURS_EMIT_PPROF"
-  verboseEnv <- Process.lookupEnv "GOPURS_VERBOSE"
-  quietEnv <- Process.lookupEnv "GOPURS_QUIET"
-  noGpuEnv <- Process.lookupEnv "GOPURS_NO_GPU"
+  pipeline <- MuHost.lookupEnv "GOPURS_PIPELINE"
+  allocationProfile <- MuHost.lookupEnv "GOPURS_ALLOC_PROFILE"
+  forceBuild <- MuHost.lookupEnv "GOPURS_FORCE_BUILD"
+  goPackages <- MuHost.lookupEnv "GOPURS_GO_PACKAGES"
+  buildManifest <- MuHost.lookupEnv "GOPURS_BUILD_MANIFEST"
+  noPrune <- MuHost.lookupEnv "GOPURS_NO_PRUNE"
+  emitPprof <- MuHost.lookupEnv "GOPURS_EMIT_PPROF"
+  verboseEnv <- MuHost.lookupEnv "GOPURS_VERBOSE"
+  quietEnv <- MuHost.lookupEnv "GOPURS_QUIET"
+  noGpuEnv <- MuHost.lookupEnv "GOPURS_NO_GPU"
   let
     verbose = verboseEnv == Just "1" || Array.elem "--verbose" argv
     quiet = quietEnv == Just "1" || Array.elem "--quiet" argv || Array.elem "-q" argv
@@ -119,6 +128,10 @@ readConfig = do
     noGpu = noGpuEnv == Just "1" || Array.elem "--no-gpu" argv
   when (verbose && quiet) $
     throw "Choose either --verbose or --quiet, not both."
+  when (daemonMode && noDaemon) $
+    throw "Choose either --daemon or --no-daemon, not both."
+  when (daemonMode && watchMode) $
+    throw "--daemon cannot be combined with --watch."
   Metrics.setVerbosity quiet verbose
   ExplainRouting.setExplainRouting explainRouting
   Gpu.setNoGpu noGpu
@@ -153,6 +166,10 @@ readConfig = do
     , verbose
     , quiet
     , explainRouting
+    , noGpu
+    , daemonMode
+    , noDaemon
+    , daemonSocket
     }
 
 collectOptionValues :: String -> Array String -> Array String
@@ -203,7 +220,7 @@ hasCodegenTcorefn argv =
 
 readJobs :: String -> Int -> Effect Int
 readJobs variable fallback = do
-  configured <- Process.lookupEnv variable
+  configured <- MuHost.lookupEnv variable
   pure (fromMaybe fallback (configured >>= Int.fromString))
 
 boundedJobs :: Int -> Int

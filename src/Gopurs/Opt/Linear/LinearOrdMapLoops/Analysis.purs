@@ -638,8 +638,42 @@ mentionsTracked tracked = go
     GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) trackedArr || go rhs
     other -> anyGoExprChild go other
 
+varDeclNameOf :: String -> Maybe String
+varDeclNameOf txt =
+  let trimmed = String.trim txt
+  in if String.indexOf (Pattern "var ") trimmed == Just 0 && not (String.contains (Pattern "=") trimmed) then
+       Array.index (String.split (Pattern " ") trimmed) 1
+     else Nothing
+
+isBlankUseOf :: String -> GoExpr -> Boolean
+isBlankUseOf v = case _ of
+  GoMutate "_" (GoVar x) -> x == v
+  GoRaw code -> String.trim code.text == "_ = " <> v
+  _ -> false
+
 rewriteStmts :: String -> Carriers -> Boolean -> Array GoExpr -> Array GoExpr
-rewriteStmts txVar c isOuter stmts = map (rewriteStmt txVar c isOuter) stmts
+rewriteStmts txVar c isOuter stmts =
+  let
+    tracked = allTrackedOf c
+    len = Array.length stmts
+    hasFollowingUse idx v = case Array.index stmts (idx + 1) of
+      Just nxt -> isBlankUseOf v nxt
+      Nothing -> false
+    go idx acc
+      | idx >= len = acc
+      | otherwise = case Array.index stmts idx of
+          Nothing -> acc
+          Just stmt ->
+            let
+              rewritten = rewriteStmt txVar c isOuter stmt
+              extra = case stmt of
+                GoRaw code | Just v <- varDeclNameOf code.text, Set.member v tracked, not (hasFollowingUse idx v) ->
+                  [ GoMutate "_" (GoVar v) ]
+                GoAssign dst _ | Set.member dst tracked, not (hasFollowingUse idx dst) ->
+                  [ GoMutate "_" (GoVar dst) ]
+                _ -> []
+            in go (idx + 1) (acc <> [ rewritten ] <> extra)
+  in go 0 []
 
 rewriteStmt :: String -> Carriers -> Boolean -> GoExpr -> GoExpr
 rewriteStmt txVar c isOuter = case _ of

@@ -7,3 +7,4 @@ var observed atomic.Bool
 
 func Mark()          { observed.Store(true) }
 func Recorded() bool { return observed.Load() }
+func Reset()         { observed.Store(false) }

@@ -7,6 +7,7 @@ module Gopurs.Ast.GoTypes
   , printExprType
   , AppliedAdt
   , appliedAdt
+  , isBytesExprType
   , exprTypeToGoType
   , exprTypeToGoTypeWith
   , goTypeOf
@@ -116,6 +117,22 @@ appliedAdt ty = go ty []
   go (ADT fullName path args) applied = Just { fullName, path, args: args <> applied }
   go _ _ = Nothing
 
+-- Standard PureScript binary types mapped canonically to Go `[]byte`:
+-- `Data.ArrayBuffer.Types.ArrayBuffer` and `Data.ArrayBuffer.Types.Uint8Array`
+-- (`Data.ArrayBuffer.Types.ArrayView Data.ArrayBuffer.Types.Uint8`).
+isBytesExprType :: ExprType -> Boolean
+isBytesExprType ty = case appliedAdt ty of
+  Just { fullName, path, args } ->
+    ((fullName == "Data.ArrayBuffer.Types.ArrayBuffer" || path == [ "Data", "ArrayBuffer", "Types", "ArrayBuffer" ]) && Array.null args)
+      || ((fullName == "Data.ArrayBuffer.Types.Uint8Array" || path == [ "Data", "ArrayBuffer", "Types", "Uint8Array" ]) && Array.null args)
+      || ((fullName == "Data.ArrayBuffer.Types.ArrayView" || path == [ "Data", "ArrayBuffer", "Types", "ArrayView" ])
+          && case args of
+            [ elem ] -> case appliedAdt elem of
+              Just e -> (e.fullName == "Data.ArrayBuffer.Types.Uint8" || e.path == [ "Data", "ArrayBuffer", "Types", "Uint8" ]) && Array.null e.args
+              Nothing -> false
+            _ -> false)
+  Nothing -> false
+
 -- TAST annotations and ADT metadata select the internal Go representation.
 -- FFI wrappers separately reconcile it with the declared foreign Go signature.
 exprTypeToGoType :: Set.Set String -> PointerAdtPaths -> Set.Set String -> Set.Set String -> String -> ExprType -> GoType
@@ -151,7 +168,8 @@ exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameS
       churchTy
 exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
-    if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
+    if isBytesExprType ty then TypeBytes
+    else if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
     else
     let
       -- Value annotations test elision using the ADT path, before looking up
@@ -199,7 +217,8 @@ exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided t
 exprTypeToGenericGoTypeWith _ _ _ _ _ typeVars _ (TypeVar v) | Array.elem v typeVars = TypeGenericParam v
 exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided typeVars modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
-    if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
+    if isBytesExprType ty then TypeBytes
+    else if (fullName == "Data.Float32.Float32" || path == [ "Data", "Float32", "Float32" ]) && Array.null args then TypeFloat32
     else if Set.member fullName enumAdts then TypeUint32
     else case Map.lookup fullName flatSumAdts of
       Just info -> TypeStructValue fullName info.slots
@@ -262,6 +281,7 @@ isSmallInlineMaybeSlot = case _ of
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true
+  TypeBytes -> true
   TypeStructValue _ slots -> isFlatSumSlots slots
   _ -> false
 

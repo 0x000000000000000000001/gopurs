@@ -18,11 +18,12 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.FfiBridge.Effects as Effects
-import Gopurs.FfiBridge.TypeSupport (getTastArgType, tastForArity)
+import Gopurs.FfiBridge.TypeSupport (getTastArgType, isByteSliceNode, tastForArity)
 import Gopurs.FfiBridge.Values as Values
 import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
 import Gopurs.Ast.GoAst (GoType(..), goTypeToStr)
 import Gopurs.Ast.GoSymbol (GoReference(..), foreignSymbol)
+import Gopurs.Ast.GoTypes (isBytesExprType)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 -- '$' cannot occur in a PureScript value identifier. Keep these signatures in
@@ -64,6 +65,7 @@ argumentType isFactory tast index native
       TNamed "float64", Just Number -> TypeFloat64
       TNamed "bool", Just Boolean -> TypeBool
       TNamed "string", Just String -> TypeString
+      _, Just ty | isByteSliceNode native && isBytesExprType ty -> TypeBytes
       TNamed name, Just (TypeVar _) | name == "any" || name == "interface{}" -> TypeInterface "interface{}"
       _, _ -> TypeValue
   | otherwise = case native, getTastArgType tast index of
@@ -79,6 +81,7 @@ workerReturnType c
       Just (TNamed "float64"), Number -> TypeFloat64
       Just (TNamed "bool"), Boolean -> TypeBool
       Just (TNamed "string"), String -> TypeString
+      Just native, ty | isByteSliceNode native && isBytesExprType ty -> TypeBytes
       _, _ -> TypeValue
 
 directArgumentType :: ExprType -> Int -> TypeNode -> Maybe GoType
@@ -89,6 +92,7 @@ directArgumentType tast index native = case native, getTastArgType tast index of
   TNamed "float64", Just Number -> Just TypeFloat64
   TNamed "bool", Just Boolean -> Just TypeBool
   TNamed "string", Just String -> Just TypeString
+  _, Just ty | isByteSliceNode native && isBytesExprType ty -> Just TypeBytes
   _, _ -> Nothing
 
 -- Direct invocation must preserve Values.toValue without module dataDecls
@@ -101,6 +105,7 @@ directReturnType native result = case native, result of
   Just (TNamed "float64"), Number -> Just TypeFloat64
   Just (TNamed "bool"), Boolean -> Just TypeBool
   Just (TNamed "string"), String -> Just TypeString
+  Just node, ty | isByteSliceNode node && isBytesExprType ty -> Just TypeBytes
   _, _ -> Nothing
   where
   simpleBoxable = case _ of
@@ -111,6 +116,7 @@ directReturnType native result = case native, result of
     Boolean -> true
     Char -> true
     Unit -> true
+    ty | isBytesExprType ty -> true
     _ -> false
 
 signature :: String -> FfiDecl -> ExprType -> Maybe FunctionInfo
@@ -160,6 +166,7 @@ worker dataDecls declaration tast = do
       TypeFloat64 -> [ "go_arg" <> show i <> " := arg" <> show i ]
       TypeBool -> [ "go_arg" <> show i <> " := arg" <> show i ]
       TypeString -> [ "go_arg" <> show i <> " := arg" <> show i ]
+      TypeBytes -> [ "go_arg" <> show i <> " := arg" <> show i ]
       _ -> Values.boxedArgument dataDecls (Just callTast) i native
     conversions = String.joinWith "\n" (Array.concat (Array.mapWithIndex convert declaration.args))
     args = String.joinWith ", " (Array.mapWithIndex (\i _ -> "go_arg" <> show i) declaration.args)
@@ -182,6 +189,8 @@ worker dataDecls declaration tast = do
           Just _, TypeBool ->
             "return " <> declaration.name <> "(" <> args <> ")"
           Just _, TypeString ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just _, TypeBytes ->
             "return " <> declaration.name <> "(" <> args <> ")"
           Just (TNamed "gopurs_runtime.Value"), TypeValue ->
             "return " <> declaration.name <> "(" <> args <> ")"

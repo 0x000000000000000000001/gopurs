@@ -67,6 +67,7 @@ nativeSlot t = case t of
   TypeBool -> TypeBool
   TypeString -> TypeString
   TypeUint32 -> TypeUint32
+  TypeBytes -> TypeBytes
   TypeRecord _ -> t
   TypeStructPointer { fullName: "Data.Tuple.Tuple", typeArgs: [ a, b ] } ->
     TypeStructValue "Data.Tuple.Tuple" [ nativeSlot a, nativeSlot b ]
@@ -131,6 +132,7 @@ zeroGoExpr t = case t of
   TypeString -> rawGo "\"\""
   TypeBool -> rawGo "false"
   TypeUint32 -> rawGo "uint32(0)"
+  TypeBytes -> rawGo "[]byte(nil)"
   TypeStructPointer _ -> rawGo ("(" <> goTypeToStr t <> ")(nil)")
   TypeRecord _ -> GoRecordDict t []
   TypeStructValue adtName slots -> GoStructValue adtName slots []

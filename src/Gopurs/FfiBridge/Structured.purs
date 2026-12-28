@@ -11,10 +11,10 @@ import Data.Array as Array
 import Data.Maybe (Maybe(..), isJust)
 import Data.String as String
 import Data.Tuple (Tuple(..))
-import Gopurs.FfiBridge.TypeSupport (printTypeNode)
+import Gopurs.FfiBridge.TypeSupport (isByteSliceNode, printTypeNode)
 import Gopurs.FfiBridge.FfiTypes (StructField, TypeNode(..))
 import Gopurs.Ast.GoAst (capitalize)
-import Gopurs.Ast.GoTypes (closedRowFields, flattenRow, visibleRecordFields)
+import Gopurs.Ast.GoTypes (closedRowFields, flattenRow, isBytesExprType, visibleRecordFields)
 import Gopurs.Ast.Printer (quoteGoString)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
@@ -74,6 +74,10 @@ validate go (Record row) = case closedRowFields row of
       TMap _ _ -> Nothing
       TPointer _ -> Just "A non-nullable PureScript record requires a Go struct value; use Nullable Record for a *Struct."
       _ -> Just "A PureScript record requires a locally declared Go struct whose fields can be checked."
+validate go tast | isByteSliceNode go && isBytesExprType tast = Nothing
+validate go tast | isBytesExprType tast =
+  if isLegacy go then Nothing
+  else Just "ArrayBuffer/Uint8Array struct fields must use Go []byte."
 validate (TArray item) (Array tast) = validate item tast
 validate (TPointer item) (ADT "Data.Nullable.Nullable" _ [tast]) = validate item tast
 validate (TIdentified _ _ (Just underlying)) tast = validate underlying tast
@@ -112,6 +116,8 @@ validateFields fields labels =
 -- inside a newly generated native struct. Its dynamic fields need Foreign.
 validateNativeField :: TypeNode -> ExprType -> Maybe String
 validateNativeField (TIdentified _ _ (Just underlying)) tast = validateNativeField underlying tast
+validateNativeField go tast | isByteSliceNode go && isBytesExprType tast = Nothing
+validateNativeField _ tast | isBytesExprType tast = Just "ArrayBuffer/Uint8Array struct fields must use Go []byte."
 validateNativeField (TArray item) (Array tast) = validateNativeField item tast
 validateNativeField (TPointer item) (ADT "Data.Nullable.Nullable" _ [tast]) = validateNativeField item tast
 validateNativeField (TNamed name) tast | name == "any" || name == "interface{}" = case tast of

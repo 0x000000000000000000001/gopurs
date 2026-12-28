@@ -325,6 +325,7 @@ var (
 	emptyInt64Slice   = []int64{}
 	emptyStringSlice  = []string{}
 	emptyFloat64Slice = []float64{}
+	emptyByteSlice    = []byte{}
 )
 
 func ValueSlice(v Value) []Value {

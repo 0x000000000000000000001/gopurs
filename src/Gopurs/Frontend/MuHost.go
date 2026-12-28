@@ -83,6 +83,13 @@ func ReadTextFile(path string) MuHostReadResult {
 	return MuHostReadResult{Ok: true, Value: string(data), Error: ""}
 }
 
+func LookupEnvImpl(key string) MuHostReadResult {
+	if v, ok := os.LookupEnv(key); ok {
+		return MuHostReadResult{Ok: true, Value: v, Error: ""}
+	}
+	return MuHostReadResult{Ok: false, Value: "", Error: ""}
+}
+
 func EnableBatchMode() {}
 
 func ReadTextFilesPar(paths []string) []MuHostReadFileItem {

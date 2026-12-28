@@ -298,6 +298,7 @@ isScalarGoType = case _ of
   TypeFloat32 -> true
   TypeBool -> true
   TypeString -> true
+  TypeBytes -> true
   _ -> false
 
 -- Concrete record fields without type parameters or typed generic ADT pointers

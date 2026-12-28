@@ -133,6 +133,7 @@ data GoType
   | TypeString
   | TypeBool
   | TypeUint32
+  | TypeBytes
   | TypeStructPointer StructPointer
   | TypeRecord (Array (Tuple String GoType))
   | TypeInterface String
@@ -157,6 +158,7 @@ goTypeToStr TypeFloat32 = "float32"
 goTypeToStr TypeString = "string"
 goTypeToStr TypeBool = "bool"
 goTypeToStr TypeUint32 = "uint32"
+goTypeToStr TypeBytes = "[]byte"
 goTypeToStr (TypeStructPointer { fullPath }) = "*" <> fullPath
 goTypeToStr (TypeInterface name) = name
 goTypeToStr (TypeNamed symbol) = symbol.name

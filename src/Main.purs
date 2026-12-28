@@ -13,10 +13,11 @@ import Effect.Aff (runAff_)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Exception (message)
-import Gopurs.Driver (compileWithConfig)
-import Gopurs.Driver.Config (readConfig)
+import Gopurs.Driver (compileWithConfigMeasured, compileWithConfigWarm)
+import Gopurs.Driver.Config (CompilerConfig, readConfig)
 import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Frontend.Watch as Watch
+import Gopurs.Host.Daemon as Daemon
 import Gopurs.Host.Resident as Resident
 import Gopurs.Host.Snapshot as Snapshot
 import Gopurs.Runtime.Source (gopursVersion)
@@ -37,38 +38,112 @@ main = do
   else case Array.uncons args of
     Just { head: "init", tail } ->
       runInit tail
+    Just { head: "daemon", tail } ->
+      Daemon.runDaemonCommand exitFailure initNativeDefaults runBuildForDaemon tail
     _ -> do
-      initNativeDefaults
-      Snapshot.withSnapshot $ runAff_ onComplete do
-        config <- liftEffect readConfig
-        resident <- liftEffect (Process.lookupEnv "GOPURS_RESIDENT")
-        if resident == Just "1" then Resident.run config
-        else if config.watchMode then Watch.run config
-        else do
-          liftEffect MuHost.enableBatchMode
-          compileWithConfig config
+      resident <- MuHost.lookupEnv "GOPURS_RESIDENT"
+      envDaemon <- Daemon.daemonEnvEnabled
+      let
+        hasDaemon = Array.elem "--daemon" args
+        hasNoDaemon = Array.elem "--no-daemon" args
+        hasWatch = Array.elem "--watch" args
+        hasFromCorefn = Array.elem "--from-corefn" args
+        mbSocket = extractSocketArg args
+        useDaemon =
+          resident /= Just "1"
+            && not hasWatch
+            && not hasNoDaemon
+            && (hasDaemon || (envDaemon && not hasFromCorefn))
+      if hasDaemon && hasNoDaemon then do
+        Console.error "[gopurs] error: Choose either --daemon or --no-daemon, not both."
+        exitFailure
+      else if hasDaemon && hasWatch then do
+        Console.error "[gopurs] error: --daemon cannot be combined with --watch."
+        exitFailure
+      else if useDaemon then do
+        dRes <- Daemon.runViaDaemonClient mbSocket args
+        if not dRes.fallback then
+          Daemon.exitWithCode dRes.exitCode
+        else
+          runLocal false
+      else
+        runLocal true
   where
+  runLocal :: Boolean -> Effect Unit
+  runLocal allowDaemonTip = do
+    initNativeDefaults
+    Snapshot.withSnapshot $ runAff_ (onComplete allowDaemonTip) do
+      config <- liftEffect readConfig
+      resident <- liftEffect (MuHost.lookupEnv "GOPURS_RESIDENT")
+      if resident == Just "1" then do
+        Resident.run config
+        pure { config, psMillis: 0.0, ranSingleBuild: false }
+      else if config.watchMode then do
+        Watch.run config
+        pure { config, psMillis: 0.0, ranSingleBuild: false }
+      else do
+        liftEffect MuHost.enableBatchMode
+        psMillis <- compileWithConfigMeasured config
+        pure { config, psMillis, ranSingleBuild: true }
+
+  runBuildForDaemon :: Daemon.DaemonBuildContext -> CompilerConfig -> Effect Int
+  runBuildForDaemon ctx config =
+    Daemon.runAffSync (compileWithConfigWarm ctx.warmMu config ctx.preparedCache ctx.backends ctx.ffiDigests) >>= case _ of
+      Right _ -> pure 0
+      Left err -> do
+        Console.error ("[gopurs] error: " <> err)
+        pure 1
+
   -- Observe the result only after the driver's brackets and supervision have
   -- finished. A discarded Aff fiber does not report failure to the native CLI.
-  onComplete result = do
+  onComplete allowDaemonTip result = do
     Snapshot.release
     case result of
-      Right _ -> exitSuccess
+      Right outcome -> do
+        when
+          ( allowDaemonTip
+              && outcome.ranSingleBuild
+              && Daemon.isDaemonSupported
+              && not outcome.config.quiet
+              && not outcome.config.jsonErrors
+              && not outcome.config.noDaemon
+              && outcome.psMillis >= 250.0
+          )
+          do
+            tty <- Daemon.isInteractiveStderr
+            when tty $
+              Console.error "[gopurs] tip: pass --daemon (or set GOPURS_DAEMON=1) for faster incremental rebuilds"
+        exitSuccess
       Left err -> do
         Console.error ("[gopurs] error: " <> message err)
         exitFailure
+
+extractSocketArg :: Array String -> Maybe String
+extractSocketArg args = go 0
+  where
+  n = Array.length args
+  go i
+    | i >= n = Nothing
+    | otherwise = case Array.index args i of
+        Just "--socket" -> Array.index args (i + 1)
+        Just a -> case String.stripPrefix (Pattern "--socket=") a of
+          Just v -> Just v
+          Nothing -> go (i + 1)
+        Nothing -> Nothing
 
 helpText :: String -> String
 helpText version = String.joinWith "\n"
   [ "gopurs " <> version <> " - Autonomous PureScript-to-Go compiler (embedded mu + PBO + Go codegen)"
   , ""
   , "Usage:"
-  , "  gopurs [options]              Compile PureScript to Go (and optionally build executable)"
-  , "  gopurs init [dir] [--force]   Create a ready-to-run starter project"
+  , "  gopurs [options]                        Compile PureScript to Go (and optionally build executable)"
+  , "  gopurs init [dir] [--force]             Create a ready-to-run starter project"
+  , "  gopurs daemon <start|stop|status>       Manage the optional persistent build daemon"
   , ""
   , "Quick examples:"
   , "  gopurs init hello && cd hello && gopurs --main Main -o hello && ./hello"
   , "  gopurs --main Main -o app               Build a native executable from a Spago project"
+  , "  gopurs --dev --daemon --main Main -o app  Fast incremental rebuild via persistent daemon"
   , "  gopurs --dev --watch --main Main -o app Fast incremental dev build + file watcher"
   , "  gopurs --sources \"src/**/*.purs\" --main Main -o app"
   , ""
@@ -79,6 +154,9 @@ helpText version = String.joinWith "\n"
   , "  --build                 Build the final Go executable at <output>/app"
   , "  --dev                   Fast development profile (less specialization/inlining, go -N -l)"
   , "  --release               Optimized release profile (default)"
+  , "  --daemon                Use the persistent Unix-socket build daemon (auto-starts on demand)"
+  , "  --no-daemon             Run in-process (overrides GOPURS_DAEMON=1)"
+  , "  --socket <path>         Custom Unix socket path for --daemon / gopurs daemon"
   , "  --watch                 Foreground watch mode: rebuild incrementally on source changes"
   , "  --force                 Bypass incremental caches and recompute everything"
   , "  --ffi <dir>             Additional directory to search for .go FFI files"
@@ -171,6 +249,7 @@ runInit initArgs = do
                     , ""
                     , "Fast dev loop:"
                     , "  gopurs --dev --watch --main Main -o " <> pkgName
+                    , "  gopurs --daemon --dev --main Main -o " <> pkgName
                     ]
 
 findFirstExisting :: Array String -> Effect (Maybe String)

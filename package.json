@@ -118,6 +118,7 @@
     "release:quality": "node tools/release/release-quality.mjs",
     "test:ffi": "node --test tools/tests/ffi/ffi-errors.test.mjs tools/tests/ffi/ffi-frontend-contract.test.mjs tools/tests/ffi/ffi-signatures.test.mjs tools/tests/ffi/ffi-bridge.test.mjs tools/tests/ffi/ffi-return-arity.test.mjs tools/tests/ffi/ffi-callback-values.test.mjs tools/tests/ffi/ffi-aff.test.mjs tools/tests/ffi/ffi-values.test.mjs tools/tests/ffi/ffi-structured.test.mjs tools/tests/ffi/ffi-docs.test.mjs",
     "test:cli": "node --test tools/tests/cli/cli.test.mjs",
+    "test:daemon": "node --test tools/tests/cli/daemon.test.mjs",
     "test:profiles": "node --test --test-concurrency=1 tools/tests/cli/build-profiles.test.mjs tools/tests/cli/dev-specialization.test.mjs tools/tests/cli/dev-loop-state.test.mjs tools/tests/codegen/recursive-function-result.test.mjs",
     "test:launcher": "node --test tools/tests/cli/launcher.test.mjs",
     "test:package": "node tools/checks/check-package.mjs",

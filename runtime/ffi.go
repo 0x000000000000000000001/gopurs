@@ -228,6 +228,8 @@ func ValueToAny(val Value) any {
 		return StrValue(val)
 	case TypeBool:
 		return val.IntVal != 0
+	case TypeBytes:
+		return BytesValue(val)
 	}
 	return val
 }
@@ -497,6 +499,8 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return StrValue(value)
 		case TypeBool:
 			return value.IntVal != 0
+		case TypeBytes:
+			return BytesValue(value)
 		case TypeAny:
 			if value.UnsafePtr == nil {
 				return nil
@@ -660,6 +664,8 @@ func Unbox[T any](v any) T {
 		return any(math.Float64frombits(uint64(val.IntVal))).(T)
 	case bool:
 		return any(val.IntVal == 1).(T)
+	case []byte:
+		return any(BytesValue(val)).(T)
 	case Value:
 		return any(val).(T)
 	case map[string]any, []Value, []int64, []float64, []string, []any, func(any) any:

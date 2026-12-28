@@ -248,6 +248,7 @@ boxNativeExpr _ _ expr TypeFloat64 = GoCall (GoSelector (GoVar "gopurs_runtime")
 boxNativeExpr _ _ expr TypeFloat32 = GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ expr ]
 boxNativeExpr _ _ expr TypeString = boxStringExpr expr
 boxNativeExpr _ _ expr TypeBool = GoCall (GoSelector (GoVar "gopurs_runtime") "Bool") [ expr ]
+boxNativeExpr _ _ expr TypeBytes = GoCall (GoSelector (GoVar "gopurs_runtime") "Bytes") [ expr ]
 boxNativeExpr _ _ expr (TypeStructPointer { baseStructName }) = GoBoxStructPointer (hashString baseStructName) expr
 boxNativeExpr stateRef moduleName expr (TypeRecord fields) = boxRecord stateRef moduleName (boxGoExpr stateRef moduleName) expr fields
 boxNativeExpr _ _ expr (TypeInterface _) = expr
@@ -313,6 +314,7 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeString -> GoCall (GoSelector expr "StrVal") []
   TypeBool -> GoBinOp "!=" (GoSelector expr "IntVal") (GoInt 0)
   TypeUint32 -> rawGo ("uint32(" <> printGoExpr (GoSelector expr "IntVal") <> ")")
+  TypeBytes -> GoCall (GoSelector (GoVar "gopurs_runtime") "BytesValue") [ expr ]
   TypeStructPointer { fullPath } -> GoCall (rawGo ("gopurs_runtime.CoerceToStruct[" <> fullPath <> "]")) [ expr ]
   TypeInterface _ -> expr
   TypeNamed _ -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ desiredType ]) [ expr ]
@@ -512,6 +514,7 @@ isPureScalarField = case _ of
   TypeFloat64 -> true
   TypeString -> true
   TypeBool -> true
+  TypeBytes -> true
   TypeValue -> true
   TypeNativeArray TypeInt64 -> true
   _ -> false
