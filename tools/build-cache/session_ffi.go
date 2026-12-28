@@ -107,7 +107,7 @@ func (r *ffiResolver) searchRoots(ffiDir string) ([]string, error) {
 		}
 	}
 	if ffiDir != "" {
-		roots = append(roots, filepath.Join(r.workspace, ffiDir))
+		roots = append(roots, absolute(r.workspace, ffiDir))
 	}
 	roots = append(roots, r.workspace)
 	for _, dir := range roots {
@@ -142,10 +142,13 @@ func (r *ffiResolver) resolve(module SourceModule, ffiDir string) (observation, 
 	if err != nil {
 		return observation{}, false, err
 	}
+	relSlash := filepath.FromSlash(strings.ReplaceAll(module.Name, ".", "/"))
 	for _, root := range roots {
 		for _, candidate := range []string{
-			filepath.Join(root, "src", filepath.FromSlash(strings.ReplaceAll(module.Name, ".", "/"))) + ".go",
-			filepath.Join(root, "src", module.Name) + ".go", filepath.Join(root, module.Name) + ".go",
+			filepath.Join(root, "src", relSlash) + ".go",
+			filepath.Join(root, "src", module.Name) + ".go",
+			filepath.Join(root, relSlash) + ".go",
+			filepath.Join(root, module.Name) + ".go",
 		} {
 			found, err := r.observe("file", candidate)
 			if err != nil {

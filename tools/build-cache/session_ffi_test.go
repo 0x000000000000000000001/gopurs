@@ -149,3 +149,28 @@ func Other() int { return 0 }
 		t.Fatalf("removed entry escaped fast validation: %v", err)
 	}
 }
+
+func TestFFIResolverAbsoluteDirAndNestedModulePath(t *testing.T) {
+	workspace := t.TempDir()
+	absFfiDir := t.TempDir()
+	ffiBody := "package ffi\nfunc MixNative(a, b int64) int64 { return a + b }\n"
+	put(t, filepath.Join(absFfiDir, "Fuzz/Foreign.go"), ffiBody)
+
+	resolver := ffiResolver{
+		workspace: workspace,
+		observed:  map[string]observation{},
+	}
+	found, exists, err := resolver.resolve(SourceModule{Name: "Fuzz.Foreign", Path: "src/Fuzz/Foreign.purs", HasForeign: true}, absFfiDir)
+	if err != nil {
+		t.Fatalf("resolve with absolute ffiDir failed: %v", err)
+	}
+	if !exists || found.fingerprint.State != "file" {
+		t.Fatalf("expected absolute --ffi nested path Fuzz/Foreign.go to resolve, got exists=%v state=%s", exists, found.fingerprint.State)
+	}
+
+	roots := collectPruneFFIRoots(workspace, absFfiDir)
+	data := readPruneFFI(workspace, "Fuzz.Foreign", "src/Fuzz/Foreign.purs", roots)
+	if string(data) != ffiBody {
+		t.Fatalf("readPruneFFI with absolute ffiDir failed: got %q", string(data))
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -345,13 +346,22 @@ func execute(req Request) (Response, error) {
 	if err := s.writeOutputsSyncedWithData(manifest.Outputs, alreadySynced, stagedData); err != nil {
 		return Response{}, err
 	}
+	obsoleteDirs := map[string]bool{}
 	for _, path := range obsolete {
 		if err := os.Remove(path); err != nil {
 			return Response{}, err
 		}
-		if err := syncDirectory(filepath.Dir(path)); err != nil {
+		dir := filepath.Dir(path)
+		if err := syncDirectory(dir); err != nil {
 			return Response{}, err
 		}
+		obsoleteDirs[dir] = true
+	}
+	if len(obsoleteDirs) > 0 {
+		pruneEmptyOutputDirs(s.root, obsoleteDirs)
+	}
+	if err := s.canonicalizeOutputDirs(manifest.Outputs); err != nil {
+		return Response{}, err
 	}
 	if err := s.ensureGoMod(); err != nil {
 		return Response{}, err
@@ -404,6 +414,195 @@ func outputsTreeDigest(outputs []OwnedOutput) string {
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func pruneEmptyOutputDirs(root string, dirs map[string]bool) {
+	cleanRoot := filepath.Clean(root)
+	ordered := make([]string, 0, len(dirs))
+	for dir := range dirs {
+		ordered = append(ordered, filepath.Clean(dir))
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		di := strings.Count(ordered[i], string(os.PathSeparator))
+		dj := strings.Count(ordered[j], string(os.PathSeparator))
+		if di != dj {
+			return di > dj
+		}
+		return ordered[i] > ordered[j]
+	})
+	for _, dir := range ordered {
+		for dir != cleanRoot && strings.HasPrefix(dir, cleanRoot+string(os.PathSeparator)) {
+			base := filepath.Base(dir)
+			if base == ".gopurs-cache" || base == ".mu-cache" {
+				break
+			}
+			if err := os.Remove(dir); err != nil {
+				break
+			}
+			dir = filepath.Dir(dir)
+		}
+	}
+}
+
+// canonicalizeOutputDirs reconciles on-disk directory casing for compiler-owned
+// output directories on case-insensitive filesystems (such as macOS APFS).
+// When an existing directory aliases the canonical sorted-order name only by
+// case (verified via os.SameFile) and contains exclusively current owned
+// outputs, a two-step rename restores exact clean-build directory casing.
+func (s store) canonicalizeOutputDirs(outputs []OwnedOutput) error {
+	if len(outputs) == 0 {
+		return nil
+	}
+	sorted := append([]OwnedOutput(nil), outputs...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+
+	ownedFilesLower := make(map[string]bool, len(sorted))
+	ownedDirsLower := make(map[string]bool, len(sorted))
+	type dirLevel struct {
+		parentRel string
+		wantName  string
+	}
+	seenDir := make(map[string]bool, len(sorted))
+	levels := make(map[int][]dirLevel)
+	maxDepth := 0
+
+	for _, out := range sorted {
+		rel := strings.TrimPrefix(filepath.ToSlash(out.Path), "/")
+		ownedFilesLower[strings.ToLower(rel)] = true
+		parts := strings.Split(rel, "/")
+		for depth := 0; depth < len(parts)-1; depth++ {
+			parentRel := strings.Join(parts[:depth], "/")
+			wantName := parts[depth]
+			fullRel := wantName
+			if parentRel != "" {
+				fullRel = parentRel + "/" + wantName
+			}
+			fullLower := strings.ToLower(fullRel)
+			ownedDirsLower[fullLower] = true
+			if !seenDir[fullLower] {
+				seenDir[fullLower] = true
+				levels[depth] = append(levels[depth], dirLevel{
+					parentRel: parentRel,
+					wantName:  wantName,
+				})
+				if depth > maxDepth {
+					maxDepth = depth
+				}
+			}
+		}
+	}
+
+	for depth := 0; depth <= maxDepth; depth++ {
+		items := levels[depth]
+		if len(items) == 0 {
+			continue
+		}
+		byParent := make(map[string][]string)
+		parents := make([]string, 0, len(items))
+		for _, item := range items {
+			if _, ok := byParent[item.parentRel]; !ok {
+				parents = append(parents, item.parentRel)
+			}
+			byParent[item.parentRel] = append(byParent[item.parentRel], item.wantName)
+		}
+		sort.Strings(parents)
+		for _, parentRel := range parents {
+			parentAbs := s.root
+			if parentRel != "" {
+				parentAbs = filepath.Join(s.root, filepath.FromSlash(parentRel))
+			}
+			entries, err := os.ReadDir(parentAbs)
+			if err != nil {
+				return err
+			}
+			exact := make(map[string]bool, len(entries))
+			for _, e := range entries {
+				exact[e.Name()] = true
+			}
+			for _, want := range byParent[parentRel] {
+				if want == ".gopurs-cache" || want == ".mu-cache" || exact[want] {
+					continue
+				}
+				var actual string
+				for _, e := range entries {
+					if e.Name() != want && strings.EqualFold(e.Name(), want) && e.IsDir() && e.Type()&os.ModeSymlink == 0 {
+						actual = e.Name()
+						break
+					}
+				}
+				if actual == "" {
+					continue
+				}
+				actualAbs := filepath.Join(parentAbs, actual)
+				wantAbs := filepath.Join(parentAbs, want)
+				actualInfo, errA := os.Lstat(actualAbs)
+				wantInfo, errW := os.Lstat(wantAbs)
+				if errA != nil || errW != nil || !actualInfo.IsDir() || !os.SameFile(actualInfo, wantInfo) {
+					continue
+				}
+				actualRel := actual
+				if parentRel != "" {
+					actualRel = parentRel + "/" + actual
+				}
+				onlyOwned, err := dirContainsOnlyOwned(actualAbs, actualRel, ownedFilesLower, ownedDirsLower)
+				if err != nil {
+					return err
+				}
+				if !onlyOwned {
+					continue
+				}
+				tmpName := fmt.Sprintf(".gopurs-case-%d-%d", fastTxnPid, fastTxnSeq.Add(1))
+				tmpAbs := filepath.Join(parentAbs, tmpName)
+				if err := os.Rename(actualAbs, tmpAbs); err != nil {
+					return err
+				}
+				if err := os.Rename(tmpAbs, wantAbs); err != nil {
+					_ = os.Rename(tmpAbs, actualAbs)
+					return err
+				}
+				if err := syncDirectory(parentAbs); err != nil {
+					return err
+				}
+				delete(exact, actual)
+				exact[want] = true
+			}
+		}
+	}
+	return nil
+}
+
+func dirContainsOnlyOwned(dirAbs, dirRel string, ownedFilesLower, ownedDirsLower map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(dirAbs)
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		childRel := dirRel + "/" + name
+		childLower := strings.ToLower(childRel)
+		childAbs := filepath.Join(dirAbs, name)
+		info, err := os.Lstat(childAbs)
+		if err != nil {
+			return false, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return false, nil
+		}
+		if info.IsDir() {
+			if !ownedDirsLower[childLower] {
+				return false, nil
+			}
+			ok, err := dirContainsOnlyOwned(childAbs, childRel, ownedFilesLower, ownedDirsLower)
+			if err != nil || !ok {
+				return false, err
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() || !ownedFilesLower[childLower] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func privateDirectory(path string) error {

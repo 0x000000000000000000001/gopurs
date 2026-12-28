@@ -160,6 +160,20 @@ func sectionSource(ref overlaySectionRef) string {
 	return ref.section.source
 }
 
+func declSpanStart(tokFile *token.File, decl ast.Decl) int {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		if d.Doc != nil {
+			return tokFile.Offset(d.Doc.Pos())
+		}
+	case *ast.GenDecl:
+		if d.Doc != nil {
+			return tokFile.Offset(d.Doc.Pos())
+		}
+	}
+	return tokFile.Offset(decl.Pos())
+}
+
 // pruneOverlaySourceToPublished strips dead top-level declarations from a raw
 // edited module source when the published bundle was produced with PruneDead=true,
 // preserving overlay eligibility as long as every live declaration stays present
@@ -236,7 +250,7 @@ func pruneOverlaySourceToPublished(
 		if keep {
 			keptDecls = append(keptDecls, decl)
 		} else {
-			cuts = append(cuts, cutSpan{start: tokFile.Offset(decl.Pos()), end: tokFile.Offset(decl.End())})
+			cuts = append(cuts, cutSpan{start: declSpanStart(tokFile, decl), end: tokFile.Offset(decl.End())})
 		}
 	}
 	if len(cuts) == 0 {

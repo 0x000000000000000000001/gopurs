@@ -306,6 +306,45 @@ pub fn writeTextFile(path: &str, content: &str) -> WriteResult {
     }
 }
 
+fn is_coarse_racily_clean(mtime_ns: i64, ctime_ns: i64, now_ns: i128) -> bool {
+    if mtime_ns % 1_000_000 != 0 || ctime_ns % 1_000_000 != 0 {
+        return false;
+    }
+    let cutoff = now_ns - 2_000_000_000i128;
+    (ctime_ns as i128) > cutoff || (mtime_ns as i128) > cutoff
+}
+
+fn stat_file_token(path: &str, info: &std::fs::Metadata) -> String {
+    let hash_content = || -> String {
+        match std::fs::read(path) {
+            Ok(bytes) => format!("sha256:{}", hex::encode(Sha256::digest(&bytes))),
+            Err(_) => String::new(),
+        }
+    };
+    if std::env::var("GOPURS_DISABLE_STAT_CACHE").ok().as_deref() == Some("1") {
+        return hash_content();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mtime_ns = info.mtime().saturating_mul(1_000_000_000).saturating_add(info.mtime_nsec());
+        let ctime_ns = info.ctime().saturating_mul(1_000_000_000).saturating_add(info.ctime_nsec());
+        // Guard against coarse-granularity filesystems (ms/s ticks) within a 2s window
+        // where either ctime or mtime is recent enough that an in-place rewrite
+        // (including one preserving an older mtime) could keep timestamps unchanged.
+        if let Ok(dur) = std::time::SystemTime::now().duration_since(UNIX_EPOCH) {
+            if is_coarse_racily_clean(mtime_ns, ctime_ns, dur.as_nanos() as i128) {
+                return hash_content();
+            }
+        }
+        format!("{}:{}:{}:{}", mtime_ns, ctime_ns, info.ino(), info.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        hash_content()
+    }
+}
+
 pub fn statFilesPar(paths: &[String]) -> Vec<StatItem> {
     let n = paths.len();
     if n == 0 {
@@ -315,20 +354,12 @@ pub fn statFilesPar(paths: &[String]) -> Vec<StatItem> {
     parallel_for(n, 8, |i| {
         let p = &paths[i];
         let item = match std::fs::metadata(p) {
-            Ok(info) => {
-                let mtime_ns = info
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos().to_string())
-                    .unwrap_or_default();
-                StatItem {
-                    path: p.clone(),
-                    exists: true,
-                    mtimeNs: mtime_ns,
-                    size: info.len() as i64,
-                }
-            }
+            Ok(info) => StatItem {
+                path: p.clone(),
+                exists: true,
+                mtimeNs: stat_file_token(p, &info),
+                size: info.len() as i64,
+            },
             Err(_) => StatItem {
                 path: p.clone(),
                 exists: false,
@@ -1950,7 +1981,8 @@ struct GoBuildStamp {
     k: String,
     o: String,
     s: i64,
-    m: i64,
+    #[serde(default)]
+    t: String,
 }
 
 fn compute_go_build_key(output_dir: &str, abs_out: &str, dev_mode: bool) -> String {
@@ -2041,15 +2073,12 @@ pub fn runGoBuild(output_dir: &str, out_bin: &str, dev_mode: bool) -> WriteResul
     if !build_key.is_empty() {
         if let Ok(raw) = std::fs::read(&stamp_path) {
             if let Ok(prev) = serde_json::from_slice::<GoBuildStamp>(&raw) {
-                if prev.k == build_key && prev.o == abs_out {
+                if prev.k == build_key && prev.o == abs_out && !prev.t.is_empty() {
                     if let Ok(info) = std::fs::metadata(&abs_out_path) {
-                        let mtime_ns = info
-                            .modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                            .map(|d| d.as_nanos() as i64)
-                            .unwrap_or(0);
-                        if info.is_file() && info.len() as i64 == prev.s && mtime_ns == prev.m {
+                        if info.is_file()
+                            && info.len() as i64 == prev.s
+                            && stat_file_token(&abs_out, &info) == prev.t
+                        {
                             if !quiet {
                                 eprintln!("[gopurs] go build: 0 ms (cached binary)");
                             }
@@ -2080,19 +2109,16 @@ pub fn runGoBuild(output_dir: &str, out_bin: &str, dev_mode: bool) -> WriteResul
             if !build_key.is_empty() {
                 if let Ok(info) = std::fs::metadata(&abs_out_path) {
                     if info.is_file() {
-                        let mtime_ns = info
-                            .modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                            .map(|d| d.as_nanos() as i64)
-                            .unwrap_or(0);
-                        if let Ok(raw) = serde_json::to_vec(&GoBuildStamp {
-                            k: build_key,
-                            o: abs_out,
-                            s: info.len() as i64,
-                            m: mtime_ns,
-                        }) {
-                            let _ = std::fs::write(&stamp_path, raw);
+                        let tok = stat_file_token(&abs_out, &info);
+                        if !tok.is_empty() {
+                            if let Ok(raw) = serde_json::to_vec(&GoBuildStamp {
+                                k: build_key,
+                                o: abs_out,
+                                s: info.len() as i64,
+                                t: tok,
+                            }) {
+                                let _ = std::fs::write(&stamp_path, raw);
+                            }
                         }
                     }
                 }
@@ -2132,13 +2158,12 @@ struct FastSpagoDisk {
 fn file_stamp_token(p: &str) -> String {
     match std::fs::metadata(p) {
         Ok(m) if m.is_file() => {
-            let mt = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            format!("{}:{}", m.len(), mt)
+            let tok = stat_file_token(p, &m);
+            if tok.is_empty() {
+                String::new()
+            } else {
+                format!("{}:{}", m.len(), tok)
+            }
         }
         _ => String::new(),
     }

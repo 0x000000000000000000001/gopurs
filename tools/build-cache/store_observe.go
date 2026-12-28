@@ -503,7 +503,7 @@ func collectPruneFFIRoots(workspace, ffiDir string) []string {
 		}
 	}
 	if ffiDir != "" {
-		roots = append(roots, filepath.Join(workspace, ffiDir))
+		roots = append(roots, absolute(workspace, ffiDir))
 	}
 	roots = append(roots, workspace)
 	return roots
@@ -563,6 +563,7 @@ func readPruneFFI(workspace, modName, modPath string, roots []string) []byte {
 		for _, candidate := range []string{
 			filepath.Join(root, "src", relSlash) + ".go",
 			filepath.Join(root, "src", modName) + ".go",
+			filepath.Join(root, relSlash) + ".go",
 			filepath.Join(root, modName) + ".go",
 		} {
 			if data, ok := readPruneFFIFileCached(candidate); ok {
