@@ -27,7 +27,16 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, normField, takeBracedGroup)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (LinAtom(..), LinState, refName, trackedVars, varHasBare)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types
+  ( LinAtom(..)
+  , LinState
+  , Slot(..)
+  , SlotKey
+  , appendAtomPath
+  , atomOverlapsAny
+  , calleeName
+  , trackedVars
+  )
 
 type BranchArm =
   { condStmts :: Array GoExpr
@@ -136,12 +145,13 @@ isRuntimeFailExpr = case _ of
   GoRaw r -> String.indexOf (Pattern "gopurs_runtime.Fail[") (String.trim r.text) == Just 0
   _ -> false
 
--- Extract a bare variable or struct/record field atom.
+-- Extract a bare variable or nested struct/record field path atom.
 extractAtom :: GoExpr -> Maybe LinAtom
 extractAtom = case _ of
   GoVar v -> Just (LinVar v)
-  GoRecordFieldAccess (GoVar v) f -> Just (LinField v (normField f))
-  GoSelector (GoVar v) f -> Just (LinField v (normField f))
+  GoRecordFieldAccess base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
+  GoSelector base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
+  GoStructAccess base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
   _ -> Nothing
 
 -- Check whether an expression mentions any variable in `vars` at all.
@@ -304,90 +314,148 @@ extractVarDeclLhs lhs =
 
 -- Verify an expression that must NOT mutate or escape any tracked atom.
 -- Unrelated fields of a tracked record variable (e.g. `st.P_tick` when tracking
--- `st.P_byKey`) are always safe to read even if `st.P_byKey` is dead.
-checkPureExpr :: LinState -> GoExpr -> Boolean
-checkPureExpr st expr =
+-- `st.P_byKey`, or `b.P_dag.P_dependencies` when tracking `b.P_dag.P_nodes`)
+-- are always safe to read even if the tracked path is dead.
+checkPureExpr :: Set SlotKey -> LinState -> GoExpr -> Boolean
+checkPureExpr readOnlySlots st expr =
   let tVars = trackedVars st
   in
     if not (exprMentionsAny tVars expr) then true
-    else case expr of
-      GoVar v ->
-        not (Set.member v tVars)
-      GoRecordFieldAccess (GoVar v) field ->
-        let nf = normField field
-        in not (varHasBare v st.live || varHasBare v st.dead)
-          && not (Set.member (LinField v nf) st.live || Set.member (LinField v nf) st.dead)
-      GoSelector (GoVar v) field ->
-        let nf = normField field
-        in not (varHasBare v st.live || varHasBare v st.dead)
-          && not (Set.member (LinField v nf) st.live || Set.member (LinField v nf) st.dead)
-      GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args
-        | Just mapIdx <- ordMapReadMapArgIdx fnName (Array.length args) ->
-            Array.all
-              (\(Tuple i a) ->
-                if i == mapIdx then
-                  case extractAtom a of
-                    Just atom | Set.member atom st.live -> true
-                    _ -> checkPureExpr st a
-                else checkPureExpr st a)
-              (Array.mapWithIndex Tuple args)
-      GoCall (GoRef ref) [ mapArg ]
-        | isReadOnlyDataMapWorker (refName ref) 1 ->
-            case extractAtom mapArg of
-              Just atom | Set.member atom st.live -> true
-              _ -> checkPureExpr st mapArg
-      GoCall (GoFuncLit fnParams fnBody fnRet _) args
-        | Array.length fnParams == Array.length args ->
-            case matchReadOnlyMapIIFE tVars fnParams fnBody (Just fnRet) of
-              Just mIdx ->
-                Array.all
-                  (\(Tuple i a) ->
-                    if i == mIdx then
-                      case extractAtom a of
-                        Just atom | Set.member atom st.live -> true
-                        _ -> checkPureExpr st a
-                    else checkPureExpr st a)
-                  (Array.mapWithIndex Tuple args)
-              Nothing ->
-                let
-                  paramNames = Set.fromFoldable (map fst fnParams)
-                  outer = Set.difference tVars paramNames
-                in not (Array.any (exprMentionsAny outer) fnBody)
-                  && not (exprMentionsAny outer fnRet)
-                  && Array.all (checkPureExpr st) args
-      GoCall (GoFuncBlock fnParams fnBody _) args
-        | Array.length fnParams == Array.length args ->
-            case matchReadOnlyMapIIFE tVars fnParams fnBody Nothing of
-              Just mIdx ->
-                Array.all
-                  (\(Tuple i a) ->
-                    if i == mIdx then
-                      case extractAtom a of
-                        Just atom | Set.member atom st.live -> true
-                        _ -> checkPureExpr st a
-                    else checkPureExpr st a)
-                  (Array.mapWithIndex Tuple args)
-              Nothing ->
-                let
-                  paramNames = Set.fromFoldable (map fst fnParams)
-                  outer = Set.difference tVars paramNames
-                in not (Array.any (exprMentionsAny outer) fnBody)
-                  && Array.all (checkPureExpr st) args
-      GoRef _ -> false
-      GoRaw _ -> false
-      GoBlock _ -> false
-      GoReturn _ -> false
-      GoAssign _ _ -> false
-      GoMutate _ _ -> false
-      GoIIFE _ _ _ -> false
-      GoLetRec _ _ -> false
-      GoBranch _ _ -> false
-      GoFor _ _ -> false
-      GoForRange _ _ -> false
-      GoIfElse _ _ _ -> false
-      GoFuncBlock _ _ _ -> false
-      GoFuncLit _ _ _ _ -> false
-      other -> allGoExprChildren (checkPureExpr st) other
+    else case extractAtom expr of
+      Just atom ->
+        not (atomOverlapsAny atom st.live || atomOverlapsAny atom st.dead)
+      Nothing -> case expr of
+        GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args
+          | Just mapIdx <- ordMapReadMapArgIdx fnName (Array.length args) ->
+              Array.all
+                (\(Tuple i a) ->
+                  if i == mapIdx then
+                    case extractAtom a of
+                      Just atom | Set.member atom st.live -> true
+                      _ -> checkPureExpr readOnlySlots st a
+                  else checkPureExpr readOnlySlots st a)
+                (Array.mapWithIndex Tuple args)
+        GoCall fnExpr args
+          | Just fnName <- calleeName fnExpr ->
+              let
+                isKnownReadOnlySingle = Array.length args == 1 && isReadOnlyDataMapWorker fnName 1
+                argOk (Tuple i a) =
+                  if isKnownReadOnlySingle && i == 0 then
+                    case extractAtom a of
+                      Just atom | Set.member atom st.live -> true
+                      _ -> checkPureExpr readOnlySlots st a
+                  else if isReadOnlyCallArg readOnlySlots st fnName i a then
+                    true
+                  else
+                    checkPureExpr readOnlySlots st a
+              in
+                Array.all argOk (Array.mapWithIndex Tuple args)
+        GoCall (GoFuncLit [] fnBody fnRet _) [] ->
+          checkPureBlock readOnlySlots st fnBody (Just fnRet)
+        GoCall (GoFuncBlock [] fnBody _) [] ->
+          checkPureBlock readOnlySlots st fnBody Nothing
+        GoCall (GoFuncLit fnParams fnBody fnRet _) args
+          | Array.length fnParams == Array.length args ->
+              case matchReadOnlyMapIIFE tVars fnParams fnBody (Just fnRet) of
+                Just mIdx ->
+                  Array.all
+                    (\(Tuple i a) ->
+                      if i == mIdx then
+                        case extractAtom a of
+                          Just atom | Set.member atom st.live -> true
+                          _ -> checkPureExpr readOnlySlots st a
+                      else checkPureExpr readOnlySlots st a)
+                    (Array.mapWithIndex Tuple args)
+                Nothing ->
+                  let
+                    paramNames = Set.fromFoldable (map fst fnParams)
+                    outer = Set.difference tVars paramNames
+                  in not (Array.any (exprMentionsAny outer) fnBody)
+                    && not (exprMentionsAny outer fnRet)
+                    && Array.all (checkPureExpr readOnlySlots st) args
+        GoCall (GoFuncBlock fnParams fnBody _) args
+          | Array.length fnParams == Array.length args ->
+              case matchReadOnlyMapIIFE tVars fnParams fnBody Nothing of
+                Just mIdx ->
+                  Array.all
+                    (\(Tuple i a) ->
+                      if i == mIdx then
+                        case extractAtom a of
+                          Just atom | Set.member atom st.live -> true
+                          _ -> checkPureExpr readOnlySlots st a
+                      else checkPureExpr readOnlySlots st a)
+                    (Array.mapWithIndex Tuple args)
+                Nothing ->
+                  let
+                    paramNames = Set.fromFoldable (map fst fnParams)
+                    outer = Set.difference tVars paramNames
+                  in not (Array.any (exprMentionsAny outer) fnBody)
+                    && Array.all (checkPureExpr readOnlySlots st) args
+        GoRef _ -> false
+        GoRaw _ -> false
+        GoBlock _ -> false
+        GoReturn _ -> false
+        GoAssign _ _ -> false
+        GoMutate _ _ -> false
+        GoIIFE _ _ _ -> false
+        GoLetRec _ _ -> false
+        GoBranch _ _ -> false
+        GoFor _ _ -> false
+        GoForRange _ _ -> false
+        GoIfElse _ _ _ -> false
+        GoFuncBlock _ _ _ -> false
+        GoFuncLit _ _ _ _ -> false
+        other -> allGoExprChildren (checkPureExpr readOnlySlots st) other
+
+isReadOnlyCallArg :: Set SlotKey -> LinState -> String -> Int -> GoExpr -> Boolean
+isReadOnlyCallArg readOnlySlots st fnName paramIdx arg = case extractAtom arg of
+  Nothing -> false
+  Just atom ->
+    if atomOverlapsAny atom st.dead then false
+    else if Set.member { fnName, paramIdx, slot: BareSlot } readOnlySlots && Set.member atom st.live then
+      true
+    else
+      Array.any
+        (\liveAtom ->
+          case liveAtom of
+            LinFieldPath lv lpath | lv == (case atom of
+              LinVar v -> v
+              LinFieldPath v _ -> v) ->
+              let
+                ap = case atom of
+                  LinVar _ -> []
+                  LinFieldPath _ p -> p
+                apLen = Array.length ap
+              in
+                apLen < Array.length lpath
+                  && Array.take apLen lpath == ap
+                  && Set.member { fnName, paramIdx, slot: FieldPath (Array.drop apLen lpath) } readOnlySlots
+            _ -> false)
+        (Array.fromFoldable st.live)
+
+-- Verify a synchronous zero-arg IIFE body does not mutate, alias, or escape
+-- any tracked atom (only reading disjoint fields or live read-only OrdMap ops).
+checkPureBlock :: Set SlotKey -> LinState -> Array GoExpr -> Maybe GoExpr -> Boolean
+checkPureBlock readOnlySlots st body mbRet =
+  let
+    tVars = trackedVars st
+    tVarsArr = Array.fromFoldable tVars
+    checkStmt = case _ of
+      GoAssign lhs rhs -> not (Set.member lhs tVars) && checkPureExpr readOnlySlots st rhs
+      GoMutate "_" rhs -> checkPureExpr readOnlySlots st rhs
+      GoMutate lhs rhs -> not (Array.any (\v -> containsIdent v lhs) tVarsArr) && checkPureExpr readOnlySlots st rhs
+      GoReturn e -> checkPureExpr readOnlySlots st e
+      GoBlock ss -> Array.all checkStmt ss
+      GoIfElse c y n -> checkPureExpr readOnlySlots st c && Array.all checkStmt y && Array.all checkStmt n
+      GoFor _ ss -> Array.all checkStmt ss
+      GoForRange hdr ss -> not (Array.any (\v -> containsIdent v hdr) tVarsArr) && Array.all checkStmt ss
+      GoRaw r -> not (Array.any (\v -> containsIdent v r.text) tVarsArr)
+      other -> checkPureExpr readOnlySlots st other
+    retOk = case mbRet of
+      Just r -> checkPureExpr readOnlySlots st r
+      Nothing -> true
+  in
+    Array.all checkStmt body && retOk
 
 matchGuardedInner :: Array GoExpr -> Maybe { condStmts :: Array GoExpr, cond :: GoExpr, body :: Array GoExpr, endLabel :: String }
 matchGuardedInner inner = case Array.uncons (Array.reverse inner) of

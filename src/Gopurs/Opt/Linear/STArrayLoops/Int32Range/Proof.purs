@@ -21,6 +21,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), recordFieldName)
 import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (exprMentions, suffixAllLocalLabels)
 
 data Int32Key
   = ScalarKey String
@@ -33,6 +34,8 @@ type Int32Scan =
   { declared :: Set String
   , tainted :: Set String
   , recordTainted :: Set String
+  , byteDecls :: Set String
+  , shadowed :: Set String
   , writes :: Map Int32Key (Array GoExpr)
   , recFields :: Map String (Set String)
   , recCopies :: Map String (Array (Tuple String (Set String)))
@@ -40,18 +43,21 @@ type Int32Scan =
 
 simplifyProvenInt32Muls :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
 simplifyProvenInt32Muls paramNames provenInt32Params int32Slices body =
-  if not (hasGuardedMul body) then body
+  if not (hasAnyTargetMul body) then body
   else
-    let proven = computeProvenInt32 paramNames provenInt32Params int32Slices body
-    in
-      if Set.isEmpty proven then body
-      else rewriteGuardedMuls int32Slices proven body
+    let
+      { proven32, proven26, byteVars } = computeProvenIntRanges paramNames provenInt32Params int32Slices body
+      body1 =
+        if Set.isEmpty proven32 && Set.isEmpty proven26 && Set.isEmpty byteVars then body
+        else rewriteGuardedMuls int32Slices byteVars proven32 proven26 body
+    in versionFuncBlockLoops int32Slices body1
 
-hasGuardedMul :: GoExpr -> Boolean
-hasGuardedMul = go
+hasAnyTargetMul :: GoExpr -> Boolean
+hasAnyTargetMul = go
   where
   go = case _ of
     expr@(GoCall _ _) | matchGuardedMul expr /= Nothing -> true
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ _, _ ] -> true
     other -> anyGoExprChild go other
 
 matchGuardedMul :: GoExpr -> Maybe { checkedSide :: String, shift :: Int, lhs :: GoExpr, rhs :: GoExpr }
@@ -87,8 +93,13 @@ matchGuardedMul = case _ of
         Just { checkedSide, shift, lhs, rhs }
   _ -> Nothing
 
-computeProvenInt32 :: Set String -> Set String -> Set String -> GoExpr -> Set Int32Key
-computeProvenInt32 paramNames provenInt32Params int32Slices root =
+computeProvenIntRanges
+  :: Set String
+  -> Set String
+  -> Set String
+  -> GoExpr
+  -> { proven32 :: Set Int32Key, proven26 :: Set Int32Key, byteVars :: Set String }
+computeProvenIntRanges paramNames provenInt32Params int32Slices root =
   let
     unprovenParams = Set.difference paramNames provenInt32Params
     initWrites = Map.fromFoldable $ map (\p -> Tuple (ScalarKey p) [ GoInt 0 ]) (Set.toUnfoldable provenInt32Params :: Array String)
@@ -97,11 +108,16 @@ computeProvenInt32 paramNames provenInt32Params int32Slices root =
       { declared: provenInt32Params
       , tainted: unprovenParams
       , recordTainted: paramNames
+      , byteDecls: Set.empty
+      , shadowed: paramNames
       , writes: initWrites
       , recFields: Map.empty
       , recCopies: Map.empty
       }
     scan = scanInt32Writes initScan root
+    -- A variable declared via `var b byte` and never shadowed by another
+    -- binding is guaranteed by Go's type system to hold a value in [0, 255].
+    byteVars = Set.difference scan.byteDecls scan.shadowed
     -- Propagate known record fields across copy edges (e.g. arg -> state -> parameter)
     propagatedFields = propagateRecFields scan.recCopies scan.recFields
     -- Materialize copy edges into per-field writes on clean record variables
@@ -130,17 +146,37 @@ computeProvenInt32 paramNames provenInt32Params int32Slices root =
         ScalarKey v -> Set.member v scan.declared && not (Set.member v scan.tainted)
         FieldKey v _ -> Set.member v scan.declared && not (Set.member v scan.tainted) && not (Set.member v scan.recordTainted)
 
-    fixpoint current =
+    fixpoint32 current =
       let
         next = Set.filter
           (\k -> case Map.lookup k allWrites of
-            Just ws | not (Array.null ws) -> Array.all (isProvenInt32 int32Slices current) ws
+            Just ws | not (Array.null ws) -> Array.all (isProvenInt32WithBytes int32Slices byteVars current) ws
             _ -> false)
           current
       in
-        if Set.size next == Set.size current then next else fixpoint next
+        if Set.size next == Set.size current then next else fixpoint32 next
+
+    candidates26 :: Set Int32Key
+    candidates26 = Set.filter
+      (\k -> case k of
+        ScalarKey v -> not (Set.member v provenInt32Params)
+        _ -> true)
+      candidates
+
+    fixpoint26 current =
+      let
+        next = Set.filter
+          (\k -> case Map.lookup k allWrites of
+            Just ws | not (Array.null ws) -> Array.all (isProvenInt26 byteVars current) ws
+            _ -> false)
+          current
+      in
+        if Set.size next == Set.size current then next else fixpoint26 next
   in
-    fixpoint candidates
+    { proven32: fixpoint32 candidates
+    , proven26: fixpoint26 candidates26
+    , byteVars
+    }
 
 scanInt32Writes :: Int32Scan -> GoExpr -> Int32Scan
 scanInt32Writes = walk
@@ -177,16 +213,26 @@ scanInt32Writes = walk
       in s1 { recordTainted = Set.insert v s1.recordTainted }
 
   declareVar v mbRhs st =
-    if Set.member v st.declared || Set.member v st.tainted then
-      st { tainted = Set.insert v st.tainted, recordTainted = Set.insert v st.recordTainted }
+    let st0 = st { shadowed = Set.insert v st.shadowed }
+    in if Set.member v st0.declared || Set.member v st0.tainted then
+      st0 { tainted = Set.insert v st0.tainted, recordTainted = Set.insert v st0.recordTainted }
     else
-      let s1 = st { declared = Set.insert v st.declared }
+      let s1 = st0 { declared = Set.insert v st0.declared }
       in case mbRhs of
         Just rhs -> recordWriteToVar v rhs s1
         Nothing -> addWrite (ScalarKey v) (GoInt 0) (s1 { recordTainted = Set.insert v s1.recordTainted })
 
+  declareByteVar v st =
+    if Set.member v st.byteDecls || Set.member v st.shadowed then
+      st { shadowed = Set.insert v st.shadowed }
+    else
+      st { byteDecls = Set.insert v st.byteDecls }
+
   taintAll tokens st =
     foldl (\s v -> s { tainted = Set.insert v s.tainted, recordTainted = Set.insert v s.recordTainted }) st tokens
+
+  shadowAndTaint tokens st =
+    foldl (\s v -> s { shadowed = Set.insert v s.shadowed, tainted = Set.insert v s.tainted, recordTainted = Set.insert v s.recordTainted }) st tokens
 
   walkMany st xs = foldl walk st xs
 
@@ -216,21 +262,23 @@ scanInt32Writes = walk
         Just rest ->
           case String.stripSuffix (Pattern " int64") rest of
             Just v | isSimpleIdent v -> declareVar v Nothing st
-            _ -> case String.split (Pattern " int64 = ") rest of
-              [ v, rhsStr ] | isSimpleIdent v && isSimpleIdent (String.trim rhsStr) ->
-                declareVar v (Just (GoVar (String.trim rhsStr))) st
-              _ -> taintAll (extractIdentTokens rest) st
+            _ -> case String.stripSuffix (Pattern " byte") rest of
+              Just v | isSimpleIdent v -> declareByteVar v st
+              _ -> case String.split (Pattern " int64 = ") rest of
+                [ v, rhsStr ] | isSimpleIdent v && isSimpleIdent (String.trim rhsStr) ->
+                  declareVar v (Just (GoVar (String.trim rhsStr))) st
+                _ -> shadowAndTaint (extractIdentTokens rest) st
         Nothing ->
           case String.stripPrefix (Pattern "_ = ") t of
             Just _ -> st
             Nothing ->
               if rawCouldMutateOrAddr t then taintAll (extractIdentTokens t) st
               else st
-    GoForRange hdr ss -> walkMany (taintAll (extractIdentTokens hdr) st) ss
-    GoFuncBlock ps ss _ -> walkMany (taintAll (map fst ps) st) ss
-    GoFuncLit ps ss ret _ -> walk (walkMany (taintAll (map fst ps) st) ss) ret
-    GoIIFE k b bd -> walk (walk (taintAll [ k ] st) b) bd
-    GoLetRec bs bd -> walk (walkMany (taintAll (map fst bs) st) (map snd bs)) bd
+    GoForRange hdr ss -> walkMany (shadowAndTaint (extractIdentTokens hdr) st) ss
+    GoFuncBlock ps ss _ -> walkMany (shadowAndTaint (map fst ps) st) ss
+    GoFuncLit ps ss ret _ -> walk (walkMany (shadowAndTaint (map fst ps) st) ss) ret
+    GoIIFE k b bd -> walk (walk (shadowAndTaint [ k ] st) b) bd
+    GoLetRec bs bd -> walk (walkMany (shadowAndTaint (map fst bs) st) (map snd bs)) bd
     other -> foldGoExprChildren walk st other
 
 propagateRecFields
@@ -291,7 +339,10 @@ intLitOf = case _ of
   _ -> Nothing
 
 isProvenInt32 :: Set String -> Set Int32Key -> GoExpr -> Boolean
-isProvenInt32 int32Slices proven = go
+isProvenInt32 int32Slices proven = isProvenInt32WithBytes int32Slices Set.empty proven
+
+isProvenInt32WithBytes :: Set String -> Set String -> Set Int32Key -> GoExpr -> Boolean
+isProvenInt32WithBytes int32Slices byteVars proven = go
   where
   isInt32SliceReadRaw txt =
     case String.stripPrefix (Pattern "int64(") (String.trim txt) >>= String.stripSuffix (Pattern ")") of
@@ -307,7 +358,12 @@ isProvenInt32 int32Slices proven = go
     GoStructAccess (GoVar v) f -> Set.member (FieldKey v f) proven
     GoRecordFieldAccess (GoVar v) f -> Set.member (FieldKey v (recordFieldName f)) proven
     GoCall (GoVar "int64") [ GoInt n ] -> isSignedInt32 n
+    GoCall (GoVar "int64") [ GoVar b ] | Set.member b byteVars -> true
     GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> true
+    GoCall (GoVar "int64") [ GoBinOp ">>" (GoCall (GoVar "uint32") [ _ ]) shift ] ->
+      case intLitOf shift of
+        Just k -> k >= 1 && k <= 31
+        Nothing -> false
     GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> go a && go b
     GoCall (GoSelector (GoVar "gopurs_runtime") m) args
       | m == "IntAdd"
@@ -340,6 +396,45 @@ isProvenInt32 int32Slices proven = go
     Just n -> n >= 0 && n <= 2147483647
     Nothing -> false
 
+-- | Values proven in [-2^26, 2^26 - 1]: the product of any two such values has
+-- | magnitude <= 2^52 < 2^53, so 64-bit integer multiplication is 100% bit-exact
+-- | with PureScript/JS IEEE-754 float64 Int multiplication before int32 truncation.
+isSignedInt26 :: Int -> Boolean
+isSignedInt26 n = n >= (-67108864) && n <= 67108863
+
+isProvenInt26 :: Set String -> Set Int32Key -> GoExpr -> Boolean
+isProvenInt26 byteVars proven26 = go
+  where
+  go = case _ of
+    GoInt n -> isSignedInt26 n
+    GoVar v -> Set.member (ScalarKey v) proven26
+    GoStructAccess (GoVar v) f -> Set.member (FieldKey v f) proven26
+    GoRecordFieldAccess (GoVar v) f -> Set.member (FieldKey v (recordFieldName f)) proven26
+    GoCall (GoVar "int64") [ GoInt n ] -> isSignedInt26 n
+    GoCall (GoVar "int64") [ GoVar b ] | Set.member b byteVars -> true
+    GoCall (GoVar "int64") [ GoBinOp ">>" (GoCall (GoVar "uint32") [ _ ]) shift ] ->
+      case intLitOf shift of
+        Just k -> k >= 6 && k <= 31
+        Nothing -> false
+    GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp ">>" (GoCall (GoVar "uint32") [ _ ]) shift ] ] ->
+      case intLitOf shift of
+        Just k -> k >= 6 && k <= 31
+        Nothing -> false
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ a, b ] ->
+      isNonNegInt26Lit a || isNonNegInt26Lit b
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntZshr") [ _, shift ] ->
+      case intLitOf shift of
+        Just k -> k >= 6 && k <= 31
+        Nothing -> false
+    GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> go a && go b
+    GoBinOp "&" a b ->
+      isNonNegInt26Lit a || isNonNegInt26Lit b
+    _ -> false
+
+  isNonNegInt26Lit e = case intLitOf e of
+    Just n -> n >= 0 && n <= 67108863
+    Nothing -> false
+
 isRuntimeGoExpr :: GoExpr -> Boolean
 isRuntimeGoExpr = case _ of
   GoVar _ -> true
@@ -353,8 +448,8 @@ isRuntimeGoExpr = case _ of
   GoPrefixOp _ v -> isRuntimeGoExpr v
   _ -> false
 
-rewriteGuardedMuls :: Set String -> Set Int32Key -> GoExpr -> GoExpr
-rewriteGuardedMuls int32Slices proven = go
+rewriteGuardedMuls :: Set String -> Set String -> Set Int32Key -> Set Int32Key -> GoExpr -> GoExpr
+rewriteGuardedMuls int32Slices byteVars proven32 proven26 = go
   where
   go = case _ of
     GoCall fn args ->
@@ -364,10 +459,56 @@ rewriteGuardedMuls int32Slices proven = go
       in case matchGuardedMul rebuilt of
         Just { checkedSide, shift, lhs, rhs } ->
           let checkedExpr = if checkedSide == "guardedLeft" then lhs else rhs
-          in if shift >= 32 && isProvenInt32 int32Slices proven checkedExpr && (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) then
-               if intLitOf lhs == Just 1 && isProvenInt32 int32Slices proven rhs then rhs
-               else if intLitOf rhs == Just 1 && isProvenInt32 int32Slices proven lhs then lhs
+          in if shift >= 32 && isProvenInt32WithBytes int32Slices byteVars proven32 checkedExpr && (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) then
+               if intLitOf lhs == Just 1 && isProvenInt32WithBytes int32Slices byteVars proven32 rhs then rhs
+               else if intLitOf rhs == Just 1 && isProvenInt32WithBytes int32Slices byteVars proven32 lhs then lhs
                else GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" lhs rhs ] ]
              else GoCall (go fn) args'
-        Nothing -> GoCall (go fn) args'
+        Nothing -> case rebuilt of
+          GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ lhs, rhs ]
+            | isProvenInt26 byteVars proven26 lhs
+            , isProvenInt26 byteVars proven26 rhs
+            , (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) ->
+                GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" lhs rhs ] ]
+          _ -> GoCall (go fn) args'
+    other -> mapGoExprChildren go other
+
+-- | For a local loop closure `func(ps...) ret { label: for { ... } }` that still
+-- | contains guarded muls, check if its `int64` parameters form an inductive
+-- | signed-int32 invariant of the loop. If so, guard entry once (`p == int64(int32(p))`)
+-- | and simplify all guarded muls in the fast loop.
+versionFuncBlockLoops :: Set String -> GoExpr -> GoExpr
+versionFuncBlockLoops int32Slices = go
+  where
+  hasBreak :: GoExpr -> Boolean
+  hasBreak = case _ of
+    GoRaw { text } -> String.contains (Pattern "break") text
+    GoFor _ _ -> false
+    GoForRange _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoFuncLit _ _ _ _ -> false
+    other -> anyGoExprChild hasBreak other
+
+  go = case _ of
+    GoFuncBlock ps [ loop@(GoFor _ ss) ] rt
+      | hasAnyTargetMul loop
+      , not (Array.any hasBreak ss) ->
+          let
+            allParamNames = Set.fromFoldable (map fst ps)
+            int64Params = Array.mapMaybe (\(Tuple p ty) -> if ty == TypeInt64 then Just p else Nothing) ps
+            int64ParamSet = Set.fromFoldable int64Params
+            { proven32, proven26, byteVars } = computeProvenIntRanges allParamNames int64ParamSet int32Slices loop
+            loop' = rewriteGuardedMuls int32Slices byteVars proven32 proven26 loop
+          in
+            if loop' == loop then
+              GoFuncBlock ps [ mapGoExprChildren go loop ] rt
+            else
+              let
+                guarded = Array.filter (\p -> Set.member (ScalarKey p) proven32 && exprMentions p loop) int64Params
+                fits p = GoBinOp "==" (GoVar p) (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar p ] ])
+              in case Array.uncons guarded of
+                Nothing -> GoFuncBlock ps [ loop' ] rt
+                Just { head, tail } ->
+                  let cond = foldl (GoBinOp "&&") (fits head) (map fits tail)
+                  in GoFuncBlock ps [ GoIfElse cond [ loop' ] [ suffixAllLocalLabels "__mfb" loop ] ] rt
     other -> mapGoExprChildren go other

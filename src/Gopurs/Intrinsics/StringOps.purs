@@ -12,10 +12,13 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
+import Data.Char as Char
 import Data.Foldable (foldl)
+import Data.Int as Int
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
+import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
@@ -25,7 +28,7 @@ import Gopurs.Codegen.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Intrinsics.StringOps.Fusion as Fusion
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level)
@@ -83,7 +86,9 @@ emit translate context nextId _expression fn args =
                                       Just r -> Just r
                                       Nothing -> case emitRegexTest translate context nextId fn args of
                                         Just r -> Just r
-                                        Nothing -> emitLength translate context nextId fn args
+                                        Nothing -> case emitLength translate context nextId fn args of
+                                          Just r -> Just r
+                                          Nothing -> emitToCharArrayLit nextId fn args
 
 asciiCharPredWorker :: Array (Tuple String GoType) -> GoType -> TcoExpr -> Maybe ExprResult
 asciiCharPredWorker = Fusion.asciiCharPredWorker
@@ -152,6 +157,38 @@ emitConcatChain translate context@{ codegenStateRef, modNameStr } nextId e1 e2 =
   collectParts expr = case unwrapTcoExpr expr of
     PrimOp (Op2 OpStringAppend l r) -> collectParts l <> collectParts r
     _ -> [ expr ]
+
+emitToCharArrayLit :: Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitToCharArrayLit nextId fn args = do
+  guard (named "Data.String.CodeUnits" "toCharArray" fn)
+  sArg <- case args of
+    [ s ] -> Just s
+    _ -> Nothing
+  str <- case unwrapTcoExpr sArg of
+    Lit (LitString s) -> Just s
+    _ -> Nothing
+  let chars = SCU.toCharArray str
+  guard (Array.length chars <= 256)
+  guard (Array.all (\ch -> let c = Char.toCharCode ch in c >= 0 && c < 128) chars)
+  let
+    quoteAscii ch =
+      let c = Char.toCharCode ch
+      in if c == 92 then "\"\\\\\""
+         else if c == 34 then "\"\\\"\""
+         else if c == 10 then "\"\\n\""
+         else if c == 13 then "\"\\r\""
+         else if c == 9 then "\"\\t\""
+         else if c >= 32 && c <= 126 then "\"" <> SCU.singleton ch <> "\""
+         else
+           let h = Int.toStringAs Int.hexadecimal c
+           in "\"\\x" <> (if String.length h == 1 then "0" <> h else h) <> "\""
+    litExpr = rawGo ("[]string{" <> String.joinWith ", " (map quoteAscii chars) <> "}")
+  pure
+    { stmts: StmtEmpty
+    , expr: litExpr
+    , exprType: TypeNativeArray TypeString
+    , nextId
+    }
 
 emitTakeCP :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitTakeCP translate context@{ codegenStateRef, modNameStr } nextId fn args = do
@@ -573,19 +610,71 @@ emitFromCharArray translate context@{ codegenStateRef, modNameStr } nextId fn ar
   arrArg <- case args of
     [ a ] -> Just a
     _ -> Nothing
-  let
-    ra = translate (childContext context Nothing) nextId arrArg
-    callExpr = case ra.exprType of
-      TypeNativeArray TypeString ->
-        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCharArray") [ ra.expr ]
-      _ ->
-        GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCharArrayValue") [ boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType ]
-  pure
-    { stmts: ra.stmts
-    , expr: callExpr
-    , exprType: TypeString
-    , nextId: ra.nextId
-    }
+  case unwrapTcoExpr arrArg of
+    Lit (LitArray elems)
+      | Array.null elems ->
+          pure { stmts: StmtEmpty, expr: GoString "", exprType: TypeString, nextId }
+      | Array.length elems <= 32 ->
+          let
+            n = Array.length elems
+            sfx = show nextId
+            faVar = "_fca_s_" <> sfx
+            fbVar = "_fca_b_" <> sfx
+            fiVar = "_fca_i_" <> sfx
+            fcVar = "_fca_c_" <> sfx
+            okVar = "_fca_ok_" <> sfx
+            resVar = "_fca_res_" <> sfx
+            translated = foldl
+              (\acc elem ->
+                let
+                  r = translate (childContext context (Just String)) acc.nextId elem
+                  s = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeString
+                in
+                  { stmts: acc.stmts <> r.stmts <> StmtLeaf (GoMutate (faVar <> "[" <> show acc.idx <> "]") s)
+                  , idx: acc.idx + 1
+                  , nextId: r.nextId
+                  })
+              { stmts: StmtLeaf (rawGo ("var " <> faVar <> " [" <> show n <> "]string"))
+              , idx: 0
+              , nextId: nextId + 1
+              }
+              elems
+            buildStmts =
+              translated.stmts
+              <> StmtLeaf (rawGo ("var " <> fbVar <> " [" <> show n <> "]byte"))
+              <> StmtLeaf (rawGo (okVar <> " := true"))
+              <> StmtLeaf (GoForRange (fiVar <> " := 0; " <> fiVar <> " < " <> show n <> "; " <> fiVar <> "++")
+                  [ GoAssign fcVar (rawGo (faVar <> "[" <> fiVar <> "]"))
+                  , GoIfElse (rawGo ("len(" <> fcVar <> ") == 1 && " <> fcVar <> "[0] < 0x80"))
+                      [ rawGo (fbVar <> "[" <> fiVar <> "] = " <> fcVar <> "[0]") ]
+                      [ rawGo (okVar <> " = false"), rawGo "break" ]
+                  ])
+              <> StmtLeaf (rawGo ("var " <> resVar <> " string"))
+              <> StmtLeaf (GoIfElse (GoVar okVar)
+                  [ rawGo (resVar <> " = string(" <> fbVar <> "[:])") ]
+                  [ GoMutate resVar (GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCharArray") [ rawGo (faVar <> "[:]") ]) ])
+          in
+            pure
+              { stmts: buildStmts
+              , expr: GoVar resVar
+              , exprType: TypeString
+              , nextId: translated.nextId
+              }
+    _ ->
+      let
+        ra = translate (childContext context Nothing) nextId arrArg
+        callExpr = case ra.exprType of
+          TypeNativeArray TypeString ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCharArray") [ ra.expr ]
+          _ ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "StringFromCharArrayValue") [ boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType ]
+      in
+        pure
+          { stmts: ra.stmts
+          , expr: callExpr
+          , exprType: TypeString
+          , nextId: ra.nextId
+          }
 
 emitToCodePointArray :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitToCodePointArray translate context@{ codegenStateRef, modNameStr } nextId fn args = do

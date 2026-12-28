@@ -2,6 +2,7 @@ module Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis
   ( collectCandidateSlots
   , collectFnMap
   , computeMutatesFixpoint
+  , computeReadOnlySlots
   , greatestFixpoint
   , verifyStmtSeq
   , module RecognizersExport
@@ -42,17 +43,23 @@ import Gopurs.Opt.Linear.LinearOrdMapOwned.Types
   , LinState
   , Slot(..)
   , SlotKey
+  , appendAtomPath
+  , atomOverlapsAny
+  , atomPath
+  , atomVar
   , bindLive
+  , calleeName
   , candidateSlotsForType
   , clearVar
+  , isPrefixOf
   , isVarTracked
   , joinStates
   , killLive
+  , pathsOverlap
   , refName
   , slotAtom
   , trackedVars
   , typeHasSlot
-  , varHasBare
   )
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 
@@ -80,21 +87,80 @@ collectCandidateSlots fnMap =
     Set.empty
     (Map.toUnfoldable fnMap :: Array (Tuple String FnInfo))
 
-greatestFixpoint :: Map String FnInfo -> Set SlotKey -> Set SlotKey
-greatestFixpoint fnMap = go
+-- Greatest fixpoint of module function parameter slots that are ONLY read
+-- (via read-only OrdMap ops, unrelated field reads, or calls to other proven
+-- read-only functions) and never mutated, stored, aliased, or returned.
+computeReadOnlySlots :: Map String FnInfo -> Set SlotKey
+computeReadOnlySlots fnMap =
+  let
+    initial = foldl
+      (\acc (Tuple fnName fn) ->
+        if String.indexOf (Pattern "Get_") fnName == Just 0 then acc
+        else
+          foldl
+            (\acc2 (Tuple idx (Tuple _ pTy)) ->
+              foldl (\acc3 s -> Set.insert { fnName, paramIdx: idx, slot: s } acc3) acc2 (candidateSlotsForType pTy))
+            acc
+            (Array.mapWithIndex Tuple fn.params))
+      Set.empty
+      (Map.toUnfoldable fnMap :: Array (Tuple String FnInfo))
+    go current =
+      let next = Set.filter (verifyReadOnlyFnSlot current fnMap) current
+      in if Set.size next == Set.size current then current else go next
+  in
+    go initial
+
+verifyReadOnlyFnSlot :: Set SlotKey -> Map String FnInfo -> SlotKey -> Boolean
+verifyReadOnlyFnSlot readOnlySlots fnMap key = case Map.lookup key.fnName fnMap of
+  Nothing -> false
+  Just fn -> case Array.index fn.params key.paramIdx of
+    Nothing -> false
+    Just (Tuple pName _) ->
+      let
+        st =
+          { live: Set.singleton (slotAtom pName key.slot)
+          , dead: Set.empty
+          , mutated: false
+          , terminated: false
+          }
+        stmts = case fn.body of
+          GoBlock ss -> ss
+          other -> [ other ]
+        checkStmt = case _ of
+          GoBlock ss -> Array.all checkStmt ss
+          GoIfElse c y n -> checkPureExpr readOnlySlots st c && Array.all checkStmt y && Array.all checkStmt n
+          GoAssign lhs rhs -> lhs /= pName && checkPureExpr readOnlySlots st rhs
+          GoMutate "_" rhs -> checkPureExpr readOnlySlots st rhs
+          GoMutate lhs rhs -> not (containsIdent pName lhs) && checkPureExpr readOnlySlots st rhs
+          GoReturn e -> RecognizersExport.isRuntimeFailExpr e || checkPureExpr readOnlySlots st e
+          GoFor _ ss -> Array.all checkStmt ss
+          GoForRange hdr ss -> not (containsIdent pName hdr) && Array.all checkStmt ss
+          GoRaw r ->
+            let t = String.trim r.text
+            in t == "" || t == "{" || t == "}" || t == "} }"
+              || t == ("_ = " <> pName)
+              || String.indexOf (Pattern "end_branch_") t == Just 0
+              || String.indexOf (Pattern "goto ") t == Just 0
+              || not (containsIdent pName t)
+          other -> checkPureExpr readOnlySlots st other
+      in
+        Array.all checkStmt stmts
+
+greatestFixpoint :: Set SlotKey -> Map String FnInfo -> Set SlotKey -> Set SlotKey
+greatestFixpoint readOnlySlots fnMap = go
   where
   go current =
-    let next = Set.filter (verifyFnSlot current Map.empty fnMap) current
+    let next = Set.filter (verifyFnSlot readOnlySlots current Map.empty fnMap) current
     in
       if Set.size next == Set.size current then current
       else go next
 
-verifyFnSlot :: Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Boolean
-verifyFnSlot allowed mutatesMap fnMap key =
-  isJust (analyzeFnSlot allowed mutatesMap fnMap key)
+verifyFnSlot :: Set SlotKey -> Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Boolean
+verifyFnSlot readOnlySlots allowed mutatesMap fnMap key =
+  isJust (analyzeFnSlot readOnlySlots allowed mutatesMap fnMap key)
 
-analyzeFnSlot :: Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Maybe Boolean
-analyzeFnSlot allowed mutatesMap fnMap key = do
+analyzeFnSlot :: Set SlotKey -> Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Maybe Boolean
+analyzeFnSlot readOnlySlots allowed mutatesMap fnMap key = do
   fn <- Map.lookup key.fnName fnMap
   Tuple pName _ <- Array.index fn.params key.paramIdx
   let
@@ -118,7 +184,7 @@ analyzeFnSlot allowed mutatesMap fnMap key = do
     Just { lbl, loopBody } ->
       let
         cfg = { label: lbl, loopVar: pName, slot: key.slot, doneLabel: Nothing, resVar: Nothing, returnsSlot: true }
-        ctx = { allowed, mutatesMap, slot: key.slot, loopCfg: Just cfg }
+        ctx = { allowed, readOnlySlots, mutatesMap, slot: key.slot, loopCfg: Just cfg }
         initSt =
           { live: Set.singleton (slotAtom pName key.slot)
           , dead: Set.empty
@@ -136,20 +202,20 @@ analyzeFnSlot allowed mutatesMap fnMap key = do
           , mutated: false
           , terminated: false
           }
-        ctx = { allowed, mutatesMap, slot: key.slot, loopCfg: Nothing }
+        ctx = { allowed, readOnlySlots, mutatesMap, slot: key.slot, loopCfg: Nothing }
       in do
         finalSt <- verifyStmtSeq ctx initSt stmts
         if finalSt.terminated then Just finalSt.mutated else Nothing
 
-computeMutatesFixpoint :: Map String FnInfo -> Set SlotKey -> Map SlotKey Boolean
-computeMutatesFixpoint fnMap allowed = go (Map.fromFoldable (map (\k -> Tuple k false) (Array.fromFoldable allowed)))
+computeMutatesFixpoint :: Set SlotKey -> Map String FnInfo -> Set SlotKey -> Map SlotKey Boolean
+computeMutatesFixpoint readOnlySlots fnMap allowed = go (Map.fromFoldable (map (\k -> Tuple k false) (Array.fromFoldable allowed)))
   where
   go current =
     let
       step acc key =
         let
           prev = fromMaybe false (Map.lookup key current)
-          now = prev || fromMaybe false (analyzeFnSlot allowed current fnMap key)
+          now = prev || fromMaybe false (analyzeFnSlot readOnlySlots allowed current fnMap key)
         in Map.insert key now acc
       next = foldl step Map.empty (Array.fromFoldable allowed)
     in
@@ -161,7 +227,7 @@ evalOwnedMapExpr :: AnalysisCtx -> LinState -> GoExpr -> Maybe { st :: LinState,
 evalOwnedMapExpr ctx st expr = case extractAtom expr of
   Just atom
     | Set.member atom st.live -> Just { st, producesOwned: true }
-    | Set.member atom st.dead -> Nothing
+    | atomOverlapsAny atom st.dead -> Nothing
   _ -> case expr of
     GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ GoCall (GoRef ref) [], fnArg, mapArg ]
       | refName ref == "Get_Data_Map_Internal_mapImpl"
@@ -176,7 +242,7 @@ evalOwnedMapExpr ctx st expr = case extractAtom expr of
           mapArg <- Array.index args mapIdx
           let
             beforeOk = Array.all
-              (\(Tuple i a) -> if i < mapIdx then checkPureExpr st a else true)
+              (\(Tuple i a) -> if i < mapIdx then checkPureExpr ctx.readOnlySlots st a else true)
               (Array.mapWithIndex Tuple args)
             tVars = trackedVars st
             afterOk = Array.all
@@ -187,40 +253,40 @@ evalOwnedMapExpr ctx st expr = case extractAtom expr of
             rMap <- evalOwnedMapExpr ctx st mapArg
             if not rMap.producesOwned then Nothing
             else Just { st: killLive true rMap.st, producesOwned: true }
-    GoCall (GoRef ref) args ->
-      let
-        callee = refName ref
-        matchingIdx = Array.findIndex
-          (\(Tuple i _) -> Set.member { fnName: callee, paramIdx: i, slot: BareSlot } ctx.allowed)
-          (Array.mapWithIndex Tuple args)
-      in case matchingIdx of
-        Just pIdx -> do
-          mapArg <- Array.index args pIdx
+    GoCall fnExpr args
+      | Just callee <- calleeName fnExpr ->
           let
             tVars = trackedVars st
-            beforeOk = Array.all (\(Tuple i a) -> if i < pIdx then checkPureExpr st a else true) (Array.mapWithIndex Tuple args)
-            afterOk = Array.all (\(Tuple i a) -> if i > pIdx then not (RecognizersExport.exprMentionsAny tVars a) else true) (Array.mapWithIndex Tuple args)
-          if not (beforeOk && afterOk) then Nothing
-          else do
-            rMap <- evalOwnedMapExpr ctx st mapArg
-            if not rMap.producesOwned then Nothing
-            else
-              let
-                key = { fnName: callee, paramIdx: pIdx, slot: BareSlot }
-                didMut = fromMaybe false (Map.lookup key ctx.mutatesMap)
-              in Just { st: killLive didMut rMap.st, producesOwned: true }
-        Nothing ->
-          -- Fresh map expression (e.g. `Get_Data_Map_Internal_empty()`) that doesn't touch tracked vars
-          if checkPureExpr st expr then
-            Just { st: killLive false st, producesOwned: false }
-          else Nothing
+            tryParamIdx (Tuple pIdx mapArg) =
+              if not (Set.member { fnName: callee, paramIdx: pIdx, slot: BareSlot } ctx.allowed) then Nothing
+              else
+                let
+                  beforeOk = Array.all (\(Tuple i a) -> if i < pIdx then checkPureExpr ctx.readOnlySlots st a else true) (Array.mapWithIndex Tuple args)
+                  afterOk = Array.all (\(Tuple i a) -> if i > pIdx then not (RecognizersExport.exprMentionsAny tVars a) else true) (Array.mapWithIndex Tuple args)
+                in
+                  if not (beforeOk && afterOk) then Nothing
+                  else do
+                    rMap <- evalOwnedMapExpr ctx st mapArg
+                    if not rMap.producesOwned then Nothing
+                    else
+                      let
+                        key = { fnName: callee, paramIdx: pIdx, slot: BareSlot }
+                        didMut = fromMaybe false (Map.lookup key ctx.mutatesMap)
+                      in Just { st: killLive didMut rMap.st, producesOwned: true }
+          in case Array.findMap tryParamIdx (Array.mapWithIndex Tuple args) of
+            Just res -> Just res
+            Nothing ->
+              -- Fresh map expression (e.g. `Get_Data_Map_Internal_empty()`) that doesn't touch tracked vars
+              if checkPureExpr ctx.readOnlySlots st expr then
+                Just { st: killLive false st, producesOwned: false }
+              else Nothing
     GoCall (GoFuncBlock fnParams fnBody TypeValue) args
       | Array.length fnParams == Array.length args
       , Just mIdx <- matchMutatorMapIIFE (trackedVars st) fnParams fnBody -> do
           mapArg <- Array.index args mIdx
           let
             tVars = trackedVars st
-            beforeOk = Array.all (\(Tuple i a) -> if i < mIdx then checkPureExpr st a else true) (Array.mapWithIndex Tuple args)
+            beforeOk = Array.all (\(Tuple i a) -> if i < mIdx then checkPureExpr ctx.readOnlySlots st a else true) (Array.mapWithIndex Tuple args)
             afterOk = Array.all (\(Tuple i a) -> if i > mIdx then not (RecognizersExport.exprMentionsAny tVars a) else true) (Array.mapWithIndex Tuple args)
           if not (beforeOk && afterOk) then Nothing
           else do
@@ -231,76 +297,116 @@ evalOwnedMapExpr ctx st expr = case extractAtom expr of
     GoCall (GoFuncLit [] bodyStmts (GoVar retVar) TypeValue) [] ->
       evalNestedFoldIIFE ctx BareSlot st bodyStmts retVar
     _ ->
-      if checkPureExpr st expr then
+      if checkPureExpr ctx.readOnlySlots st expr then
         Just { st: killLive false st, producesOwned: false }
       else Nothing
+
+-- Check whether copying `base` while overwriting `overwrittenField` touches any
+-- live or dead tracked atom outside `base.<overwrittenField>`.
+baseOverlapsOutside :: Set SlotKey -> GoExpr -> String -> LinState -> Boolean
+baseOverlapsOutside readOnlySlots base overwrittenField st = case extractAtom base of
+  Just baseAtom ->
+    let
+      v = atomVar baseAtom
+      bp = atomPath baseAtom
+      excluded = Array.snoc bp overwrittenField
+      badAtom a =
+        atomVar a == v
+          && pathsOverlap (atomPath a) bp
+          && not (isPrefixOf excluded (atomPath a))
+    in
+      Array.any badAtom (Array.fromFoldable st.live)
+        || Array.any badAtom (Array.fromFoldable st.dead)
+  Nothing -> not (checkPureExpr readOnlySlots st base)
 
 -- Check whether an expression produces a value carrying `slot` linearly.
 evalOwnedSlotExpr :: AnalysisCtx -> Slot -> LinState -> GoExpr -> Maybe { st :: LinState, producesOwned :: Boolean }
 evalOwnedSlotExpr ctx BareSlot st expr = evalOwnedMapExpr ctx st expr
-evalOwnedSlotExpr ctx (FieldSlot f) st expr = case expr of
-  GoVar v
-    | Set.member (LinField v f) st.live -> Just { st, producesOwned: true }
-    | Set.member (LinField v f) st.dead -> Nothing
-  GoRecordUpdateNative _ base updates ->
+evalOwnedSlotExpr ctx (FieldPath path) st expr = case Array.uncons path of
+  Nothing -> evalOwnedMapExpr ctx st expr
+  Just { head: f, tail: rest } ->
     let
-      mbFieldUpd = Array.find (\(Tuple k _) -> normField k == f) updates
-      otherUpds = Array.filter (\(Tuple k _) -> normField k /= f) updates
-    in case mbFieldUpd of
-      Just (Tuple _ rhs) ->
-        -- Field `f` is being overwritten, so `base` only provides unrelated fields!
-        let
-          baseUnrelatedOk = case base of
-            GoVar v -> not (varHasBare v st.live || varHasBare v st.dead)
-            _ -> checkPureExpr st base
+      subSlot = if Array.null rest then BareSlot else FieldPath rest
+    in case extractAtom expr of
+      Just atom ->
+        let fullAtom = appendAtomPath atom path
         in
-          if not baseUnrelatedOk then Nothing
-          else do
-            rField <- evalOwnedMapExpr ctx st rhs
-            if not (Array.all (checkPureExpr rField.st <<< snd) otherUpds) then Nothing
-            else Just rField
-      Nothing -> do
-        -- Unrelated fields updated; field `f` copied unchanged from live `base`!
-        rBase <- evalOwnedSlotExpr ctx (FieldSlot f) st base
-        if not rBase.producesOwned || not (Array.all (checkPureExpr rBase.st <<< snd) otherUpds) then Nothing
-        else Just { st: rBase.st, producesOwned: true }
-  GoRecordDict _ props ->
-    let
-      mbFieldProp = Array.find (\(Tuple k _) -> normField k == f) props
-      otherProps = Array.filter (\(Tuple k _) -> normField k /= f) props
-    in case mbFieldProp of
-      Just (Tuple _ rhs) -> do
-        rField <- evalOwnedMapExpr ctx st rhs
-        if not (Array.all (checkPureExpr rField.st <<< snd) otherProps) then Nothing
-        else Just rField
-      Nothing -> Nothing
-  GoCall (GoRef ref) args ->
-    let
-      callee = refName ref
-      matchingIdx = Array.findIndex
-        (\(Tuple i _) -> Set.member { fnName: callee, paramIdx: i, slot: FieldSlot f } ctx.allowed)
-        (Array.mapWithIndex Tuple args)
-    in case matchingIdx of
-      Just pIdx -> do
-        slotArg <- Array.index args pIdx
-        let
-          tVars = trackedVars st
-          beforeOk = Array.all (\(Tuple i a) -> if i < pIdx then checkPureExpr st a else true) (Array.mapWithIndex Tuple args)
-          afterOk = Array.all (\(Tuple i a) -> if i > pIdx then not (RecognizersExport.exprMentionsAny tVars a) else true) (Array.mapWithIndex Tuple args)
-        if not (beforeOk && afterOk) then Nothing
-        else do
-          rArg <- evalOwnedSlotExpr ctx (FieldSlot f) st slotArg
-          if not rArg.producesOwned then Nothing
-          else
-            let
-              key = { fnName: callee, paramIdx: pIdx, slot: FieldSlot f }
-              didMut = fromMaybe false (Map.lookup key ctx.mutatesMap)
-            in Just { st: killLive didMut rArg.st, producesOwned: true }
-      Nothing -> Nothing
-  -- Immediate nested Foldl/Foldr IIFE returning a record containing `FieldSlot f`
-  GoCall (GoFuncLit [] bodyStmts (GoVar retVar) (TypeRecord _)) [] ->
-    evalNestedFoldIIFE ctx (FieldSlot f) st bodyStmts retVar
-  _ -> Nothing
+          if Set.member fullAtom st.live && not (atomOverlapsAny fullAtom st.dead) then
+            Just { st, producesOwned: true }
+          else Nothing
+      Nothing -> case expr of
+        GoRecordUpdateNative _ base updates ->
+          let
+            mbIdx = Array.findIndex (\(Tuple k _) -> normField k == f) updates
+          in case mbIdx of
+            Just fIdx -> do
+              Tuple _ rhs <- Array.index updates fIdx
+              if baseOverlapsOutside ctx.readOnlySlots base f st then Nothing
+              else
+                let
+                  beforeOk = Array.all
+                    (\(Tuple i (Tuple _ u)) -> if i < fIdx then checkPureExpr ctx.readOnlySlots st u else true)
+                    (Array.mapWithIndex Tuple updates)
+                in
+                  if not beforeOk then Nothing
+                  else do
+                    rField <- evalOwnedSlotExpr ctx subSlot st rhs
+                    let
+                      afterOk = Array.all
+                        (\(Tuple i (Tuple _ u)) -> if i > fIdx then checkPureExpr ctx.readOnlySlots rField.st u else true)
+                        (Array.mapWithIndex Tuple updates)
+                    if not afterOk then Nothing
+                    else Just rField
+            Nothing -> do
+              -- Unrelated fields updated; field `f` copied unchanged from live `base`!
+              rBase <- evalOwnedSlotExpr ctx (FieldPath path) st base
+              if not rBase.producesOwned || not (Array.all (checkPureExpr ctx.readOnlySlots rBase.st <<< snd) updates) then Nothing
+              else Just { st: rBase.st, producesOwned: true }
+        GoRecordDict _ props ->
+          let
+            mbIdx = Array.findIndex (\(Tuple k _) -> normField k == f) props
+          in case mbIdx of
+            Just fIdx -> do
+              Tuple _ rhs <- Array.index props fIdx
+              let
+                beforeOk = Array.all
+                  (\(Tuple i (Tuple _ p)) -> if i < fIdx then checkPureExpr ctx.readOnlySlots st p else true)
+                  (Array.mapWithIndex Tuple props)
+              if not beforeOk then Nothing
+              else do
+                rField <- evalOwnedSlotExpr ctx subSlot st rhs
+                let
+                  afterOk = Array.all
+                    (\(Tuple i (Tuple _ p)) -> if i > fIdx then checkPureExpr ctx.readOnlySlots rField.st p else true)
+                    (Array.mapWithIndex Tuple props)
+                if not afterOk then Nothing
+                else Just rField
+            Nothing -> Nothing
+        GoCall fnExpr args
+          | Just callee <- calleeName fnExpr ->
+              let
+                tVars = trackedVars st
+                tryParamIdx (Tuple pIdx slotArg) =
+                  if not (Set.member { fnName: callee, paramIdx: pIdx, slot: FieldPath path } ctx.allowed) then Nothing
+                  else
+                    let
+                      beforeOk = Array.all (\(Tuple i a) -> if i < pIdx then checkPureExpr ctx.readOnlySlots st a else true) (Array.mapWithIndex Tuple args)
+                      afterOk = Array.all (\(Tuple i a) -> if i > pIdx then not (RecognizersExport.exprMentionsAny tVars a) else true) (Array.mapWithIndex Tuple args)
+                    in
+                      if not (beforeOk && afterOk) then Nothing
+                      else do
+                        rArg <- evalOwnedSlotExpr ctx (FieldPath path) st slotArg
+                        if not rArg.producesOwned then Nothing
+                        else
+                          let
+                            key = { fnName: callee, paramIdx: pIdx, slot: FieldPath path }
+                            didMut = fromMaybe false (Map.lookup key ctx.mutatesMap)
+                          in Just { st: killLive didMut rArg.st, producesOwned: true }
+              in Array.findMap tryParamIdx (Array.mapWithIndex Tuple args)
+        -- Immediate nested Foldl/Foldr IIFE returning a record containing `FieldPath path`
+        GoCall (GoFuncLit [] bodyStmts (GoVar retVar) (TypeRecord _)) [] ->
+          evalNestedFoldIIFE ctx (FieldPath path) st bodyStmts retVar
+        _ -> Nothing
 
 -- Trace a nested inline FoldlArray/FoldrArray IIFE inside a GoFor or FoldlArray
 -- (e.g., `GraphWordLadderBfs.bfs` where an outer GoFor threads `dists_4` into
@@ -348,8 +454,8 @@ evalNestedFoldIIFE ctx innerSlot st bodyStmts retVar = do
       stPost <- verifyStmtSeq innerCtx postLoop suffix
       if stPost.terminated || not (Set.member (slotAtom retVar innerSlot) stPost.live) then Nothing
       else
-        -- Return produces owned token; kill outer aliases if inner loop mutated
-        let finalSt = if iterEnd.mutated then killLive true postLoop else postLoop
+        -- Return produces owned token; kill outer aliases if prefix or loop mutated
+        let finalSt = if stPre.mutated || iterEnd.mutated then killLive true postLoop else postLoop
         in Just { st: finalSt, producesOwned: true }
 
 verifyStmtSeq :: AnalysisCtx -> LinState -> Array GoExpr -> Maybe LinState
@@ -379,7 +485,7 @@ verifyStmt ctx st = case _ of
   GoBlock ss -> verifyStmtSeq ctx st ss
 
   GoIfElse cond yes no ->
-    if not (checkPureExpr st cond) then Nothing
+    if not (checkPureExpr ctx.readOnlySlots st cond) then Nothing
     else do
       sy <- verifyStmtSeq ctx st yes
       sn <- verifyStmtSeq ctx st no
@@ -396,7 +502,7 @@ verifyStmt ctx st = case _ of
         -- Check `var.P_field = rhs` or `var = rhs`
         if String.contains (Pattern ".") lhs || String.contains (Pattern "[") lhs then
           if Array.any (\v -> containsIdent v lhs) (Array.fromFoldable (trackedVars st)) then Nothing
-          else if checkPureExpr st rhs then Just st
+          else if checkPureExpr ctx.readOnlySlots st rhs then Just st
           else Nothing
         else verifyBinding ctx st lhs rhs
 
@@ -404,11 +510,15 @@ verifyStmt ctx st = case _ of
     if RecognizersExport.isRuntimeFailExpr expr then Just (st { terminated = true })
     else case ctx.loopCfg of
       Just cfg | not cfg.returnsSlot ->
-        if checkPureExpr st expr then Just (st { terminated = true })
+        if checkPureExpr ctx.readOnlySlots st expr then Just (st { terminated = true })
         else Nothing
-      _ -> do
+      Just _ -> do
         r <- evalOwnedSlotExpr ctx ctx.slot st expr
         Just (r.st { terminated = true })
+      Nothing -> do
+        r <- evalOwnedSlotExpr ctx ctx.slot st expr
+        if r.producesOwned then Just (r.st { terminated = true })
+        else Nothing
 
   GoContinue lbl ->
     case ctx.loopCfg of
@@ -454,7 +564,7 @@ verifyStmt ctx st = case _ of
   GoForRange _ _ -> Nothing
 
   other ->
-    if checkPureExpr st other then Just st else Nothing
+    if checkPureExpr ctx.readOnlySlots st other then Just st else Nothing
 
 verifyBinding :: AnalysisCtx -> LinState -> String -> GoExpr -> Maybe LinState
 verifyBinding ctx st lhs rhs =
@@ -466,7 +576,7 @@ verifyBinding ctx st lhs rhs =
     if not (RecognizersExport.exprMentionsAny tVars rhs) then
       -- Pure binding that does not mention any tracked var; clear `lhs` if it used to be tracked.
       Just (clearVar lhs st)
-    else if checkPureExpr st rhs then
+    else if checkPureExpr ctx.readOnlySlots st rhs then
       -- Read-only use of a tracked map (e.g. `OrdMapLookupStr`, `OrdMapSize`, reading unrelated field `st.P_tick`).
       Just (clearVar lhs st)
     else
@@ -479,7 +589,7 @@ verifyBinding ctx st lhs rhs =
           -- Also allow extracting/mutating the bare OrdMap into a local `TypeValue` variable
           -- (e.g., `m2 := OrdMapInsertInt(..., st.P_bids)` before storing `m2` back into `clone.P_bids = m2`).
           case ctx.slot of
-            FieldSlot _ -> case evalOwnedMapExpr ctx st rhs of
+            FieldPath _ -> case evalOwnedMapExpr ctx st rhs of
               Just r ->
                 let st1 = if r.producesOwned then bindLive (LinVar lhs) r.st else clearVar lhs r.st
                 in Just st1
@@ -494,8 +604,8 @@ verifyBinding ctx st lhs rhs =
                     (\(Tuple k ft) -> case ft of
                       TypeValue ->
                         let nf = normField k
-                        in case evalNestedFoldIIFE ctx (FieldSlot nf) st bodyStmts retVar of
-                          Just r | r.producesOwned -> Just (bindLive (LinField lhs nf) r.st)
+                        in case evalNestedFoldIIFE ctx (FieldPath [ nf ]) st bodyStmts retVar of
+                          Just r | r.producesOwned -> Just (bindLive (LinFieldPath lhs [ nf ]) r.st)
                           _ -> Nothing
                       _ -> Nothing)
                     fields
@@ -508,7 +618,7 @@ verifyBranchArms ctx st0 arms = do
       stCond <- verifyStmtSeq ctx (st0 { mutated = false, terminated = false }) arm.condStmts
       if stCond.mutated || stCond.terminated then Nothing else pure unit
       case arm.mbCond of
-        Just cond -> if not (checkPureExpr stCond cond) then Nothing else pure unit
+        Just cond -> if not (checkPureExpr ctx.readOnlySlots stCond cond) then Nothing else pure unit
         Nothing -> pure unit
       stOut <- verifyStmtSeq ctx stCond arm.body
       Just (Array.snoc acc stOut))

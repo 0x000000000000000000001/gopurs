@@ -193,11 +193,12 @@ scanName acc name =
     a6 = if (a5 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") name then a5 .|. bitAllInt32 else a5
     a7 = if (a6 .&. bitSTRef) == 0 && (name == "NewSTRef" || name == "Bool") then a6 .|. bitSTRef else a6
     a8 = if (a7 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") name then a7 .|. bitFromCodePointArray else a7
+    a9 = if (a8 .&. bitGuardedMul) == 0 && (name == "IntMulGuardedLeft" || name == "IntMulGuardedRight" || name == "IntMul") then a8 .|. bitGuardedMul else a8
   in
-    if (a8 .&. bitApply) == 0 && name == "Apply" then a8 .|. bitApply else a8
+    if (a9 .&. bitApply) == 0 && name == "Apply" then a9 .|. bitApply else a9
 
 rawBitsMask :: Int
-rawBitsMask = bitSTArray .|. bitOrdMap .|. bitRecord .|. bitStructValue .|. bitJoinWith .|. bitConcatString .|. bitApply .|. bitCharCode .|. bitBoxMaybeRaw .|. bitAllInt32 .|. bitFromCodePointArray
+rawBitsMask = bitSTArray .|. bitOrdMap .|. bitRecord .|. bitStructValue .|. bitJoinWith .|. bitConcatString .|. bitApply .|. bitCharCode .|. bitGuardedMul .|. bitBoxMaybeRaw .|. bitAllInt32 .|. bitFromCodePointArray
 
 scanRaw :: Int -> String -> Int
 scanRaw acc text
@@ -214,8 +215,9 @@ scanRaw acc text
         a7 = if (a6 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") text || String.contains (Pattern "CharToEnum") text || String.contains (Pattern "StringIsASCII") text || String.contains (Pattern "DecodeCodeUnit") text || String.contains (Pattern "StringUncons") text || String.contains (Pattern "ToCharArray") text) then a6 .|. bitCharCode else a6
         a8 = if (a7 .&. bitBoxMaybeRaw) == 0 && String.contains (Pattern "Constructor_Data_Maybe_Just[") text then a7 .|. bitBoxMaybeRaw else a7
         a9 = if (a8 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") text then a8 .|. bitFromCodePointArray else a8
+        a10 = if (a9 .&. bitGuardedMul) == 0 && (String.contains (Pattern "IntMulGuarded") text || String.contains (Pattern "IntMul(") text) then a9 .|. bitGuardedMul else a9
       in
-        if (a9 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") text then a9 .|. bitAllInt32 else a9
+        if (a10 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") text then a10 .|. bitAllInt32 else a10
 
 scanExpr :: Int -> GoExpr -> Int
 scanExpr acc expr =

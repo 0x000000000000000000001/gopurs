@@ -6,18 +6,23 @@ module Gopurs.Intrinsics.ListOps
 import Prelude
 
 import Control.Alternative (guard)
+import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Newtype (unwrap)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, sanitizeName, structPointer)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoTypes (goTypeOf)
-import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs)
+import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Intrinsics.ArraySort as ArraySort
@@ -37,15 +42,19 @@ emit translate context nextId expression fn args
     Just r -> Just r
     Nothing -> case emitListFilter translate context nextId expression fn args of
       Just r -> Just r
-      Nothing -> case emitListReverse translate context nextId expression fn args of
+      Nothing -> case emitListMapMaybe translate context nextId expression fn args of
         Just r -> Just r
-        Nothing -> case emitListZipWith translate context nextId expression fn args of
+        Nothing -> case emitListNub translate context nextId expression fn args of
           Just r -> Just r
-          Nothing -> case emitListSort translate context nextId expression fn args of
+          Nothing -> case emitListReverse translate context nextId expression fn args of
             Just r -> Just r
-            Nothing -> case emitListGroup translate context nextId expression fn args of
+            Nothing -> case emitListZipWith translate context nextId expression fn args of
               Just r -> Just r
-              Nothing -> emitListFoldl translate context nextId expression fn args
+              Nothing -> case emitListSort translate context nextId expression fn args of
+                Just r -> Just r
+                Nothing -> case emitListGroup translate context nextId expression fn args of
+                  Just r -> Just r
+                  Nothing -> emitListFoldl translate context nextId expression fn args
 
 fuseLetZipReverse :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
 fuseLetZipReverse = Foldl.fuseLetZipReverse
@@ -137,14 +146,17 @@ emitForwardSlabAppend prefix outElemTy valExpr =
        ]
 
 emitForwardSlabDecls :: String -> GoType -> Array GoExpr
-emitForwardSlabDecls prefix outElemTy =
+emitForwardSlabDecls = emitForwardSlabDeclsCap 64
+
+emitForwardSlabDeclsCap :: Int -> String -> GoType -> Array GoExpr
+emitForwardSlabDeclsCap initCap prefix outElemTy =
   let nodeTypeStr = consFullPath outElemTy
   in
     [ rawGo ("var " <> prefix <> "_head *" <> nodeTypeStr)
     , rawGo ("var " <> prefix <> "_tail *" <> nodeTypeStr)
     , rawGo ("var " <> prefix <> "_slab []" <> nodeTypeStr)
     , rawGo ("var " <> prefix <> "_sidx int")
-    , rawGo (prefix <> "_scap := 64")
+    , rawGo (prefix <> "_scap := " <> show initCap)
     ]
 
 -- ---- 1. Data.List.Types.listMap / functorList.map (including fused map-over-filter) ----
@@ -571,7 +583,8 @@ emitListSort translate context@{ codegenStateRef, modNameStr } nextId expression
     bodyStmts =
       [ inSpec.initStmt
       , GoIfElse (rawGo (curVar <> " == nil")) [ GoReturn (rawGo ("(*" <> nodeTypeStr <> ")(nil)")) ] []
-      , rawGo (bufVar <> " := make([]" <> elemTypeStr <> ", 0, 64)")
+      , rawGo ("var " <> prefix <> "_arr [16]" <> elemTypeStr)
+      , rawGo (bufVar <> " := " <> prefix <> "_arr[:0]")
       , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
           [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, elemRead ]) ]
       , sortStmt
@@ -724,3 +737,320 @@ emitListGroup translate context@{ codegenStateRef, modNameStr } nextId _expressi
     , exprType: outPtrTy
     , nextId: finalNid
     }
+
+-- ---- 7. Data.List.mapMaybe (unboxed flat/direct worker + slabbed forward builder) ----
+
+lookupDirectUnaryFn :: ExprContext -> TcoExpr -> Maybe FunctionInfo
+lookupDirectUnaryFn { metadata, modNameStr, moduleFunctions } fnExpr = do
+  { mbMod, name } <- qualifiedTarget fnExpr
+  let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+  info <-
+    if isLocal then Map.lookup (sanitizeName name) moduleFunctions
+    else do
+      mn <- mbMod
+      Map.lookup (unwrap mn <> "." <> name) metadata.globalFunctions
+  if info.arity == 1 && Array.length info.fArgs == 1 then Just info else Nothing
+
+extractListMapMaybe :: TcoExpr -> Maybe { fArg :: TcoExpr, innerXs :: TcoExpr }
+extractListMapMaybe expr = case collectGoSpine expr of
+  Tuple fn spine
+    | namedPrefix "Data.List" "mapMaybe" fn
+    , [ fArg, innerXs ] <- getGoSpineArgs spine ->
+        Just { fArg, innerXs }
+  _ -> Nothing
+
+type MapMaybeStep =
+  { preStmts :: StmtTree
+  , stepStmts :: Array GoExpr
+  , valExpr :: GoExpr
+  , valGoTy :: GoType
+  , okCond :: GoExpr
+  , nextId :: Int
+  }
+
+-- Compile one `f(cur.V0)` step for `mapMaybe` (either inline 1-arg lambda,
+-- direct known 1-arg worker returning flat/ptr/boxed Maybe, or general Apply).
+compileMapMaybeStep
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> String
+  -> String
+  -> GoType
+  -> TcoExpr
+  -> MapMaybeStep
+compileMapMaybeStep translate context@{ codegenStateRef, modNameStr } nextId prefix curVar inElemGoTy fArg =
+  let
+    mvVar = prefix <> "_mv"
+    extractMaybe :: GoExpr -> GoType -> { bindStmt :: GoExpr, okCond :: GoExpr, valExpr :: GoExpr, valGoTy :: GoType }
+    extractMaybe resExpr resTy = case resTy of
+      TypeStructValue "Data.Maybe.Maybe" [ innerTy, TypeBool ] ->
+        { bindStmt: GoAssign mvVar resExpr
+        , okCond: GoSelector (GoVar mvVar) "V1"
+        , valExpr: GoSelector (GoVar mvVar) "V0"
+        , valGoTy: innerTy
+        }
+      TypeStructPointer sp | sp.structName == "Constructor_Data_Maybe_Just", [ innerTy ] <- sp.typeArgs ->
+        { bindStmt: GoAssign mvVar resExpr
+        , okCond: rawGo (mvVar <> " != nil")
+        , valExpr: GoSelector (GoVar mvVar) "V0"
+        , valGoTy: innerTy
+        }
+      _ ->
+        let boxed = boxGoExpr codegenStateRef modNameStr resExpr resTy
+        in
+          { bindStmt: GoAssign mvVar boxed
+          , okCond: rawGo (mvVar <> ".UnsafePtr != nil")
+          , valExpr: rawGo ("(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(" <> mvVar <> ".UnsafePtr).V0")
+          , valGoTy: TypeValue
+          }
+  in case unwrapTcoExpr fArg of
+    Abs params body | NEA.length params == 1 ->
+      let
+        Tuple xId xLvl = NEA.head params
+        xVar = prefix <> "_x"
+        bodyCtx = (childContext context Nothing)
+          { bound = Map.insert (localId xId xLvl) { name: xVar, goType: inElemGoTy } context.bound }
+        rBody = translate bodyCtx nextId body
+        ex = extractMaybe rBody.expr rBody.exprType
+      in
+        { preStmts: StmtEmpty
+        , stepStmts:
+            [ GoAssign xVar (GoSelector (GoVar curVar) "V0")
+            , GoMutate "_" (GoVar xVar)
+            ] <> flattenStmts rBody.stmts <> [ ex.bindStmt ]
+        , valExpr: ex.valExpr
+        , valGoTy: ex.valGoTy
+        , okCond: ex.okCond
+        , nextId: rBody.nextId
+        }
+    _ -> case lookupDirectUnaryFn context fArg of
+      Just info | [ paramTy ] <- info.fArgs ->
+        let
+          elemCoerced = coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar curVar) "V0") inElemGoTy paramTy
+          callExpr = GoCall (GoRef info.reference) [ elemCoerced ]
+          ex = extractMaybe callExpr info.fRet
+        in
+          { preStmts: StmtEmpty
+          , stepStmts: [ ex.bindStmt ]
+          , valExpr: ex.valExpr
+          , valGoTy: ex.valGoTy
+          , okCond: ex.okCond
+          , nextId
+          }
+      _ ->
+        let
+          rF = translate (childContext context Nothing) nextId fArg
+          fVar = prefix <> "_fn"
+          fBox = boxGoExpr codegenStateRef modNameStr rF.expr rF.exprType
+          elemBox = boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar curVar) "V0") inElemGoTy
+          callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar fVar, elemBox ]
+          ex = extractMaybe callExpr TypeValue
+        in
+          { preStmts: rF.stmts <> StmtLeaf (GoAssign fVar fBox) <> StmtLeaf (GoMutate "_" (GoVar fVar))
+          , stepStmts: [ ex.bindStmt ]
+          , valExpr: ex.valExpr
+          , valGoTy: ex.valGoTy
+          , okCond: ex.okCond
+          , nextId: rF.nextId + 1
+          }
+
+emitListMapMaybe :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitListMapMaybe translate context@{ codegenStateRef, modNameStr } nextId expression fn args = do
+  guard (namedPrefix "Data.List" "mapMaybe" fn)
+  { fArg, xsArg } <- case args of
+    [ f, xs ] -> Just { fArg: f, xsArg: xs }
+    _ -> Nothing
+  let
+    rXs = translate (childContext context Nothing) nextId xsArg
+    suffix = show rXs.nextId
+    prefix = "listMM_" <> suffix
+    curVar = prefix <> "_cur"
+    inSpec = listInputSpec context curVar rXs
+    hintElemGoTy = desiredElemGoType context expression
+    step = compileMapMaybeStep translate context (rXs.nextId + 1) prefix curVar inSpec.elemGoTy fArg
+    outElemGoTy = if hintElemGoTy /= TypeValue then hintElemGoTy else step.valGoTy
+    outPtrTy = consPtrType outElemGoTy
+    outVal = coerceGoExpr codegenStateRef modNameStr step.valExpr step.valGoTy outElemGoTy
+    iterStmts =
+      step.stepStmts
+      <> [ GoIfElse step.okCond (emitForwardSlabAppend prefix outElemGoTy outVal) [] ]
+    loopStmts =
+      [ inSpec.initStmt ]
+      <> emitForwardSlabDeclsCap 4 prefix outElemGoTy
+      <> [ GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1") iterStmts ]
+  pure
+    { stmts: rXs.stmts <> step.preStmts
+    , expr: GoCall (GoFuncLit [] loopStmts (GoVar (prefix <> "_head")) outPtrTy) []
+    , exprType: outPtrTy
+    , nextId: step.nextId
+    }
+
+-- ---- 8. Data.List.nub / nubBy / nubEq / nubByEq (stack small-set -> hash map, fused over mapMaybe) ----
+
+data NubScalar = NubInt | NubString | NubFloat | NubBool
+
+nubScalarGoType :: NubScalar -> GoType
+nubScalarGoType = case _ of
+  NubInt -> TypeInt64
+  NubString -> TypeString
+  NubFloat -> TypeFloat64
+  NubBool -> TypeBool
+
+detectNubScalarOrd :: TcoExpr -> Maybe NubScalar
+detectNubScalarOrd expr
+  | named "Data.Ord" "ordInt" expr || ArraySort.isCanonicalOrdImpl "ordIntImpl" expr = Just NubInt
+  | named "Data.Ord" "ordString" expr || ArraySort.isCanonicalOrdImpl "ordStringImpl" expr = Just NubString
+  | named "Data.Ord" "ordChar" expr || ArraySort.isCanonicalOrdImpl "ordCharImpl" expr = Just NubString
+  | named "Data.Ord" "ordNumber" expr || ArraySort.isCanonicalOrdImpl "ordNumberImpl" expr = Just NubFloat
+  | named "Data.Ord" "ordBoolean" expr || ArraySort.isCanonicalOrdImpl "ordBooleanImpl" expr = Just NubBool
+  | otherwise = case unwrapTcoExpr expr of
+      Accessor dict (GetProp "compare") -> detectNubScalarOrd dict
+      _ ->
+        let Tuple fn sp = collectGoSpine expr
+        in case getGoSpineArgs sp of
+          [ dict ] | namedPrefix "Data.Ord" "compare" fn -> detectNubScalarOrd dict
+          _ -> Nothing
+
+detectNubScalarEq :: TcoExpr -> Maybe NubScalar
+detectNubScalarEq expr
+  | named "Data.Eq" "eqInt" expr || named "Data.Eq" "eqIntImpl" expr = Just NubInt
+  | named "Data.Eq" "eqString" expr || named "Data.Eq" "eqStringImpl" expr = Just NubString
+  | named "Data.Eq" "eqChar" expr || named "Data.Eq" "eqCharImpl" expr = Just NubString
+  | named "Data.Eq" "eqNumber" expr || named "Data.Eq" "eqNumberImpl" expr = Just NubFloat
+  | named "Data.Eq" "eqBoolean" expr || named "Data.Eq" "eqBooleanImpl" expr = Just NubBool
+  | otherwise = case unwrapTcoExpr expr of
+      Accessor dict (GetProp "eq") -> detectNubScalarEq dict
+      _ ->
+        let Tuple fn sp = collectGoSpine expr
+        in case getGoSpineArgs sp of
+          [ dict ] | namedPrefix "Data.Eq" "eq" fn -> detectNubScalarEq dict
+          _ -> Nothing
+
+emitListNub :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitListNub translate context@{ codegenStateRef, modNameStr } nextId _expression fn args = do
+  { kind, xsArg } <- case args of
+    [ ordDict, xs ] | namedPrefix "Data.List" "nub" fn ->
+      map (\k -> { kind: k, xsArg: xs }) (detectNubScalarOrd ordDict)
+    [ cmpFn, xs ] | namedPrefix "Data.List" "nubBy" fn ->
+      map (\k -> { kind: k, xsArg: xs }) (detectNubScalarOrd cmpFn)
+    [ eqDict, xs ] | namedPrefix "Data.List" "nubEq" fn ->
+      map (\k -> { kind: k, xsArg: xs }) (detectNubScalarEq eqDict)
+    [ eqFn, xs ] | namedPrefix "Data.List" "nubByEq" fn ->
+      map (\k -> { kind: k, xsArg: xs }) (detectNubScalarEq eqFn)
+    _ -> Nothing
+  let
+    outElemGoTy = nubScalarGoType kind
+    outPtrTy = consPtrType outElemGoTy
+    elemTypeStr = goTypeToStr outElemGoTy
+    emitNubDecls prefix = case kind of
+      NubBool ->
+        [ rawGo ("var " <> prefix <> "_seenF bool")
+        , rawGo ("var " <> prefix <> "_seenT bool")
+        ]
+      _ ->
+        [ rawGo ("var " <> prefix <> "_sarr [8]" <> elemTypeStr)
+        , rawGo (prefix <> "_sn := 0")
+        , rawGo ("var " <> prefix <> "_smap map[" <> elemTypeStr <> "]struct{}")
+        ]
+    emitNubAccept prefix vExpr =
+      let
+        vVar = prefix <> "_v"
+        dupVar = prefix <> "_dup"
+        sarrVar = prefix <> "_sarr"
+        snVar = prefix <> "_sn"
+        smapVar = prefix <> "_smap"
+        appendStmts = emitForwardSlabAppend prefix outElemGoTy (GoVar vVar)
+      in case kind of
+        NubBool ->
+          [ GoAssign vVar vExpr
+          , rawGo ("var " <> dupVar <> " bool")
+          , GoIfElse (GoVar vVar)
+              [ rawGo (dupVar <> " = " <> prefix <> "_seenT"), rawGo (prefix <> "_seenT = true") ]
+              [ rawGo (dupVar <> " = " <> prefix <> "_seenF"), rawGo (prefix <> "_seenF = true") ]
+          , GoIfElse (GoPrefixOp "!" (GoVar dupVar)) appendStmts []
+          ]
+        _ ->
+          let
+            dedupBody =
+              [ GoIfElse (rawGo (smapVar <> " != nil"))
+                  [ rawGo ("if _, _ok := " <> smapVar <> "[" <> vVar <> "]; _ok { " <> dupVar <> " = true } else { " <> smapVar <> "[" <> vVar <> "] = struct{}{} }") ]
+                  [ GoForRange ("_si := 0; _si < " <> snVar <> "; _si++")
+                      [ GoIfElse (rawGo (sarrVar <> "[_si] == " <> vVar))
+                          [ rawGo (dupVar <> " = true"), rawGo "break" ]
+                          []
+                      ]
+                  , GoIfElse (GoPrefixOp "!" (GoVar dupVar))
+                      [ GoIfElse (rawGo (snVar <> " < 8"))
+                          [ rawGo (sarrVar <> "[" <> snVar <> "] = " <> vVar), rawGo (snVar <> "++") ]
+                          [ rawGo (smapVar <> " = make(map[" <> elemTypeStr <> "]struct{}, 16)")
+                          , GoForRange "_si := 0; _si < 8; _si++"
+                              [ rawGo (smapVar <> "[" <> sarrVar <> "[_si]] = struct{}{}") ]
+                          , rawGo (smapVar <> "[" <> vVar <> "] = struct{}{}")
+                          ]
+                      ]
+                      []
+                  ]
+              ]
+            checkStmts = case kind of
+              NubFloat ->
+                -- IEEE-754: NaN != NaN under both ordNumber and eqNumber, so NaN
+                -- is never equal to any prior element; -0.0 == +0.0 preserves
+                -- first-occurrence sign via Go `==` and map[float64]struct{}.
+                [ GoIfElse (rawGo (vVar <> " == " <> vVar)) dedupBody [] ]
+              _ -> dedupBody
+          in
+            [ GoAssign vVar vExpr
+            , rawGo (dupVar <> " := false")
+            ] <> checkStmts <> [ GoIfElse (GoPrefixOp "!" (GoVar dupVar)) appendStmts [] ]
+  case extractListMapMaybe xsArg of
+    Just mm ->
+      let
+        rXs = translate (childContext context Nothing) nextId mm.innerXs
+        suffix = show rXs.nextId
+        prefix = "listNubMM_" <> suffix
+        curVar = prefix <> "_cur"
+        inSpec = listInputSpec context curVar rXs
+        step = compileMapMaybeStep translate context (rXs.nextId + 1) prefix curVar inSpec.elemGoTy mm.fArg
+        valCoerced = coerceGoExpr codegenStateRef modNameStr step.valExpr step.valGoTy outElemGoTy
+        iterStmts =
+          step.stepStmts
+          <> [ GoIfElse step.okCond (emitNubAccept prefix valCoerced) [] ]
+        loopStmts =
+          [ inSpec.initStmt ]
+          <> emitForwardSlabDeclsCap 4 prefix outElemGoTy
+          <> emitNubDecls prefix
+          <> [ GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1") iterStmts ]
+      in
+        pure
+          { stmts: rXs.stmts <> step.preStmts
+          , expr: GoCall (GoFuncLit [] loopStmts (GoVar (prefix <> "_head")) outPtrTy) []
+          , exprType: outPtrTy
+          , nextId: step.nextId
+          }
+    Nothing ->
+      let
+        rXs = translate (childContext context Nothing) nextId xsArg
+        suffix = show rXs.nextId
+        prefix = "listNub_" <> suffix
+        curVar = prefix <> "_cur"
+        inSpec = listInputSpec context curVar rXs
+        valCoerced = coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar curVar) "V0") inSpec.elemGoTy outElemGoTy
+        shortCircuit =
+          if inSpec.elemGoTy == outElemGoTy then
+            [ GoIfElse (rawGo (curVar <> " == nil || " <> curVar <> ".V1 == nil")) [ GoReturn (GoVar curVar) ] [] ]
+          else
+            [ GoIfElse (rawGo (curVar <> " == nil")) [ GoReturn (rawGo ("(*" <> consFullPath outElemGoTy <> ")(nil)")) ] [] ]
+        loopStmts =
+          [ inSpec.initStmt ]
+          <> shortCircuit
+          <> emitForwardSlabDeclsCap 4 prefix outElemGoTy
+          <> emitNubDecls prefix
+          <> [ GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1") (emitNubAccept prefix valCoerced) ]
+      in
+        pure
+          { stmts: rXs.stmts
+          , expr: GoCall (GoFuncLit [] loopStmts (GoVar (prefix <> "_head")) outPtrTy) []
+          , exprType: outPtrTy
+          , nextId: rXs.nextId + 1
+          }

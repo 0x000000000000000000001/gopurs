@@ -6,24 +6,46 @@ import Prelude
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Map (Map)
-import Data.Maybe (Maybe(..))
+import Data.Map as Map
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
+import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny, isRuntimeFailExpr, verifyStmtSeq)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis
+  ( collectCandidateSlots
+  , computeMutatesFixpoint
+  , exprMentionsAny
+  , greatestFixpoint
+  , isRuntimeFailExpr
+  , verifyStmtSeq
+  )
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Fuse (fuseConcatMemberExpr, fuseLookupInsertExpr)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (Slot(..), SlotKey, candidateSlotsForType, slotAtom, typeHasSlot)
-import Gopurs.Ast.Walk (containsIdent, mapGoExprChildren)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types
+  ( FnInfo
+  , Slot(..)
+  , SlotKey
+  , calleeName
+  , candidateSlotsForType
+  , selectorChain
+  , slotAtom
+  , slotDottedPath
+  , typeHasSlot
+  )
+import Gopurs.Ast.Walk (allGoExprChildren, containsIdent, mapGoExprChildren)
 
 type RewriteEnv =
-  { allowed :: Set SlotKey
+  { fnMap :: Map String FnInfo
+  , allowed :: Set SlotKey
+  , readOnlySlots :: Set SlotKey
   , mutatesMap :: Map SlotKey Boolean
   , uniqueSliceOrdMaps :: Boolean
   , enclosingRetTy :: Maybe GoType
+  , enclosingOwnedParams :: Set String
   }
 
 rtCall :: String -> Array GoExpr -> GoExpr
@@ -32,18 +54,26 @@ rtCall fnName args = GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args
 enterOwnedStmt :: String -> Slot -> GoExpr
 enterOwnedStmt varName = case _ of
   BareSlot -> GoMutate varName (rtCall "OrdMapEnterOwned" [ GoVar varName ])
-  FieldSlot f -> GoMutate (varName <> "." <> f) (rtCall "OrdMapEnterOwned" [ GoSelector (GoVar varName) f ])
+  FieldPath path -> GoMutate (slotDottedPath varName path) (rtCall "OrdMapEnterOwned" [ selectorChain (GoVar varName) path ])
 
 sealOwnedStmt :: String -> Slot -> GoExpr
 sealOwnedStmt varName = case _ of
   BareSlot -> GoMutate varName (rtCall "OrdMapSealOwned" [ GoVar varName ])
-  FieldSlot f -> GoMutate (varName <> "." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar varName) f ])
+  FieldPath path -> GoMutate (slotDottedPath varName path) (rtCall "OrdMapSealOwned" [ selectorChain (GoVar varName) path ])
 
 rewriteDecl :: RewriteEnv -> GoDecl -> GoDecl
 rewriteDecl env = case _ of
   GoFunctionDecl fn ->
     let
-      fnEnv = env { enclosingRetTy = Just fn.result }
+      ownedParamNames = Set.fromFoldable $ Array.mapMaybe
+        (\(Tuple idx (Tuple pName _)) ->
+          let
+            hasMutSlot = Array.any
+              (\k -> k.fnName == fn.name.name && k.paramIdx == idx && fromMaybe false (Map.lookup k env.mutatesMap))
+              (Array.fromFoldable env.allowed)
+          in if hasMutSlot then Just pName else Nothing)
+        (Array.mapWithIndex Tuple fn.params)
+      fnEnv = env { enclosingRetTy = Just fn.result, enclosingOwnedParams = ownedParamNames }
       body1 = tryPromoteWorkerForLoop fnEnv fn.params fn.result fn.body
       body2 = fuseOrdMapExpr fnEnv.uniqueSliceOrdMaps (rewriteExpr fnEnv body1)
     in GoFunctionDecl (fn { body = body2 })
@@ -99,7 +129,7 @@ verifyWorkerForSlot env lbl loopVar slot retTy loopBody =
   let
     returnsSlot = typeHasSlot slot retTy
     cfg = { label: lbl, loopVar, slot, doneLabel: Nothing, resVar: Nothing, returnsSlot }
-    ctx = { allowed: env.allowed, mutatesMap: env.mutatesMap, slot, loopCfg: Just cfg }
+    ctx = { allowed: env.allowed, readOnlySlots: env.readOnlySlots, mutatesMap: env.mutatesMap, slot, loopCfg: Just cfg }
     initSt =
       { live: Set.singleton (slotAtom loopVar slot)
       , dead: Set.empty
@@ -116,11 +146,11 @@ sealReturns slot = map go
   where
   sealExpr expr = case slot of
     BareSlot -> rtCall "OrdMapSealOwned" [ expr ]
-    FieldSlot f ->
+    FieldPath path ->
       GoCall
         (GoFuncLit []
           [ GoAssign "__ordSeal" expr
-          , GoMutate ("__ordSeal." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar "__ordSeal") f ])
+          , GoMutate (slotDottedPath "__ordSeal" path) (rtCall "OrdMapSealOwned" [ selectorChain (GoVar "__ordSeal") path ])
           ]
           (GoVar "__ordSeal")
           TypeValue)
@@ -130,10 +160,10 @@ sealReturns slot = map go
       | isRuntimeFailExpr e -> GoReturn e
       | otherwise -> case slot of
           BareSlot -> GoReturn (sealExpr e)
-          FieldSlot f ->
+          FieldPath path ->
             GoBlock
               [ GoAssign "__ordSeal" e
-              , GoMutate ("__ordSeal." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar "__ordSeal") f ])
+              , GoMutate (slotDottedPath "__ordSeal" path) (rtCall "OrdMapSealOwned" [ selectorChain (GoVar "__ordSeal") path ])
               , GoReturn (GoVar "__ordSeal")
               ]
     GoBlock ss -> GoBlock (map go ss)
@@ -171,7 +201,9 @@ rewriteStmtList :: RewriteEnv -> Array GoExpr -> Array GoExpr
 rewriteStmtList env stmts =
   case tryPromoteInlineForBlock env stmts of
     Just promoted -> promoted
-    Nothing -> map (rewriteExpr env) stmts
+    Nothing -> case tryPromoteLocalRecGroup env stmts of
+      Just promoted -> promoted
+      Nothing -> map (rewriteExpr env) stmts
 
 -- Promote a `FoldlArray` / `FoldrArray` IIFE body:
 --   arr_val := ...
@@ -186,6 +218,12 @@ tryPromoteFoldIIFE env bodyStmts resVar resTy = do
   initIdx <- Array.findIndex (\s -> case s of
     GoAssign v _ | v == resVar -> true
     _ -> false) bodyStmts
+  initRhs <- case Array.index bodyStmts initIdx of
+    Just (GoAssign _ rhs) -> Just rhs
+    _ -> Nothing
+  -- Avoid nested OrdMapEnterOwned/OrdMapSealOwned on a fold seeded from a
+  -- parameter that is already linearly owned by the enclosing function's caller.
+  if exprMentionsAny env.enclosingOwnedParams initRhs then Nothing else pure unit
   loopIdx <- Array.findIndex (\s -> case s of
     GoForRange _ _ -> true
     _ -> false) bodyStmts
@@ -214,7 +252,7 @@ tryPromoteFoldIIFE env bodyStmts resVar resTy = do
 verifyFoldSlot :: RewriteEnv -> String -> Array GoExpr -> Slot -> Boolean
 verifyFoldSlot env resVar loopBody slot =
   let
-    ctx = { allowed: env.allowed, mutatesMap: env.mutatesMap, slot, loopCfg: Nothing }
+    ctx = { allowed: env.allowed, readOnlySlots: env.readOnlySlots, mutatesMap: env.mutatesMap, slot, loopCfg: Nothing }
     initSt =
       { live: Set.singleton (slotAtom resVar slot)
       , dead: Set.empty
@@ -330,7 +368,7 @@ verifyInlineForSlot :: RewriteEnv -> String -> String -> Slot -> Maybe String ->
 verifyInlineForSlot env lbl loopVar slot doneLabel resVar returnsSlot loopBody =
   let
     cfg = { label: lbl, loopVar, slot, doneLabel, resVar, returnsSlot }
-    ctx = { allowed: env.allowed, mutatesMap: env.mutatesMap, slot, loopCfg: Just cfg }
+    ctx = { allowed: env.allowed, readOnlySlots: env.readOnlySlots, mutatesMap: env.mutatesMap, slot, loopCfg: Just cfg }
     initSt =
       { live: Set.singleton (slotAtom loopVar slot)
       , dead: Set.empty
@@ -351,3 +389,289 @@ stmtsHaveDirectReturn = Array.any hasRet
     GoFor _ ss -> Array.any hasRet ss
     GoForRange _ ss -> Array.any hasRet ss
     _ -> false
+
+-- Promote non-escaping local recursive closure groups (`var f func(...); f = func(...) { ... }; res := f(init, ...)`)
+-- whose accumulator parameter carries one or more linear OrdMap slots (bare or nested record field paths).
+-- Enters owned mode on a fresh value copy before the entry call and seals immediately after,
+-- guaranteeing zero aliasing with outer persistent snapshots and zero escape across dead wrappers.
+tryPromoteLocalRecGroup :: RewriteEnv -> Array GoExpr -> Maybe (Array GoExpr)
+tryPromoteLocalRecGroup env stmts =
+  let
+    extractDeclVar = case _ of
+      GoRaw r ->
+        let t = String.trim r.text
+        in case String.stripPrefix (Pattern "var ") t of
+          Just rest | not (String.contains (Pattern "=") rest) ->
+            Array.head (String.split (Pattern " ") rest)
+          _ -> Nothing
+      _ -> Nothing
+
+    declaredVars :: Set String
+    declaredVars = Set.fromFoldable (Array.mapMaybe extractDeclVar stmts)
+
+    isPureClosureRhs = case _ of
+      GoFuncBlock _ _ _ -> true
+      GoFuncLit _ _ _ _ -> true
+      GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ GoFuncBlock _ _ _ ]
+        | String.indexOf (Pattern "Func") fn == Just 0 -> true
+      GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ GoFuncLit _ _ _ _ ]
+        | String.indexOf (Pattern "Func") fn == Just 0 -> true
+      GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
+        | (fn == "WithFunctionData" || fn == "WithFunctionDataPair") ->
+            Array.all isPureClosureRhs args
+      _ -> false
+
+    extractFnInfo = case _ of
+      GoFuncBlock params body result -> Just { params, result, body: GoBlock body }
+      GoFuncLit params body retExpr result -> Just { params, result, body: GoBlock (Array.snoc body (GoReturn retExpr)) }
+      _ -> Nothing
+
+    -- Collect all `GoMutate name rhs` assignments to declared local vars.
+    assignCounts :: Map String Int
+    assignCounts = foldl
+      (\m stmt -> case stmt of
+        GoMutate lhs _ | Set.member lhs declaredVars ->
+          Map.alter (\c -> Just (fromMaybe 0 c + 1)) lhs m
+        _ -> m)
+      Map.empty
+      stmts
+
+    localClosures :: Array { idx :: Int, name :: String, rhs :: GoExpr, mbFn :: Maybe FnInfo }
+    localClosures = Array.mapMaybe
+      (\(Tuple idx stmt) -> case stmt of
+        GoMutate lhs rhs
+          | Set.member lhs declaredVars
+          , Map.lookup lhs assignCounts == Just 1
+          , isPureClosureRhs rhs ->
+              Just { idx, name: lhs, rhs, mbFn: extractFnInfo rhs }
+        _ -> Nothing)
+      (Array.mapWithIndex Tuple stmts)
+  in
+    if Array.null localClosures then Nothing
+    else
+      let
+        isDeclOrDiscardOf name = case _ of
+          GoRaw r ->
+            let t = String.trim r.text
+            in t == ("_ = " <> name)
+              || (String.indexOf (Pattern ("var " <> name <> " ")) t == Just 0 && not (String.contains (Pattern "=") t))
+          GoMutate "_" (GoVar v) | v == name -> true
+          _ -> false
+
+        isDeadWrapper c =
+          Array.all
+            (\(Tuple idx stmt) ->
+              idx == c.idx
+                || isDeclOrDiscardOf c.name stmt
+                || not (exprMentionsAny (Set.singleton c.name) stmt))
+            (Array.mapWithIndex Tuple stmts)
+
+        deadWrapperIndices :: Set Int
+        deadWrapperIndices = Set.fromFoldable (map _.idx (Array.filter isDeadWrapper localClosures))
+
+        liveLocals = Array.mapMaybe
+          (\c ->
+            if Set.member c.idx deadWrapperIndices || Map.member c.name env.fnMap then Nothing
+            else case c.mbFn of
+              Just fn -> Just { idx: c.idx, name: c.name, fn }
+              Nothing -> Nothing)
+          localClosures
+      in
+        if Array.null liveLocals then Nothing
+        else
+          let
+            liveNames = Set.fromFoldable (map _.name liveLocals)
+            liveIndices = Set.fromFoldable (map _.idx liveLocals)
+            maxDefIdx = foldl (\m c -> max m c.idx) (-1) liveLocals
+
+            -- Ensure no local recursive closure mutates captured outer variables.
+            noOuterMut fn =
+              let
+                localDeclared = collectLocalDecls (Set.fromFoldable (map fst fn.params)) fn.body
+                checkExpr = case _ of
+                  GoMutate "_" rhs -> checkExpr rhs
+                  GoMutate lhs rhs ->
+                    let
+                      lhsBase = case String.stripPrefix (Pattern "var ") lhs of
+                        Just rest -> fromMaybe "" (Array.head (String.split (Pattern " ") rest))
+                        Nothing -> fromMaybe lhs (Array.head (String.split (Pattern ".") (fromMaybe lhs (Array.head (String.split (Pattern "[") lhs)))))
+                    in
+                      (String.indexOf (Pattern "var ") lhs == Just 0 || Set.member lhsBase localDeclared)
+                        && checkExpr rhs
+                  GoFuncBlock ps ss _ ->
+                    let innerDecls = collectLocalDecls (Set.union localDeclared (Set.fromFoldable (map fst ps))) (GoBlock ss)
+                    in Array.all (checkInner innerDecls) ss
+                  GoFuncLit ps ss e _ ->
+                    let innerDecls = collectLocalDecls (Set.union localDeclared (Set.fromFoldable (map fst ps))) (GoBlock (Array.snoc ss e))
+                    in Array.all (checkInner innerDecls) ss && checkInner innerDecls e
+                  other -> allGoExprChildren checkExpr other
+                checkInner decls = case _ of
+                  GoMutate "_" rhs -> checkInner decls rhs
+                  GoMutate lhs rhs ->
+                    let
+                      lhsBase = case String.stripPrefix (Pattern "var ") lhs of
+                        Just rest -> fromMaybe "" (Array.head (String.split (Pattern " ") rest))
+                        Nothing -> fromMaybe lhs (Array.head (String.split (Pattern ".") (fromMaybe lhs (Array.head (String.split (Pattern "[") lhs)))))
+                    in
+                      (String.indexOf (Pattern "var ") lhs == Just 0 || Set.member lhsBase decls)
+                        && checkInner decls rhs
+                  other -> allGoExprChildren (checkInner decls) other
+              in checkExpr fn.body
+
+            -- Inside liveLocals' bodies, every mention of any live local must be a direct call callee.
+            onlyDirectCallsInExpr = case _ of
+              GoCall fnExpr args
+                | Just cName <- calleeName fnExpr
+                , Set.member cName liveNames ->
+                    Array.all onlyDirectCallsInExpr args
+              GoVar v -> not (Set.member v liveNames)
+              GoRef (LocalReference v) -> not (Set.member v liveNames)
+              GoRaw r -> not (Array.any (\n -> containsIdent n r.text) (Array.fromFoldable liveNames))
+              GoForRange hdr ss ->
+                not (Array.any (\n -> containsIdent n hdr) (Array.fromFoldable liveNames))
+                  && Array.all onlyDirectCallsInExpr ss
+              GoMutate lhs rhs ->
+                not (Array.any (\n -> containsIdent n lhs) (Array.fromFoldable liveNames))
+                  && onlyDirectCallsInExpr rhs
+              other -> allGoExprChildren onlyDirectCallsInExpr other
+
+            -- Outside liveLocals and deadWrappers, live locals may only appear in decl/discard or top-level call sites.
+            outerUsesValid = Array.all
+              (\(Tuple idx stmt) ->
+                if Set.member idx liveIndices || Set.member idx deadWrapperIndices then true
+                else if Array.any (\n -> isDeclOrDiscardOf n stmt) (Array.fromFoldable liveNames) then true
+                else if not (exprMentionsAny liveNames stmt) then true
+                else if idx <= maxDefIdx then false
+                else case stmt of
+                  GoAssign lhs (GoCall fnExpr args)
+                    | lhs /= "_"
+                    , not (Set.member lhs liveNames)
+                    , Just cName <- calleeName fnExpr
+                    , Set.member cName liveNames ->
+                        not (Array.any (exprMentionsAny liveNames) args)
+                  GoReturn (GoCall fnExpr args)
+                    | Just cName <- calleeName fnExpr
+                    , Set.member cName liveNames ->
+                        not (Array.any (exprMentionsAny liveNames) args)
+                  _ -> false)
+              (Array.mapWithIndex Tuple stmts)
+
+            allSafe =
+              outerUsesValid
+                && Array.all (\c -> noOuterMut c.fn && onlyDirectCallsInExpr c.fn.body) liveLocals
+          in
+            if not allSafe then Nothing
+            else
+              let
+                localFnMap = Map.fromFoldable (map (\c -> Tuple c.name c.fn) liveLocals)
+                combinedFnMap = Map.union env.fnMap localFnMap
+                localCandidates = collectCandidateSlots localFnMap
+                combinedCandidates = Set.union env.allowed localCandidates
+                localAllowed = greatestFixpoint env.readOnlySlots combinedFnMap combinedCandidates
+                localMutates = computeMutatesFixpoint env.readOnlySlots combinedFnMap localAllowed
+
+                promotedByFn :: Map String { paramIdx :: Int, slots :: Array Slot }
+                promotedByFn = Map.fromFoldable $ Array.mapMaybe
+                  (\c ->
+                    let
+                      mutSlots = Array.mapMaybe
+                        (\k ->
+                          if k.fnName == c.name
+                            && fromMaybe false (Map.lookup k localMutates)
+                            && typeHasSlot k.slot c.fn.result
+                          then Just { paramIdx: k.paramIdx, slot: k.slot }
+                          else Nothing)
+                        (Array.fromFoldable localAllowed)
+                    in case Array.head mutSlots of
+                      Nothing -> Nothing
+                      Just first ->
+                        let sameParamSlots = map _.slot (Array.filter (\m -> m.paramIdx == first.paramIdx) mutSlots)
+                        in Just (Tuple c.name { paramIdx: first.paramIdx, slots: sameParamSlots }))
+                  liveLocals
+
+                hasPromotedCallSite = Array.any
+                  (\(Tuple idx stmt) ->
+                    not (Set.member idx liveIndices)
+                      && not (Set.member idx deadWrapperIndices)
+                      && case stmt of
+                        GoAssign lhs (GoCall fnExpr _) | lhs /= "_" ->
+                          case calleeName fnExpr >>= flip Map.lookup promotedByFn of
+                            Just _ -> true
+                            Nothing -> false
+                        GoReturn (GoCall fnExpr _) ->
+                          case calleeName fnExpr >>= flip Map.lookup promotedByFn of
+                            Just _ -> true
+                            Nothing -> false
+                        _ -> false)
+                  (Array.mapWithIndex Tuple stmts)
+              in
+                if not hasPromotedCallSite then Nothing
+                else
+                  let
+                    rewriteSite idx stmt =
+                      if Set.member idx liveIndices || Set.member idx deadWrapperIndices then [ stmt ]
+                      else case stmt of
+                        GoAssign lhs (GoCall fnExpr args)
+                          | lhs /= "_"
+                          , Just cName <- calleeName fnExpr
+                          , Just promo <- Map.lookup cName promotedByFn
+                          , promo.paramIdx < Array.length args ->
+                              let
+                                argVars = Array.mapWithIndex (\i _ -> "__ordLocArg_" <> show idx <> "_" <> show i) args
+                                argBinds = Array.zipWith (\v a -> GoAssign v (rewriteExpr env a)) argVars args
+                                targetArgVar = fromMaybe "" (Array.index argVars promo.paramIdx)
+                                enterStmts = map (enterOwnedStmt targetArgVar) promo.slots
+                                callStmt = GoAssign lhs (GoCall fnExpr (map GoVar argVars))
+                                sealStmts = map (sealOwnedStmt lhs) promo.slots
+                              in argBinds <> enterStmts <> [ callStmt ] <> sealStmts
+                        GoReturn (GoCall fnExpr args)
+                          | Just cName <- calleeName fnExpr
+                          , Just promo <- Map.lookup cName promotedByFn
+                          , promo.paramIdx < Array.length args ->
+                              let
+                                argVars = Array.mapWithIndex (\i _ -> "__ordLocArg_" <> show idx <> "_" <> show i) args
+                                argBinds = Array.zipWith (\v a -> GoAssign v (rewriteExpr env a)) argVars args
+                                targetArgVar = fromMaybe "" (Array.index argVars promo.paramIdx)
+                                resVar = "__ordLocRes_" <> show idx
+                                enterStmts = map (enterOwnedStmt targetArgVar) promo.slots
+                                callStmt = GoAssign resVar (GoCall fnExpr (map GoVar argVars))
+                                sealStmts = map (sealOwnedStmt resVar) promo.slots
+                              in argBinds <> enterStmts <> [ callStmt ] <> sealStmts <> [ GoReturn (GoVar resVar) ]
+                        _ -> [ rewriteExpr env stmt ]
+                  in
+                    Just (Array.concat (Array.mapWithIndex rewriteSite stmts))
+
+collectLocalDecls :: Set String -> GoExpr -> Set String
+collectLocalDecls = go
+  where
+  go acc = case _ of
+    GoAssign lhs rhs -> go (Set.insert lhs acc) rhs
+    GoMutate lhs rhs ->
+      let acc1 = case String.stripPrefix (Pattern "var ") lhs of
+            Just rest -> case Array.head (String.split (Pattern " ") rest) of
+              Just v -> Set.insert v acc
+              Nothing -> acc
+            Nothing -> acc
+      in go acc1 rhs
+    GoRaw r ->
+      let t = String.trim r.text
+      in case String.stripPrefix (Pattern "var ") t of
+        Just rest -> case Array.head (String.split (Pattern " ") rest) of
+          Just v -> Set.insert v acc
+          Nothing -> acc
+        Nothing -> acc
+    GoBlock ss -> foldl go acc ss
+    GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+    GoFor _ ss -> foldl go acc ss
+    GoForRange hdr ss ->
+      let
+        acc1 = case String.indexOf (Pattern ":=") hdr of
+          Just i ->
+            foldl (\s p -> let n = String.trim p in if n == "" || n == "_" then s else Set.insert n s)
+              acc
+              (String.split (Pattern ",") (String.take i hdr))
+          Nothing -> acc
+      in foldl go acc1 ss
+    GoFuncBlock _ _ _ -> acc
+    GoFuncLit _ _ _ _ -> acc
+    _ -> acc

@@ -6,17 +6,27 @@ module Gopurs.Opt.Linear.LinearOrdMapOwned.Types
   , LoopCheckCfg
   , Slot(..)
   , SlotKey
+  , appendAtomPath
+  , atomOverlaps
+  , atomOverlapsAny
+  , atomPath
+  , atomVar
   , bindLive
+  , calleeName
   , candidateSlotsForType
   , clearVar
   , derefBareResV0
+  , isPrefixOf
   , isVarTracked
   , joinStates
   , killLive
   , noRawResV0Use
+  , pathsOverlap
   , refName
   , safeReadAfterWrite
+  , selectorChain
   , slotAtom
+  , slotDottedPath
   , trackedVars
   , typeHasSlot
   , varHasBare
@@ -37,13 +47,13 @@ import Gopurs.Ast.Walk (allGoExprChildren, containsIdent, mapGoExprChildren, nor
 
 data Slot
   = BareSlot
-  | FieldSlot String
+  | FieldPath (Array String)
 derive instance eqSlot :: Eq Slot
 derive instance ordSlot :: Ord Slot
 
 data LinAtom
   = LinVar String
-  | LinField String String
+  | LinFieldPath String (Array String)
 
 derive instance eqLinAtom :: Eq LinAtom
 derive instance ordLinAtom :: Ord LinAtom
@@ -78,6 +88,7 @@ type LoopCheckCfg =
 
 type AnalysisCtx =
   { allowed :: Set SlotKey
+  , readOnlySlots :: Set SlotKey
   , mutatesMap :: Map SlotKey Boolean
   , slot :: Slot
   , loopCfg :: Maybe LoopCheckCfg
@@ -86,12 +97,55 @@ type AnalysisCtx =
 slotAtom :: String -> Slot -> LinAtom
 slotAtom varName = case _ of
   BareSlot -> LinVar varName
-  FieldSlot f -> LinField varName f
+  FieldPath path ->
+    if Array.null path then LinVar varName
+    else LinFieldPath varName path
 
 atomVar :: LinAtom -> String
 atomVar = case _ of
   LinVar v -> v
-  LinField v _ -> v
+  LinFieldPath v _ -> v
+
+atomPath :: LinAtom -> Array String
+atomPath = case _ of
+  LinVar _ -> []
+  LinFieldPath _ p -> p
+
+appendAtomPath :: LinAtom -> Array String -> LinAtom
+appendAtomPath atom extra =
+  let combined = atomPath atom <> extra
+  in
+    if Array.null combined then LinVar (atomVar atom)
+    else LinFieldPath (atomVar atom) combined
+
+isPrefixOf :: Array String -> Array String -> Boolean
+isPrefixOf p full =
+  Array.length p <= Array.length full
+    && Array.take (Array.length p) full == p
+
+pathsOverlap :: Array String -> Array String -> Boolean
+pathsOverlap a b = isPrefixOf a b || isPrefixOf b a
+
+atomOverlaps :: LinAtom -> LinAtom -> Boolean
+atomOverlaps a b =
+  atomVar a == atomVar b && pathsOverlap (atomPath a) (atomPath b)
+
+atomOverlapsAny :: LinAtom -> Set LinAtom -> Boolean
+atomOverlapsAny a = Array.any (atomOverlaps a) <<< Array.fromFoldable
+
+calleeName :: GoExpr -> Maybe String
+calleeName = case _ of
+  GoRef ref -> Just (refName ref)
+  GoVar name -> Just name
+  _ -> Nothing
+
+selectorChain :: GoExpr -> Array String -> GoExpr
+selectorChain base = foldl GoSelector base
+
+slotDottedPath :: String -> Array String -> String
+slotDottedPath varName path =
+  if Array.null path then varName
+  else varName <> "." <> String.joinWith "." path
 
 trackedVars :: LinState -> Set String
 trackedVars st =
@@ -154,22 +208,35 @@ refName = case _ of
   SymbolReference sym -> sym.name
 
 candidateSlotsForType :: GoType -> Array Slot
-candidateSlotsForType = case _ of
+candidateSlotsForType ty = case ty of
   TypeValue -> [ BareSlot ]
-  TypeRecord fields ->
-    Array.mapMaybe
-      (\(Tuple fName fTy) -> case fTy of
-        TypeValue -> Just (FieldSlot (normField fName))
-        _ -> Nothing)
-      fields
+  TypeRecord _ -> collectRecordPaths 4 [] ty
   _ -> []
+  where
+  collectRecordPaths :: Int -> Array String -> GoType -> Array Slot
+  collectRecordPaths maxDepth prefix = case _ of
+    TypeRecord fields | maxDepth > 0 ->
+      Array.concatMap
+        (\(Tuple fName fTy) ->
+          let p = Array.snoc prefix (normField fName)
+          in case fTy of
+            TypeValue -> [ FieldPath p ]
+            TypeRecord _ -> collectRecordPaths (maxDepth - 1) p fTy
+            _ -> [])
+        fields
+    _ -> []
 
 typeHasSlot :: Slot -> GoType -> Boolean
-typeHasSlot slot ty = case slot, ty of
-  BareSlot, TypeValue -> true
-  FieldSlot f, TypeRecord fields ->
-    Array.any (\(Tuple k ft) -> normField k == f && ft == TypeValue) fields
-  _, _ -> false
+typeHasSlot slot ty = case slot of
+  BareSlot -> ty == TypeValue
+  FieldPath path -> not (Array.null path) && walkPath path ty
+  where
+  walkPath path cur = case Array.uncons path of
+    Nothing -> cur == TypeValue
+    Just { head, tail } -> case cur of
+      TypeRecord fields ->
+        Array.any (\(Tuple k ft) -> normField k == head && walkPath tail ft) fields
+      _ -> false
 
 isResV0Sel :: String -> GoExpr -> Boolean
 isResV0Sel resVar = case _ of

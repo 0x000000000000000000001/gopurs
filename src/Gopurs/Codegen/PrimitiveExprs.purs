@@ -248,8 +248,9 @@ powerOfTwoModulo translate context nextId operator lhs rhs = do
   guard (modulus > 0 && modulus <= 2147483647 && Bits.and modulus (modulus - 1) == 0)
   let
     value = translate (childContext context (Just Int)) nextId lhs
-    operand = unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64
-  pure { stmts: value.stmts, expr: GoBinOp "&" operand (GoInt (modulus - 1))
+    operand = wrapInStmts context.recVars value.stmts TypeInt64
+      (unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64)
+  pure { stmts: StmtEmpty, expr: GoBinOp "&" operand (GoInt (modulus - 1))
     , exprType: TypeInt64, nextId: value.nextId }
 
 -- Constant positive Euclidean div/mod (0 < d <= 2^31 - 1):

@@ -565,7 +565,10 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
     requestedElement = case scalarArrayElement context arrArg of
       Just t -> Just t
       Nothing -> elemExprTy >>= scalarGoTypeOf context
-    rArrRaw = translate (childContext context Nothing) rInit.nextId (withoutArrayAnnotation arrArg)
+    arrArgForTranslate = case requestedElement of
+      Just _ -> arrArg
+      Nothing -> withoutArrayAnnotation arrArg
+    rArrRaw = translate (childContext context Nothing) rInit.nextId arrArgForTranslate
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
       _, _ -> rArrRaw

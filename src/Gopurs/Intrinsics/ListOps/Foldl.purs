@@ -222,6 +222,7 @@ fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbId
     prefix = "listFuseZipRev_" <> suffix
     curVar = prefix <> "_cur"
     inVar = prefix <> "_x"
+    bufArrVar = prefix <> "_arr"
     bufVar = prefix <> "_buf"
     vaVar = prefix <> "_va"
     vbVar = prefix <> "_vb"
@@ -280,7 +281,8 @@ fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbId
     nVar = prefix <> "_n"
     loopStmts =
       [ srcSpec.initStmt
-      , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr bufElemTy), GoInt 0, GoInt 256 ])
+      , rawGo ("var " <> bufArrVar <> " [16]" <> goTypeToStr bufElemTy)
+      , GoAssign bufVar (rawGo (bufArrVar <> "[:0]"))
       , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1") collectBody
       , GoAssign nVar (GoCall (GoVar "len") [ GoVar bufVar ])
       , GoAssign accVar initExpr
@@ -449,6 +451,7 @@ emitFoldlZipReverse translate context@{ codegenStateRef, modNameStr } setup zw =
     suffix = show rA.nextId
     prefix = "listFoldZipRev_" <> suffix
     curA = prefix <> "_cur"
+    bufArrVar = prefix <> "_arr"
     bufVar = prefix <> "_buf"
     iVar = prefix <> "_i"
     nVar = prefix <> "_n"
@@ -474,7 +477,8 @@ emitFoldlZipReverse translate context@{ codegenStateRef, modNameStr } setup zw =
     nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
     loopStmts =
       [ specA.initStmt
-      , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr specA.elemGoTy), GoInt 0, GoInt 256 ])
+      , rawGo ("var " <> bufArrVar <> " [16]" <> goTypeToStr specA.elemGoTy)
+      , GoAssign bufVar (rawGo (bufArrVar <> "[:0]"))
       , GoForRange ("; " <> curA <> " != nil; " <> curA <> " = " <> curA <> ".V1")
           [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, GoSelector (GoVar curA) "V0" ]) ]
       , GoAssign nVar (GoCall (GoVar "len") [ GoVar bufVar ])
@@ -564,6 +568,7 @@ emitFoldlReverse translate context@{ codegenStateRef, modNameStr } setup innerXs
     suffix = show rXs.nextId
     prefix = "listFoldRev_" <> suffix
     curVar = prefix <> "_cur"
+    bufArrVar = prefix <> "_arr"
     bufVar = prefix <> "_buf"
     iVar = prefix <> "_i"
     accVar = prefix <> "_acc"
@@ -579,7 +584,8 @@ emitFoldlReverse translate context@{ codegenStateRef, modNameStr } setup innerXs
     nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
     loopStmts =
       [ inSpec.initStmt
-      , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr inSpec.elemGoTy), GoInt 0, GoInt 256 ])
+      , rawGo ("var " <> bufArrVar <> " [16]" <> goTypeToStr inSpec.elemGoTy)
+      , GoAssign bufVar (rawGo (bufArrVar <> "[:0]"))
       , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
           [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, GoSelector (GoVar curVar) "V0" ]) ]
       , GoAssign accVar setup.initExpr

@@ -129,16 +129,16 @@ isFreshSliceExpr freshSlots callBinds = case _ of
     Just fnName -> Set.member (Tuple fnName BareSlot) freshSlots
     Nothing -> false
   GoRecordFieldAccess (GoVar v) f -> case Map.lookup v callBinds of
-    Just fnName -> Set.member (Tuple fnName (FieldSlot (normField f))) freshSlots
+    Just fnName -> Set.member (Tuple fnName (FieldPath [ normField f ])) freshSlots
     Nothing -> false
   GoRecordAccess (GoVar v) f -> case Map.lookup v callBinds of
-    Just fnName -> Set.member (Tuple fnName (FieldSlot (normField f))) freshSlots
+    Just fnName -> Set.member (Tuple fnName (FieldPath [ normField f ])) freshSlots
     Nothing -> false
   GoStructAccess (GoVar v) f -> case Map.lookup v callBinds of
-    Just fnName -> Set.member (Tuple fnName (FieldSlot (normField f))) freshSlots
+    Just fnName -> Set.member (Tuple fnName (FieldPath [ normField f ])) freshSlots
     Nothing -> false
   GoSelector (GoVar v) f -> case Map.lookup v callBinds of
-    Just fnName -> Set.member (Tuple fnName (FieldSlot (normField f))) freshSlots
+    Just fnName -> Set.member (Tuple fnName (FieldPath [ normField f ])) freshSlots
     Nothing -> false
   _ -> false
 
@@ -201,7 +201,7 @@ computeFreshSliceReturnSlots fns =
         slots = case fn.result of
           TypeNativeArray _ -> [ BareSlot ]
           TypeRecord fields -> Array.mapMaybe (\(Tuple k ty) -> case ty of
-            TypeNativeArray _ -> Just (FieldSlot (normField k))
+            TypeNativeArray _ -> Just (FieldPath [ normField k ])
             _ -> Nothing) fields
           _ -> []
       in foldl (\s sl -> if fnReturnsFreshSlice sl fn then Set.insert (Tuple fnName sl) s else s) acc slots)
@@ -315,13 +315,14 @@ fnReturnsFreshSlice slot fn =
       BareSlot -> case _ of
         GoVar v -> Set.member v freshSet
         e -> isEmptyOrLitSlice e
-      FieldSlot f -> case _ of
+      FieldPath [ f ] -> case _ of
         GoRecordDict _ props ->
           case Array.find (\(Tuple k _) -> normField k == f) props of
             Just (Tuple _ (GoVar v)) -> Set.member v freshSet
             Just (Tuple _ e) -> isEmptyOrLitSlice e
             Nothing -> false
         _ -> false
+      FieldPath _ -> const false
 
 -- Single-probe owned OrdMapLookup{Int,Str,TupleIntInt}Typed + OrdMapInsert*Typed
 -- and OrdMapMemberStr + OrdMapInsertStr fusion.
