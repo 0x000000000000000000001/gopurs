@@ -333,3 +333,94 @@ func TestStringIsASCIIFastAndOrdMapDenseSlice(t *testing.T) {
 		t.Fatalf("expected nil dense slice for wide sparse OrdMap, got len=%d", len(s))
 	}
 }
+
+func TestStringHasPrefixSuffixCUAndOrdStrTree(t *testing.T) {
+	hiSurr := string([]byte{0xed, 0xa0, 0xbd}) // U+D83D (high surrogate of U+1F600)
+	loSurr := string([]byte{0xed, 0xb8, 0x80}) // U+DE00 (low surrogate of U+1F600)
+	badCont := string([]byte{0x80})
+	truncLead := string([]byte{0xc3})
+	samples := []string{
+		"",
+		"a",
+		"FROM",
+		"FROM alpine:3.19",
+		"héllo",
+		"😀",
+		"a😀b",
+		hiSurr,
+		loSurr,
+		"a" + hiSurr,
+		loSurr + "b",
+		hiSurr + loSurr,
+		"prefix😀suffix",
+		truncLead,
+		"\xc3\xa9",
+		badCont,
+		"x" + badCont + "y",
+		strings.Repeat("abc", 40) + "😀" + strings.Repeat("xyz", 40),
+	}
+	for _, s := range samples {
+		for _, p := range samples {
+			wantPfx := StringTakeCU(StringLengthCU(p), s) == p
+			gotPfx := StringHasPrefixCU(s, p)
+			if gotPfx != wantPfx {
+				t.Fatalf("StringHasPrefixCU(%x, %x) = %v, want %v", s, p, gotPfx, wantPfx)
+			}
+			wantSfx := StringDropCU(StringLengthCU(s)-StringLengthCU(p), s) == p
+			gotSfx := StringHasSuffixCU(s, p)
+			if gotSfx != wantSfx {
+				t.Fatalf("StringHasSuffixCU(%x, %x) = %v, want %v", s, p, gotSfx, wantSfx)
+			}
+		}
+	}
+
+	// Verify single-Compare ordStrTree operations across insert, lookup, update,
+	// insertIfAbsent, insertWith, and delete.
+	var root *ordStrTreeNode
+	keys := []string{"delta", "alpha", "echo", "bravo", "charlie", "foxtrot", "", "a", "aa", "ab", "b"}
+	for i, k := range keys {
+		var ins bool
+		root, ins = root.insert(k, Int(int64(i+1)))
+		if !ins {
+			t.Fatalf("expected fresh insert for %q", k)
+		}
+	}
+	for i, k := range keys {
+		v, ok := ordStrTreeLookup(root, k)
+		if !ok || v.IntVal != int64(i+1) {
+			t.Fatalf("lookup(%q) = (%v, %v), want %d", k, v, ok, i+1)
+		}
+	}
+	if _, ok := ordStrTreeLookup(root, "missing"); ok {
+		t.Fatalf("unexpected hit for missing key")
+	}
+	root2, ins := root.insertIfAbsent("alpha", Int(999))
+	if ins || root2 != root {
+		t.Fatalf("insertIfAbsent on existing key mutated tree")
+	}
+	root3, ins := root.insertWith("bravo", Int(100), func(a, b Value) Value { return Int(a.IntVal + b.IntVal) }, false)
+	if ins {
+		t.Fatalf("insertWith on existing key reported inserted=true")
+	}
+	if v, ok := ordStrTreeLookup(root3, "bravo"); !ok || v.IntVal != 104 {
+		t.Fatalf("insertWith result = (%v, %v), want 104", v, ok)
+	}
+	// Original persistent root must be untouched
+	if v, ok := ordStrTreeLookup(root, "bravo"); !ok || v.IntVal != 4 {
+		t.Fatalf("original persistent root mutated: (%v, %v)", v, ok)
+	}
+	cur := root
+	for _, k := range keys {
+		var del bool
+		cur, del = cur.delete(k)
+		if !del {
+			t.Fatalf("delete(%q) failed", k)
+		}
+		if _, ok := ordStrTreeLookup(cur, k); ok {
+			t.Fatalf("key %q still present after delete", k)
+		}
+	}
+	if cur != nil {
+		t.Fatalf("expected empty tree after deleting all keys")
+	}
+}

@@ -110,6 +110,7 @@ import Gopurs.Opt.Linear.OwnedArrayPipelines as OwnedArrayPipelines
 import Gopurs.Opt.Linear.LinearStringBuilder as LinearStringBuilder
 import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
 import Gopurs.Opt.Calls.ReboxOpt as ReboxOpt
+import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
 import Gopurs.Opt.Fusion.SliceProducerFusion as SliceProducerFusion
 import Gopurs.Opt.Linear.STArrayLoops as STArrayLoops
@@ -338,13 +339,14 @@ translatePreparedWithFunctions sourceMetadata prepared =
           Map.empty
       else
         let
-          feats = DeclFeatures.scanDecls rawModuleDecls
+          optRawModuleDecls = TailReturnPass.optimizeSelfTailDecls rawModuleDecls
+          feats = DeclFeatures.scanDecls optRawModuleDecls
           has = DeclFeatures.hasFeature feats
           hasAny = DeclFeatures.hasAnyFeature feats
           hasLoop = hasAny (DeclFeatures.bitGoFor .|. DeclFeatures.bitGoForRange)
           runWhen cond pass ds = if cond then pass ds else ds
           preValArrDecls =
-            rawModuleDecls
+            optRawModuleDecls
               # ConstArrayCafs.optimizeDecls modNameStr reboxDecls
               # runWhen (hasLoop || hasAny (DeclFeatures.bitOrdMap .|. DeclFeatures.bitCharCode)) (OwnedListLoops.optimizeDecls metadata)
               # runWhen (has DeclFeatures.bitGoFor) (ListProducerFusion.optimizeDecls modNameStr)
@@ -672,6 +674,8 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
 
         PrimOp (Op2 op2 e1 e2)
           | Just result <- PrimitiveExprs.stringLengthComparison recur context nextId op2 e1 e2 ->
+              result
+          | Just result <- PrimitiveExprs.stringPrefixSuffixComparison recur context nextId op2 e1 e2 ->
               result
           | Just result <- PrimitiveExprs.moduloZeroComparison recur context nextId op2 e1 e2 ->
               result

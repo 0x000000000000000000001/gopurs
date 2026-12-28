@@ -20,7 +20,7 @@ import Gopurs.Intrinsics.ArrayIntrinsics.AutoGpu as AutoGpu
 import Gopurs.Intrinsics.ArrayIntrinsics.AutoPar as AutoPar
 import Gopurs.Intrinsics.ArrayIntrinsics.ExplainRouting as ExplainRouting
 import Gopurs.Intrinsics.ArrayIntrinsics.Callback as Callback
-import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs)
+import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CallArguments (Arguments, applyBoxed)
 import Gopurs.Codegen.CallArguments as CallArguments
 import Gopurs.Codegen.CodegenState (FunctionInfo)
@@ -879,6 +879,16 @@ emitUncurriedDefault translate context nextId args intrinsic =
           inlined
     ZipWithArray, [ fnArg, arrA, arrB ] ->
       emitUncurriedZipWith translate context nextId fnArg arrA arrB
+    AnyArray, [ fnArg, arrArg ] | Just sArg <- matchToCharArrayArg arrArg ->
+      emitToCharArrayPred translate context nextId false fnArg sArg
+    AllArray, [ fnArg, arrArg ] | Just sArg <- matchToCharArrayArg arrArg ->
+      emitToCharArrayPred translate context nextId true fnArg sArg
+    AnyArray, [ fnArg, arrArg ]
+      | Just inlined <- tryEmitInlineAnyAll translate context nextId false fnArg arrArg ->
+          inlined
+    AllArray, [ fnArg, arrArg ]
+      | Just inlined <- tryEmitInlineAnyAll translate context nextId true fnArg arrArg ->
+          inlined
     _, _ ->
       let setup = prepareUncurriedSetup translate context nextId args intrinsic
       in case intrinsic of
@@ -889,6 +899,8 @@ emitUncurriedDefault translate context nextId args intrinsic =
         FilterArray -> emitUncurriedFilter context (Array.length args) setup
         BindArray -> emitBindDefault translate context nextId args
         ZipWithArray -> emitUncurriedMap context setup
+        AnyArray -> emitUncurriedAnyAll false context setup
+        AllArray -> emitUncurriedAnyAll true context setup
 
 extractDirectCallback :: Int -> TcoExpr -> Maybe { params :: Array (Tuple (Maybe Ident) Level), body :: TcoExpr }
 extractDirectCallback arity expr = case unwrapTcoExpr expr of
@@ -2035,3 +2047,224 @@ dispatchIntArrayLoop { arrValName, arrGoName, vName } mkBranch =
                 <> mkBranch arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
           ]
       ]
+
+matchToCharArrayArg :: TcoExpr -> Maybe TcoExpr
+matchToCharArrayArg expr =
+  let Tuple h spine = collectGoSpine expr
+  in case getGoSpineArgs spine of
+    [ sArg ] -> case qualifiedTarget h of
+      Just { mbMod: Just (ModuleName "Data.String.CodeUnits"), name: "toCharArray" } -> Just sArg
+      _ -> Nothing
+    _ -> Nothing
+
+-- | Fuse `Data.Array.any` / `Data.Array.all` over `Data.String.CodeUnits.toCharArray s`
+-- | into a zero-allocation UTF-16 code-unit loop (matching `CharCodeLoops`'s
+-- | `DecodeCodeUnit` shape so `CharCode(c)` scalarizes automatically too).
+emitToCharArrayPred :: TranslateExpr -> ExprContext -> Int -> Boolean -> TcoExpr -> TcoExpr -> ExprResult
+emitToCharArrayPred translate context@{ codegenStateRef, modNameStr } nextId isAll fnArg sArg =
+  let
+    suffix = show nextId
+    sVar = "str_pred_s_" <> suffix
+    cVar = "str_pred_c_" <> suffix
+    c2Var = "str_pred_c2_" <> suffix
+    has2Var = "str_pred_has2_" <> suffix
+    szVar = "str_pred_sz_" <> suffix
+    shortRet = if isAll then rawGo "false" else rawGo "true"
+    defaultRet = if isAll then rawGo "true" else rawGo "false"
+    mkStepCheck predExpr =
+      GoIfElse (if isAll then GoPrefixOp "!" predExpr else predExpr)
+        [ GoReturn shortRet ]
+        []
+    mkCuLoop preStmts innerStmts =
+      preStmts <>
+      [ GoForRange ("_i := 0; _i < len(" <> sVar <> ");")
+          [ rawGo ("var " <> cVar <> " string")
+          , rawGo ("var " <> c2Var <> " string")
+          , rawGo ("var " <> has2Var <> " bool")
+          , GoIfElse (rawGo (sVar <> "[_i] < 0x80"))
+              [ GoMutate cVar (rawGo (sVar <> "[_i : _i+1]"))
+              , rawGo "_i++"
+              ]
+              [ rawGo ("var " <> szVar <> " int")
+              , rawGo (cVar <> ", " <> c2Var <> ", " <> szVar <> ", " <> has2Var <> " = gopurs_runtime.DecodeCodeUnit(" <> sVar <> "[_i:])")
+              , rawGo ("_i += " <> szVar)
+              ]
+          , GoForRange ""
+              ( innerStmts <>
+                [ GoIfElse (rawGo ("!" <> has2Var)) [ rawGo "break" ] []
+                , GoMutate cVar (GoVar c2Var)
+                , GoMutate has2Var (rawGo "false")
+                ]
+              )
+          ]
+      , GoReturn defaultRet
+      ]
+  in case extractDirectCallback 1 fnArg of
+    Just { params: [ Tuple cIdent cLvl ], body } ->
+      let
+        rS = translate (childContext context (Just String)) (nextId + 1) sArg
+        sExpr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+        bound' = Map.insert (localId cIdent cLvl) { name: cVar, goType: TypeString } context.bound
+        localTypes' = Map.insert (localId cIdent cLvl) Char context.localExprTypes
+        rBody = translate (childContext (context { bound = bound', localExprTypes = localTypes' }) (Just Boolean)) rS.nextId body
+        condExpr = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeBool
+        innerStmts = [ GoMutate "_" (GoVar cVar) ] <> flattenStmts rBody.stmts <> [ mkStepCheck condExpr ]
+        bodyStmts = mkCuLoop [ GoAssign sVar sExpr, GoMutate "_" (GoVar sVar) ] innerStmts
+      in
+        { stmts: rS.stmts
+        , expr: GoCall (GoFuncBlock [] bodyStmts TypeBool) []
+        , exprType: TypeBool
+        , nextId: rBody.nextId
+        }
+    _ ->
+      let
+        mbDirectWorker = Callback.worker context 1 fnArg
+        mbPartialWorker = case mbDirectWorker of
+          Just _ -> Nothing
+          Nothing -> Callback.partialWorker context 1 fnArg
+        mbFnInfo = case mbDirectWorker of
+          Just info -> Just info
+          Nothing -> map (\pw -> pw.info { fArgs = Array.drop (Array.length pw.prefixArgs) pw.info.fArgs }) mbPartialWorker
+        Tuple prefixStmts (Tuple prefixExprs (Tuple cbStmts (Tuple cbExpr (Tuple cbType nextId1)))) =
+          case mbPartialWorker of
+            Just pw ->
+              let
+                capP = CallArguments.capture { prefix: "str_pred_parg_", markUsed: true }
+                  (\pIdx argId pArg ->
+                    let expectedTy = fromMaybe TypeValue (Array.index pw.info.fArgs pIdx)
+                        pCtx = (childContext context Nothing) { mbExpectedGoType = if expectedTy == TypeValue then Nothing else Just expectedTy }
+                        r = translate pCtx argId pArg
+                    in r { expr = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType expectedTy, exprType = expectedTy })
+                  (nextId + 1) pw.prefixArgs
+              in Tuple capP.stmts (Tuple capP.exprs (Tuple StmtEmpty (Tuple (rawGo "nil") (Tuple TypeValue capP.nextId))))
+            Nothing ->
+              case mbDirectWorker of
+                Just _ ->
+                  Tuple StmtEmpty (Tuple [] (Tuple StmtEmpty (Tuple (rawGo "nil") (Tuple TypeValue (nextId + 1)))))
+                Nothing ->
+                  let rFn = translate (childContext context Nothing) (nextId + 1) fnArg
+                  in Tuple StmtEmpty (Tuple [] (Tuple rFn.stmts (Tuple rFn.expr (Tuple rFn.exprType rFn.nextId))))
+        rS = translate (childContext context (Just String)) nextId1 sArg
+        sExpr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+        cbName = "str_pred_cb_" <> suffix
+        Tuple cbInit callExpr = case mbFnInfo of
+          Just info ->
+            let
+              inTy = fromMaybe TypeString (Array.index info.fArgs 0)
+              argGo = coerceGoExpr codegenStateRef modNameStr (GoVar cVar) TypeString inTy
+              rawCall = GoCall (GoRef info.reference) (Array.snoc prefixExprs argGo)
+            in Tuple [] (coerceGoExpr codegenStateRef modNameStr rawCall info.fRet TypeBool)
+          Nothing -> case cbType of
+            TypeFunc [ inTy ] retTy ->
+              let
+                argGo = coerceGoExpr codegenStateRef modNameStr (GoVar cVar) TypeString inTy
+                rawCall = GoCall (GoVar cbName) [ argGo ]
+              in Tuple [ GoAssign cbName cbExpr, GoMutate "_" (GoVar cbName) ] (coerceGoExpr codegenStateRef modNameStr rawCall retTy TypeBool)
+            _ ->
+              let
+                boxedFn = boxGoExpr codegenStateRef modNameStr cbExpr cbType
+                rawCall = applyBoxed (GoVar cbName) [ GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar cVar ] ]
+              in Tuple [ GoAssign cbName boxedFn, GoMutate "_" (GoVar cbName) ] (coerceGoExpr codegenStateRef modNameStr rawCall TypeValue TypeBool)
+        bodyStmts = mkCuLoop (cbInit <> [ GoAssign sVar sExpr, GoMutate "_" (GoVar sVar) ]) [ mkStepCheck callExpr ]
+      in
+        { stmts: prefixStmts <> cbStmts <> rS.stmts
+        , expr: GoCall (GoFuncBlock [] bodyStmts TypeBool) []
+        , exprType: TypeBool
+        , nextId: rS.nextId
+        }
+
+-- | Inline `Data.Array.any (\v -> body) xs` / `Data.Array.all (\v -> body) xs`
+-- | directly into a short-circuiting native slice loop without closure allocation.
+tryEmitInlineAnyAll :: TranslateExpr -> ExprContext -> Int -> Boolean -> TcoExpr -> TcoExpr -> Maybe ExprResult
+tryEmitInlineAnyAll translate context@{ codegenStateRef, modNameStr, depth } nextId isAll fnArg arrArg = do
+  cb <- extractDirectCallback 1 fnArg
+  Tuple vIdent vLvl <- case cb.params of
+    [ p ] -> Just p
+    _ -> Nothing
+  let
+    body = cb.body
+    names = loopNames (if isAll then AllArray else AnyArray) depth
+    rArr = translate (childContext context Nothing) nextId arrArg
+    requestedElement = case scalarArrayElement context arrArg of
+      Just t -> Just t
+      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+        Just rt -> Just rt
+        Nothing -> case extractFuncType fnArg >>= \s -> Array.index s.fArgs 0 of
+          Just et -> case scalarGoTypeOf context et of
+            Just st -> Just st
+            Nothing -> typedRecordGoTypeOf context et
+          Nothing -> Nothing
+      Nothing -> Nothing
+    source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement names.arrValName names.arrGoName rArr.exprType
+    elemType = source.elementType
+    inputType = fromMaybe elemType requestedElement
+    vVar = "arrayPred_v_" <> show rArr.nextId
+    bound' = Map.insert (localId vIdent vLvl) { name: vVar, goType: inputType } context.bound
+    localTypes' = case extractFuncType fnArg >>= \s -> Array.index s.fArgs 0 of
+      Just et -> Map.insert (localId vIdent vLvl) et context.localExprTypes
+      Nothing -> context.localExprTypes
+    rBody = translate (childContext (context { bound = bound', localExprTypes = localTypes' }) (Just Boolean)) (rArr.nextId + 1) body
+    condExpr = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeBool
+    shortRet = if isAll then rawGo "false" else rawGo "true"
+    defaultRet = if isAll then rawGo "true" else rawGo "false"
+    checkStmt = GoIfElse (if isAll then GoPrefixOp "!" condExpr else condExpr) [ GoReturn shortRet ] []
+    mkLoopBody bindStmts =
+      bindStmts
+        <> [ GoAssign vVar (coerceGoExpr codegenStateRef modNameStr (GoVar names.vName) elemType inputType)
+           , GoMutate "_" (GoVar vVar)
+           ]
+        <> flattenStmts rBody.stmts
+        <> [ checkStmt ]
+    bodyStmts =
+      [ GoAssign names.arrValName rArr.expr
+      , GoMutate "_" (GoVar names.arrValName)
+      ] <>
+      (if rArr.exprType == TypeValue && requestedElement == Just TypeInt64 then
+        [ dispatchIntArrayLoop { arrValName: names.arrValName, arrGoName: names.arrGoName, vName: names.vName } \srcName elemVar bindStmts ->
+            [ GoForRange ("_, " <> elemVar <> " := range " <> srcName) (mkLoopBody bindStmts) ]
+        ]
+      else
+        [ source.assignment
+        , GoForRange ("_, " <> names.vName <> " := range " <> source.target) (mkLoopBody [])
+        ]) <>
+      [ GoReturn defaultRet ]
+  pure
+    { stmts: rArr.stmts
+    , expr: GoCall (GoFuncBlock [] bodyStmts TypeBool) []
+    , exprType: TypeBool
+    , nextId: rBody.nextId
+    }
+
+-- | Emit `Data.Array.any` / `Data.Array.all` over native or boxed arrays using a
+-- | direct worker, partial worker, native `func(T) bool`, or boxed callback.
+emitUncurriedAnyAll :: Boolean -> ExprContext -> UncurriedSetup -> ExprResult
+emitUncurriedAnyAll isAll context@{ codegenStateRef, modNameStr } setup =
+  let
+    { arrValName, arrGoName, vName } = setup.names
+    arrExprRaw = fromMaybe (rawGo "nil") (Array.index setup.accArgs.exprs 1)
+    arrExprType = fromMaybe TypeValue (Array.index setup.accArgs.exprTypes 1)
+    source = borrowedArraySourceWith (recordUnboxerFor context) setup.requestedElement arrValName arrGoName arrExprType
+    elemType = source.elementType
+    inputType = fromMaybe elemType setup.requestedElement
+    value = coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType
+    call = setup.callCallback [ value ] [ inputType ]
+    condExpr = coerceGoExpr codegenStateRef modNameStr call.expr call.exprType TypeBool
+    shortRet = if isAll then rawGo "false" else rawGo "true"
+    defaultRet = if isAll then rawGo "true" else rawGo "false"
+    checkStmt = GoIfElse (if isAll then GoPrefixOp "!" condExpr else condExpr) [ GoReturn shortRet ] []
+    iifeBodyStmts = setup.capturedCallback <>
+      (if arrExprType == TypeValue && setup.requestedElement == Just TypeInt64 then
+        [ dispatchIntArrayLoop { arrValName, arrGoName, vName } \srcName elemVar bindStmts ->
+            [ GoForRange ("_, " <> elemVar <> " := range " <> srcName) (bindStmts <> [ checkStmt ]) ]
+        ]
+      else
+        [ source.assignment
+        , GoForRange ("_, " <> vName <> " := range " <> source.target) [ checkStmt ]
+        ]) <>
+      [ GoReturn defaultRet ]
+  in
+    { stmts: setup.accArgs.stmts
+    , expr: GoCall (GoFuncBlock [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) TypeBool) []
+    , exprType: TypeBool
+    , nextId: setup.accArgs.nextId
+    }

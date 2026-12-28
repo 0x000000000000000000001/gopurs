@@ -35,7 +35,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-data ArrayIntrinsic = MapArray | MapWithIndexArray | FoldlArray | FoldrArray | FilterArray | BindArray | ZipWithArray
+data ArrayIntrinsic = MapArray | MapWithIndexArray | FoldlArray | FoldrArray | FilterArray | BindArray | ZipWithArray | AnyArray | AllArray
 derive instance Eq ArrayIntrinsic
 loopNames :: ArrayIntrinsic -> Int -> { arrValName :: String, arrGoName :: String, resGoName :: String, iName :: String, vName :: String }
 loopNames intrinsic depth =
@@ -48,6 +48,8 @@ loopNames intrinsic depth =
       FilterArray -> "filterImpl"
       BindArray -> "arrayBind"
       ZipWithArray -> "zipWith"
+      AnyArray -> "arrayAny"
+      AllArray -> "arrayAll"
     iifeName = name <> show depth
   in
     { arrValName: "arr_val_" <> iifeName, arrGoName: "arr_go_" <> iifeName

@@ -1,6 +1,9 @@
 package gopurs_runtime
 
-import "unsafe"
+import (
+	"strings"
+	"unsafe"
+)
 
 // ============================================================================
 // Persistent Immutable AVL String -> Value Map Tier (64 B/node, zero header)
@@ -60,9 +63,10 @@ func ordStrTreeBalance(k string, v Value, l, r *ordStrTreeNode) *ordStrTreeNode 
 
 func ordStrTreeLookup(n *ordStrTreeNode, k string) (Value, bool) {
 	for n != nil {
-		if k < n.key {
+		c := strings.Compare(k, n.key)
+		if c < 0 {
 			n = n.left
-		} else if k > n.key {
+		} else if c > 0 {
 			n = n.right
 		} else {
 			return n.val, true
@@ -75,14 +79,15 @@ func (n *ordStrTreeNode) insert(k string, v Value) (*ordStrTreeNode, bool) {
 	if n == nil {
 		return &ordStrTreeNode{key: k, val: v, h: 1}, true
 	}
-	if k < n.key {
+	c := strings.Compare(k, n.key)
+	if c < 0 {
 		nl, inserted := n.left.insert(k, v)
 		if !inserted {
 			return &ordStrTreeNode{left: nl, right: n.right, key: n.key, val: n.val, h: n.h}, false
 		}
 		return ordStrTreeBalance(n.key, n.val, nl, n.right), true
 	}
-	if k > n.key {
+	if c > 0 {
 		nr, inserted := n.right.insert(k, v)
 		if !inserted {
 			return &ordStrTreeNode{left: n.left, right: nr, key: n.key, val: n.val, h: n.h}, false
@@ -104,14 +109,15 @@ func (n *ordStrTreeNode) delete(k string) (*ordStrTreeNode, bool) {
 	if n == nil {
 		return nil, false
 	}
-	if k < n.key {
+	c := strings.Compare(k, n.key)
+	if c < 0 {
 		nl, deleted := n.left.delete(k)
 		if !deleted {
 			return n, false
 		}
 		return ordStrTreeBalance(n.key, n.val, nl, n.right), true
 	}
-	if k > n.key {
+	if c > 0 {
 		nr, deleted := n.right.delete(k)
 		if !deleted {
 			return n, false
@@ -344,14 +350,15 @@ func (n *ordStrTreeNode) insertIfAbsent(k string, v Value) (*ordStrTreeNode, boo
 	if n == nil {
 		return &ordStrTreeNode{key: k, val: v, h: 1}, true
 	}
-	if k < n.key {
+	c := strings.Compare(k, n.key)
+	if c < 0 {
 		nl, inserted := n.left.insertIfAbsent(k, v)
 		if !inserted {
 			return n, false
 		}
 		return ordStrTreeBalance(n.key, n.val, nl, n.right), true
 	}
-	if k > n.key {
+	if c > 0 {
 		nr, inserted := n.right.insertIfAbsent(k, v)
 		if !inserted {
 			return n, false
@@ -365,14 +372,15 @@ func (n *ordStrTreeNode) insertWith(k string, v Value, combine func(Value, Value
 	if n == nil {
 		return &ordStrTreeNode{key: k, val: v, h: 1}, true
 	}
-	if k < n.key {
+	c := strings.Compare(k, n.key)
+	if c < 0 {
 		nl, inserted := n.left.insertWith(k, v, combine, swapCombine)
 		if !inserted {
 			return &ordStrTreeNode{left: nl, right: n.right, key: n.key, val: n.val, h: n.h}, false
 		}
 		return ordStrTreeBalance(n.key, n.val, nl, n.right), true
 	}
-	if k > n.key {
+	if c > 0 {
 		nr, inserted := n.right.insertWith(k, v, combine, swapCombine)
 		if !inserted {
 			return &ordStrTreeNode{left: n.left, right: nr, key: n.key, val: n.val, h: n.h}, false

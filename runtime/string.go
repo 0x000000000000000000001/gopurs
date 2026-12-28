@@ -1521,6 +1521,58 @@ func StringJoinWithValue(sep string, v Value) string {
 	return res
 }
 
+// StringHasPrefixCU reports whether Data.String.CodeUnits.take (length pfx) s == pfx
+// in O(len(pfx)) without scanning s for UTF-16 length or allocating.
+// Falls back to exact code-unit slicing only when pfx ends with a lone WTF-8
+// high surrogate or when the match lands on a UTF-8 continuation byte.
+func StringHasPrefixCU(s, pfx string) bool {
+	np := len(pfx)
+	if np == 0 {
+		return true
+	}
+	if np >= 3 && pfx[np-3] == 0xed && pfx[np-2] >= 0xa0 && pfx[np-2] <= 0xaf && (pfx[np-1]&0xc0) == 0x80 {
+		return StringTakeCU(StringLengthCU(pfx), s) == pfx
+	}
+	if len(s) < np || s[:np] != pfx {
+		return false
+	}
+	if len(s) == np || (s[np]&0xc0) != 0x80 {
+		return true
+	}
+	return StringTakeCU(StringLengthCU(pfx), s) == pfx
+}
+
+// StringHasSuffixCU reports whether Data.String.CodeUnits.drop (length s - length sfx) s == sfx
+// in O(len(sfx)) without scanning s for UTF-16 length or allocating.
+// Falls back to exact code-unit slicing only when sfx starts with a lone WTF-8
+// low surrogate or a bare UTF-8 continuation byte.
+func StringHasSuffixCU(s, sfx string) bool {
+	ns := len(sfx)
+	if ns == 0 {
+		return true
+	}
+	if ns >= 3 && sfx[0] == 0xed && sfx[1] >= 0xb0 && sfx[1] <= 0xbf && (sfx[2]&0xc0) == 0x80 {
+		return StringDropCU(StringLengthCU(s)-StringLengthCU(sfx), s) == sfx
+	}
+	if len(s) < ns {
+		return false
+	}
+	off := len(s) - ns
+	if s[off:] != sfx {
+		return false
+	}
+	if off == 0 || (s[off]&0xc0) != 0x80 {
+		return true
+	}
+	return StringDropCU(StringLengthCU(s)-StringLengthCU(sfx), s) == sfx
+}
+
+// ASCIIAt returns the 1-byte string slice at index i of a known-ASCII string s,
+// evaluating i exactly once when used in scalarized ToCharArray fast paths.
+func ASCIIAt(s string, i int64) string {
+	return s[i : i+1]
+}
+
 // StringContainsCU reports whether s contains pat under UTF-16 code-unit
 // semantics. Pure ASCII patterns (and non-surrogate UTF-8 strings) use
 // strings.Contains directly in O(N) with zero allocation.

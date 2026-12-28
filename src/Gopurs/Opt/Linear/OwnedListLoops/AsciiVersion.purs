@@ -18,6 +18,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
+import Gopurs.Ast.Walk (foldGoExprChildren)
 import Gopurs.Opt.Linear.OwnedListLoops.AsciiHoist (isAsciiSlicePreservingBody, rewriteCallerAsciiSplit)
 import Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion.DominatedChars (SimpleStringPred, collectSimpleStringPredicates, simplifyAsciiTrue, versionAsciiExpr)
 import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult, prependStmts, suffixAllLocalLabels)
@@ -339,7 +340,8 @@ versionAsciiLoops decls =
   rewriteDecl predMap = case _ of
     GoFunctionDecl fn ->
       let
-        body1 = hoistConstBorrowArrays fn.body
+        body0 = hoistConstBorrowArrays fn.body
+        body1 = hoistLoopInvariantBoxing body0
         body2 =
           if String.contains (Pattern "___gopurs_ascii") fn.name.name then
             simplifyAsciiTrue predMap Set.empty body1
@@ -474,6 +476,296 @@ hoistBorrowInLoop id0 root =
   rwList :: BorrowHoistState -> Array GoExpr -> { st :: BorrowHoistState, xs :: Array GoExpr }
   rwList st xs =
     foldl (\a x -> let r = rw a.st x in { st: r.st, xs: Array.snoc a.xs r.expr }) { st, xs: [] } xs
+
+-- | Lazily hoist loop-invariant pure boxing calls (`BoxRec_*(x)` and
+-- | `gopurs_runtime.BoxTypedSlice(x, BoxRec_*)`) out of `GoFor` / `GoForRange`
+-- | loops using stack-allocated lazy-init locals before the loop and guarded
+-- | init right before the consuming statement (zero evaluation on 0-trip loops
+-- | or untaken branches, zero heap escape).
+type BoxLicmEntry =
+  { valVar :: String
+  , okVar :: String
+  , initExpr :: GoExpr
+  }
+
+type BoxLicmState =
+  { nextId :: Int
+  , entries :: Array BoxLicmEntry
+  , byKey :: Map String BoxLicmEntry
+  }
+
+hoistLoopInvariantBoxing :: GoExpr -> GoExpr
+hoistLoopInvariantBoxing = goOuter 0 >>> _.expr
+  where
+  goOuter :: Int -> GoExpr -> { nextId :: Int, expr :: GoExpr }
+  goOuter id0 = case _ of
+    loop@(GoFor _ _) -> hoistLoop id0 loop
+    loop@(GoForRange _ _) -> hoistLoop id0 loop
+    GoBlock ss -> let r = goOuterList id0 ss in { nextId: r.nextId, expr: GoBlock r.xs }
+    GoIfElse c y n ->
+      let
+        ry = goOuterList id0 y
+        rn = goOuterList ry.nextId n
+      in { nextId: rn.nextId, expr: GoIfElse c ry.xs rn.xs }
+    GoFuncBlock ps ss rt -> let r = goOuterList id0 ss in { nextId: r.nextId, expr: GoFuncBlock ps r.xs rt }
+    GoFuncLit ps ss ret rt ->
+      let
+        rs = goOuterList id0 ss
+        re = goOuter rs.nextId ret
+      in { nextId: re.nextId, expr: GoFuncLit ps rs.xs re.expr rt }
+    GoAssign k e -> let r = goOuter id0 e in { nextId: r.nextId, expr: GoAssign k r.expr }
+    GoMutate k e -> let r = goOuter id0 e in { nextId: r.nextId, expr: GoMutate k r.expr }
+    GoReturn e -> let r = goOuter id0 e in { nextId: r.nextId, expr: GoReturn r.expr }
+    GoCall fn args ->
+      let
+        rf = goOuter id0 fn
+        ra = goOuterList rf.nextId args
+      in { nextId: ra.nextId, expr: GoCall rf.expr ra.xs }
+    other -> { nextId: id0, expr: other }
+
+  goOuterList id0 xs =
+    foldl (\a x -> let r = goOuter a.nextId x in { nextId: r.nextId, xs: Array.snoc a.xs r.expr }) { nextId: id0, xs: [] } xs
+
+  hoistLoop id0 loop =
+    let
+      modified = collectLoopModifiedIdents loop
+      r = rwLoopStmt { nextId: id0, entries: [], byKey: Map.empty } modified loop
+    in
+      if Array.null r.st.entries then
+        { nextId: id0, expr: loop }
+      else
+        let
+          preDecls = Array.concatMap
+            (\e ->
+              [ rawGo ("var " <> e.valVar <> " gopurs_runtime.Value")
+              , rawGo ("var " <> e.okVar <> " bool")
+              , rawGo ("_ = " <> e.valVar)
+              , rawGo ("_ = " <> e.okVar)
+              ])
+            r.st.entries
+        in
+          { nextId: r.st.nextId, expr: GoBlock (preDecls <> [ r.stmt ]) }
+
+  matchInvariantBox :: Set String -> GoExpr -> Maybe String
+  matchInvariantBox modified = case _ of
+    GoCall (GoRef (SymbolReference sym)) [ GoVar x ]
+      | String.stripPrefix (Pattern "BoxRec_") sym.name /= Nothing
+      , x /= "_"
+      , not (Set.member x modified) ->
+          Just ("rec:" <> sym.name <> ":" <> x)
+    GoCall (GoVar boxName) [ GoVar x ]
+      | String.stripPrefix (Pattern "BoxRec_") boxName /= Nothing
+      , x /= "_"
+      , not (Set.member x modified) ->
+          Just ("rec:" <> boxName <> ":" <> x)
+    GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ GoVar x, GoRef (SymbolReference sym) ]
+      | String.stripPrefix (Pattern "BoxRec_") sym.name /= Nothing
+      , x /= "_"
+      , not (Set.member x modified) ->
+          Just ("slice:" <> sym.name <> ":" <> x)
+    GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ GoVar x, GoVar boxName ]
+      | String.stripPrefix (Pattern "BoxRec_") boxName /= Nothing
+      , x /= "_"
+      , not (Set.member x modified) ->
+          Just ("slice:" <> boxName <> ":" <> x)
+    _ -> Nothing
+
+  rwLoopStmts :: BoxLicmState -> Set String -> Array GoExpr -> { st :: BoxLicmState, stmts :: Array GoExpr }
+  rwLoopStmts st0 modified =
+    foldl
+      (\acc stmt ->
+        let r = rwLoopStmt acc.st modified stmt
+        in { st: r.st, stmts: acc.stmts <> r.pre <> [ r.stmt ] })
+      { st: st0, stmts: [] }
+
+  rwLoopStmt :: BoxLicmState -> Set String -> GoExpr -> { st :: BoxLicmState, pre :: Array GoExpr, stmt :: GoExpr }
+  rwLoopStmt st modified = case _ of
+    GoFor lbl ss ->
+      let r = rwLoopStmts st modified ss
+      in { st: r.st, pre: [], stmt: GoFor lbl r.stmts }
+    GoForRange hdr ss ->
+      let r = rwLoopStmts st modified ss
+      in { st: r.st, pre: [], stmt: GoForRange hdr r.stmts }
+    GoBlock ss ->
+      let r = rwLoopStmts st modified ss
+      in { st: r.st, pre: [], stmt: GoBlock r.stmts }
+    GoIfElse c y n ->
+      let
+        rc = rwExpr st modified [] c
+        ry = rwLoopStmts rc.st modified y
+        rn = rwLoopStmts ry.st modified n
+      in { st: rn.st, pre: rc.pre, stmt: GoIfElse rc.expr ry.stmts rn.stmts }
+    GoAssign k e ->
+      let re = rwExpr st modified [] e
+      in { st: re.st, pre: re.pre, stmt: GoAssign k re.expr }
+    GoMutate k e ->
+      let re = rwExpr st modified [] e
+      in { st: re.st, pre: re.pre, stmt: GoMutate k re.expr }
+    GoReturn e ->
+      let re = rwExpr st modified [] e
+      in { st: re.st, pre: re.pre, stmt: GoReturn re.expr }
+    stmt@(GoCall _ _) ->
+      let re = rwExpr st modified [] stmt
+      in { st: re.st, pre: re.pre, stmt: re.expr }
+    other -> { st, pre: [], stmt: other }
+
+  mkLazyInit :: BoxLicmEntry -> GoExpr
+  mkLazyInit e =
+    GoIfElse (GoPrefixOp "!" (GoVar e.okVar))
+      [ GoMutate e.valVar e.initExpr
+      , GoMutate e.okVar (rawGo "true")
+      ]
+      []
+
+  rwExpr :: BoxLicmState -> Set String -> Array GoExpr -> GoExpr -> { st :: BoxLicmState, pre :: Array GoExpr, expr :: GoExpr }
+  rwExpr st modified pre expr = case matchInvariantBox modified expr of
+    Just key -> case Map.lookup key st.byKey of
+      Just entry ->
+        { st, pre: Array.snoc pre (mkLazyInit entry), expr: GoVar entry.valVar }
+      Nothing ->
+        let
+          entry =
+            { valVar: "__licm_box_" <> show st.nextId
+            , okVar: "__licm_box_ok_" <> show st.nextId
+            , initExpr: expr
+            }
+          st' =
+            { nextId: st.nextId + 1
+            , entries: Array.snoc st.entries entry
+            , byKey: Map.insert key entry st.byKey
+            }
+        in { st: st', pre: Array.snoc pre (mkLazyInit entry), expr: GoVar entry.valVar }
+    Nothing -> case expr of
+      GoCall fn args ->
+        let
+          rf = rwExpr st modified pre fn
+          ra = rwExprList rf.st modified rf.pre args
+        in { st: ra.st, pre: ra.pre, expr: GoCall rf.expr ra.exprs }
+      GoBinOp op l r ->
+        if op == "&&" || op == "||" then
+          let rl = rwExpr st modified pre l
+          in { st: rl.st, pre: rl.pre, expr: GoBinOp op rl.expr r }
+        else
+          let
+            rl = rwExpr st modified pre l
+            rr = rwExpr rl.st modified rl.pre r
+          in { st: rr.st, pre: rr.pre, expr: GoBinOp op rl.expr rr.expr }
+      GoPrefixOp op e ->
+        let re = rwExpr st modified pre e
+        in { st: re.st, pre: re.pre, expr: GoPrefixOp op re.expr }
+      GoSelector o f ->
+        let ro = rwExpr st modified pre o
+        in { st: ro.st, pre: ro.pre, expr: GoSelector ro.expr f }
+      GoIndex o i ->
+        let
+          ro = rwExpr st modified pre o
+          ri = rwExpr ro.st modified ro.pre i
+        in { st: ri.st, pre: ri.pre, expr: GoIndex ro.expr ri.expr }
+      GoBoxStructPointer tag e ->
+        let re = rwExpr st modified pre e
+        in { st: re.st, pre: re.pre, expr: GoBoxStructPointer tag re.expr }
+      GoConstructor n sym tys args ->
+        let ra = rwExprList st modified pre args
+        in { st: ra.st, pre: ra.pre, expr: GoConstructor n sym tys ra.exprs }
+      GoStructValue n tys args ->
+        let ra = rwExprList st modified pre args
+        in { st: ra.st, pre: ra.pre, expr: GoStructValue n tys ra.exprs }
+      GoRecordDict ty ps ->
+        let rp = rwProps st modified pre ps
+        in { st: rp.st, pre: rp.pre, expr: GoRecordDict ty rp.ps }
+      GoRecordUpdateNative ty o ps ->
+        let
+          ro = rwExpr st modified pre o
+          rp = rwProps ro.st modified ro.pre ps
+        in { st: rp.st, pre: rp.pre, expr: GoRecordUpdateNative ty ro.expr rp.ps }
+      other -> { st, pre, expr: other }
+
+  rwExprList st modified pre xs =
+    foldl
+      (\a x ->
+        let r = rwExpr a.st modified a.pre x
+        in { st: r.st, pre: r.pre, exprs: Array.snoc a.exprs r.expr })
+      { st, pre, exprs: [] }
+      xs
+
+  rwProps st modified pre ps =
+    foldl
+      (\a (Tuple k v) ->
+        let r = rwExpr a.st modified a.pre v
+        in { st: r.st, pre: r.pre, ps: Array.snoc a.ps (Tuple k r.expr) })
+      { st, pre, ps: [] }
+      ps
+
+collectLoopModifiedIdents :: GoExpr -> Set String
+collectLoopModifiedIdents = go Set.empty
+  where
+  addIdent n s = if n == "_" || String.null n then s else Set.insert n s
+  go acc = case _ of
+    GoAssign k e -> go (addIdent k acc) e
+    GoMutate lhs e -> go (Set.union acc (extractSimpleIdents lhs)) e
+    GoForRange hdr ss ->
+      let acc' = Set.union acc (extractHeaderModified hdr)
+      in foldl go acc' ss
+    GoFuncBlock ps ss _ ->
+      let acc' = foldl (\s (Tuple p _) -> addIdent p s) acc ps
+      in foldl go acc' ss
+    GoFuncLit ps ss ret _ ->
+      let acc' = foldl (\s (Tuple p _) -> addIdent p s) acc ps
+      in go (foldl go acc' ss) ret
+    GoRaw { text } -> Set.union acc (extractRawModified text)
+    other -> foldGoExprChildren go acc other
+
+  extractHeaderModified hdr = case String.indexOf (Pattern ":=") hdr of
+    Just idx -> extractSimpleIdents (String.take idx hdr)
+    Nothing -> case String.indexOf (Pattern "=") hdr of
+      Just idx -> extractSimpleIdents (String.take idx hdr)
+      Nothing -> Set.empty
+
+  extractRawModified text =
+    foldl
+      (\s rawLine ->
+        let
+          line = String.trim rawLine
+          s1 = case String.stripPrefix (Pattern "var ") line of
+            Just rest -> Set.union s (extractFirstIdent rest)
+            Nothing -> s
+          s2 = case String.indexOf (Pattern ":=") line of
+            Just idx -> Set.union s1 (extractSimpleIdents (String.take idx line))
+            Nothing -> case String.indexOf (Pattern "=") line of
+              Just idx ->
+                let lhs = String.take idx line
+                in if String.contains (Pattern "==") line || String.contains (Pattern "!=") line || String.contains (Pattern "<=") line || String.contains (Pattern ">=") line then
+                     s1
+                   else Set.union s1 (extractSimpleIdents lhs)
+              Nothing -> s1
+          s3 = if String.contains (Pattern "&") line then Set.union s2 (extractSimpleIdents line) else s2
+        in s3)
+      Set.empty
+      (String.split (Pattern "\n") text)
+
+  extractFirstIdent s = case Array.head (String.split (Pattern " ") (String.trim s)) of
+    Just tok -> extractSimpleIdents tok
+    Nothing -> Set.empty
+
+  extractSimpleIdents text =
+    let
+      isStart c = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_"
+      isCont c = isStart c || (c >= "0" && c <= "9")
+      len = String.length text
+      scan i start acc
+        | i >= len = flush start len acc
+        | otherwise =
+            let ch = String.take 1 (String.drop i text)
+            in if start < 0 && isStart ch then scan (i + 1) i acc
+               else if start >= 0 && isCont ch then scan (i + 1) start acc
+               else if start >= 0 then scan (i + 1) (-1) (flush start i acc)
+               else scan (i + 1) (-1) acc
+      flush start end acc
+        | start < 0 || end <= start = acc
+        | otherwise =
+            let tok = String.take (end - start) (String.drop start text)
+            in if tok == "_" then acc else Set.insert tok acc
+    in scan 0 (-1) Set.empty
 
 isKnownAsciiArg :: Map String String -> GoExpr -> Boolean
 isKnownAsciiArg known = case _ of

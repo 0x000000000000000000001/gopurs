@@ -693,12 +693,16 @@ emitDrop translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     call = GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ]
       [ GoIfElse (rawGo "_n <= 0") [ GoReturn (GoVar "_s") ] []
       , GoIfElse (rawGo "_n <= int64(len(_s))")
-          [ GoAssign "_k" (rawGo "int(_n)")
-          , GoForRange "_i := 0; _i < _k; _i++"
-              [ GoIfElse (rawGo "_s[_i] >= 0x80")
-                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ]) ] []
-              ]
-          , GoReturn (rawGo "_s[_k:]")
+          [ GoIfElse (rawGo "gopurs_runtime.StringIsCachedASCII(_s)")
+              [ GoReturn (rawGo "_s[int(_n):]") ] []
+          , GoIfElse (rawGo "_n <= 64")
+              [ GoAssign "_k" (rawGo "int(_n)")
+              , GoForRange "_i := 0; _i < _k; _i++"
+                  [ GoIfElse (rawGo "_s[_i] >= 0x80")
+                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ]) ] []
+                  ]
+              , GoReturn (rawGo "_s[_k:]")
+              ] []
           ] []
       , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ])
       ] TypeString) [ nInt, sStr ]
@@ -723,12 +727,16 @@ emitTakeCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     call = GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ]
       [ GoIfElse (rawGo "_n <= 0") [ GoReturn (GoString "") ] []
       , GoIfElse (rawGo "_n <= int64(len(_s))")
-          [ GoAssign "_k" (rawGo "int(_n)")
-          , GoForRange "_i := 0; _i < _k; _i++"
-              [ GoIfElse (rawGo "_s[_i] >= 0x80")
-                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ]) ] []
-              ]
-          , GoReturn (rawGo "_s[:_k]")
+          [ GoIfElse (rawGo "gopurs_runtime.StringIsCachedASCII(_s)")
+              [ GoReturn (rawGo "_s[:int(_n)]") ] []
+          , GoIfElse (rawGo "_n <= 64")
+              [ GoAssign "_k" (rawGo "int(_n)")
+              , GoForRange "_i := 0; _i < _k; _i++"
+                  [ GoIfElse (rawGo "_s[_i] >= 0x80")
+                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ]) ] []
+                  ]
+              , GoReturn (rawGo "_s[:_k]")
+              ] []
           ] []
       , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ])
       ] TypeString) [ nInt, sStr ]

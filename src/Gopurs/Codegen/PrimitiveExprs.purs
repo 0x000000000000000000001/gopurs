@@ -10,6 +10,7 @@ module Gopurs.Codegen.PrimitiveExprs
   , constantPositiveDivMod
   , moduloZeroComparison
   , stringLengthComparison
+  , stringPrefixSuffixComparison
   ) where
 
 import Prelude
@@ -27,7 +28,7 @@ import Data.Tuple (Tuple(..))
 import Data.Foldable (foldl)
 import Effect.Ref (Ref)
 import Gopurs.Cache.LookupTable as LookupTable
-import Gopurs.Codegen.CallAnalysis (qualifiedTarget)
+import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.CodegenState (CodegenState)
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts, wrapInStmts)
@@ -489,6 +490,91 @@ lengthInput context expression = case unwrapTcoExpr expression of
       String -> true
       _ -> false)
     pure argument
+
+-- Lower UTF-16 code-unit prefix and suffix equality checks:
+--   CU.take (CU.length pfx) s == pfx  -> gopurs_runtime.StringHasPrefixCU(s, pfx)
+--   CU.take N s == "lit" (N == len)   -> gopurs_runtime.StringHasPrefixCU(s, "lit")
+--   CU.drop (CU.length s - CU.length sfx) s == sfx -> gopurs_runtime.StringHasSuffixCU(s, sfx)
+--   CU.drop (CU.length s - N) s == "lit" (N == len) -> gopurs_runtime.StringHasSuffixCU(s, "lit")
+-- Restrict repeated operands to pure Local or LitString so evaluation order and
+-- side effects remain identical.
+stringPrefixSuffixComparison :: TranslateExpr -> ExprContext -> Int -> BackendOperator2 -> TcoExpr -> TcoExpr -> Maybe ExprResult
+stringPrefixSuffixComparison translate context nextId operator lhs rhs = do
+  negateRes <- case operator of
+    OpStringOrd OpEq -> Just false
+    OpStringOrd OpNotEq -> Just true
+    _ -> Nothing
+  matched <- case matchSide lhs rhs of
+    Just m -> Just m
+    Nothing -> matchSide rhs lhs
+  let
+    child = childContext context (Just String)
+    rS = translate child nextId matched.strExpr
+    rPat = translate child rS.nextId matched.patExpr
+    sGo = unboxGoExpr context.codegenStateRef context.modNameStr rS.expr rS.exprType TypeString
+    patGo = unboxGoExpr context.codegenStateRef context.modNameStr rPat.expr rPat.exprType TypeString
+    helperName = if matched.isPrefix then "StringHasPrefixCU" else "StringHasSuffixCU"
+    callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") helperName) [ sGo, patGo ]
+  pure
+    { stmts: rS.stmts <> rPat.stmts
+    , expr: if negateRes then GoPrefixOp "!" callExpr else callExpr
+    , exprType: TypeBool
+    , nextId: rPat.nextId
+    }
+  where
+  matchSide sliceExpr patExpr =
+    case matchTakeCU sliceExpr of
+      Just { nExpr, sExpr } | matchesPatternLen nExpr patExpr ->
+        Just { isPrefix: true, strExpr: sExpr, patExpr }
+      _ -> case matchDropCU sliceExpr of
+        Just { nExpr, sExpr } | isPureStrExpr sExpr ->
+          case unwrapTcoExpr nExpr of
+            PrimOp (Syn.Op2 (OpIntNum OpSubtract) lenS lenPat)
+              | Just sInLen <- lengthInput context lenS
+              , samePureStrExpr sExpr sInLen
+              , matchesPatternLen lenPat patExpr ->
+                  Just { isPrefix: false, strExpr: sExpr, patExpr }
+            _ -> Nothing
+        _ -> Nothing
+
+  matchTakeCU expr =
+    let Tuple fn spine = collectGoSpine expr
+    in case getGoSpineArgs spine of
+      [ nExpr, sExpr ] -> do
+        target <- qualifiedTarget fn
+        guard (target.mbMod == Just (ModuleName "Data.String.CodeUnits") && target.name == "take")
+        pure { nExpr, sExpr }
+      _ -> Nothing
+
+  matchDropCU expr =
+    let Tuple fn spine = collectGoSpine expr
+    in case getGoSpineArgs spine of
+      [ nExpr, sExpr ] -> do
+        target <- qualifiedTarget fn
+        guard (target.mbMod == Just (ModuleName "Data.String.CodeUnits") && target.name == "drop")
+        pure { nExpr, sExpr }
+      _ -> Nothing
+
+  matchesPatternLen nExpr patExpr =
+    case lengthInput context nExpr of
+      Just pInLen -> isPureStrExpr patExpr && samePureStrExpr patExpr pInLen
+      Nothing -> case integerLiteral nExpr, stringLiteral patExpr of
+        Just n, Just lit -> n == SCU.length lit
+        _, _ -> false
+
+  stringLiteral expr = case unwrapTcoExpr expr of
+    Lit (LitString s) -> Just s
+    _ -> Nothing
+
+  isPureStrExpr expr = case unwrapTcoExpr expr of
+    Local _ _ -> true
+    Lit (LitString _) -> true
+    _ -> false
+
+  samePureStrExpr a b = case unwrapTcoExpr a, unwrapTcoExpr b of
+    Local id1 lvl1, Local id2 lvl2 -> id1 == id2 && lvl1 == lvl2
+    Lit (LitString s1), Lit (LitString s2) -> s1 == s2
+    _, _ -> false
 
 -- Arrays and records retain their recursive translation in CodeGen.
 literal :: forall a. Literal a -> Maybe PrimitiveExpr

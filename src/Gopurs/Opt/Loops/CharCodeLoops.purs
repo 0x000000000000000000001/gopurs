@@ -14,12 +14,13 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.CodeUnits as SCU
-import Data.String.Pattern (Pattern(..))
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
 import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, foldGoExprChildren, mapGoExprChildren)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
+import Gopurs.Opt.Linear.OwnedListLoops.Common (suffixAllLocalLabels)
 
 -- | Unbox UTF-16 code-unit `Char` decoding and `Char -> Char` enum roundtrips
 -- | (`fromEnum`/`toEnum`) into direct `int64` arithmetic without per-character
@@ -351,7 +352,15 @@ analyzeAsciiPred ownerTag = case _ of
 rewriteDecl :: String -> Map String CharCodeCompanion -> Map String String -> GoDecl -> { decl :: GoDecl, used :: Set String }
 rewriteDecl ownerTag companions asciiPreds = case _ of
   GoFunctionDecl fn ->
-    let body' = rewriteExpr ownerTag companions asciiPreds fn.body
+    let
+      knownAsciiParam =
+        if String.contains (Pattern "___gopurs_ascii") fn.name.name then
+          case Array.filter (\(Tuple _ ty) -> ty == TypeString) fn.params of
+            [ Tuple p _ ] -> Just p
+            _ -> Nothing
+        else Nothing
+      body0 = scalarizeToCharArrayExpr knownAsciiParam fn.body
+      body' = rewriteExpr ownerTag companions asciiPreds body0
     in { decl: GoFunctionDecl (fn { body = body' }), used: collectUsedCompanions ownerTag companions body' }
   GoCachedValue b ->
     let expr' = rewriteExpr ownerTag companions asciiPreds b.expression
@@ -828,3 +837,367 @@ replaceHeadTail uVar headVar tailVar = map go
     | isHeadField uVar e = GoVar headVar
     | isTailField uVar e = GoVar tailVar
     | otherwise = mapGoExprChildren go e
+
+-- ============================================================================
+-- 3. Non-Escaping `Data_String_CodeUnits_ToCharArray` ASCII Scalarization
+-- ============================================================================
+--
+-- When `cs := Data_String_CodeUnits_ToCharArray(s)` only flows to local alias
+-- copies (including loop-invariant `var cs_loop []string = cs`), `len(cs)`,
+-- `cs[i]` indexing, and `for _, c := range cs` loops, emit an ASCII fast path
+-- reading `len(s)` and `s[i:i+1]` directly with zero `[]string` allocation.
+
+scalarizeToCharArrayExpr :: Maybe String -> GoExpr -> GoExpr
+scalarizeToCharArrayExpr knownAsciiParam = go
+  where
+  go = case _ of
+    GoBlock ss -> GoBlock (scalarizeStmts knownAsciiParam ss)
+    GoIfElse c y n -> GoIfElse (go c) (scalarizeStmts knownAsciiParam y) (scalarizeStmts knownAsciiParam n)
+    GoFor lbl ss -> GoFor lbl (scalarizeStmts knownAsciiParam ss)
+    GoForRange hdr ss -> GoForRange hdr (scalarizeStmts knownAsciiParam ss)
+    GoFuncBlock ps ss rt -> GoFuncBlock ps (scalarizeStmts Nothing ss) rt
+    GoFuncLit ps ss ret rt ->
+      let
+        combined = ss <> [ GoReturn ret ]
+        scalarized = scalarizeStmts Nothing combined
+      in
+        if scalarized /= combined then
+          GoFuncBlock ps scalarized rt
+        else
+          GoFuncLit ps (map go ss) (go ret) rt
+    other -> mapGoExprChildren go other
+
+scalarizeStmts :: Maybe String -> Array GoExpr -> Array GoExpr
+scalarizeStmts knownAsciiParam stmts = scan 0 0 []
+  where
+  n = Array.length stmts
+  scan idx braceDepth acc
+    | idx >= n = acc
+    | otherwise = case Array.index stmts idx of
+        Nothing -> acc
+        Just stmt ->
+          let
+            nextDepth = case stmt of
+              GoRaw { text } -> braceDepth + countRawBraceDelta text
+              _ -> braceDepth
+          in
+            if braceDepth == 0 then
+              case tryScalarizeAt knownAsciiParam idx acc stmt (Array.drop (idx + 1) stmts) of
+                Just replacement -> acc <> replacement
+                Nothing -> scan (idx + 1) nextDepth (Array.snoc acc (scalarizeToCharArrayExpr knownAsciiParam stmt))
+            else
+              scan (idx + 1) nextDepth (Array.snoc acc (scalarizeToCharArrayExpr knownAsciiParam stmt))
+
+tryScalarizeAt :: Maybe String -> Int -> Array GoExpr -> GoExpr -> Array GoExpr -> Maybe (Array GoExpr)
+tryScalarizeAt knownAsciiParam idx before stmt rest = do
+  { csVar, sExpr } <- matchToCharArrayAssign stmt
+  if Array.null rest || not (isBalancedStmts rest) then Nothing else pure unit
+  let
+    restLabels = collectLabelsInStmts rest
+  if hasGotoToAny restLabels before then Nothing else pure unit
+  let aliases = collectToCharArrayAliases csVar rest
+  if not (allSafeToCharArrayStmts aliases rest) then Nothing else pure unit
+  let
+    sVar = "__tca_s_" <> show idx
+    asciiRest = rewriteToCharArrayAsciiStmts aliases sVar rest
+    alreadyAscii = case knownAsciiParam, sExpr of
+      Just p, GoVar v -> p == v
+      _, _ -> false
+  if alreadyAscii then
+    Just ([ GoAssign sVar sExpr, GoMutate "_" (GoVar sVar) ] <> scalarizeStmts knownAsciiParam asciiRest)
+  else
+    let
+      suffixedAscii = case suffixAllLocalLabels ("__tca" <> show idx) (GoBlock asciiRest) of
+        GoBlock ss -> ss
+        other -> [ other ]
+      slowBranch = Array.cons (GoAssign csVar (GoCall (toCharArrayCallee stmt) [ GoVar sVar ])) rest
+    in
+      Just
+        [ GoAssign sVar sExpr
+        , GoMutate "_" (GoVar sVar)
+        , GoIfElse (GoCall (GoSelector (GoVar "gopurs_runtime") "StringIsASCIIFast") [ GoVar sVar ])
+            (scalarizeStmts knownAsciiParam suffixedAscii)
+            slowBranch
+        ]
+
+matchToCharArrayAssign :: GoExpr -> Maybe { csVar :: String, sExpr :: GoExpr }
+matchToCharArrayAssign = case _ of
+  GoAssign csVar (GoCall fn [ sExpr ]) | csVar /= "_" && isToCharArrayFn fn ->
+    Just { csVar, sExpr }
+  _ -> Nothing
+
+isToCharArrayFn :: GoExpr -> Boolean
+isToCharArrayFn = case _ of
+  GoRef (SymbolReference sym) -> sym.name == "Data_String_CodeUnits_ToCharArray"
+  GoVar "Data_String_CodeUnits_ToCharArray" -> true
+  _ -> false
+
+toCharArrayCallee :: GoExpr -> GoExpr
+toCharArrayCallee = case _ of
+  GoAssign _ (GoCall fn _) -> fn
+  _ -> GoVar "Data_String_CodeUnits_ToCharArray"
+
+parseSliceAliasRaw :: String -> Maybe { lhs :: String, rhs :: String }
+parseSliceAliasRaw text = do
+  rest <- String.stripPrefix (Pattern "var ") (String.trim text)
+  case String.split (Pattern " []string = ") rest of
+    [ lhs, rhs ] ->
+      let l = String.trim lhs
+          r = String.trim rhs
+      in if isIdentTok l && isIdentTok r then Just { lhs: l, rhs: r } else Nothing
+    _ -> Nothing
+
+isIdentTok :: String -> Boolean
+isIdentTok s =
+  not (String.null s)
+    && s /= "_"
+    && Array.all (\c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') (SCU.toCharArray s)
+
+parseSliceVarLhs :: String -> Maybe String
+parseSliceVarLhs text = do
+  rest <- String.stripPrefix (Pattern "var ") (String.trim text)
+  lhs <- String.stripSuffix (Pattern " []string") rest
+  let l = String.trim lhs
+  if isIdentTok l then Just l else Nothing
+
+extractIndexAliasTarget :: Set String -> GoExpr -> Maybe String
+extractIndexAliasTarget als = case _ of
+  GoVar a | Set.member a als -> Just a
+  GoRaw { text } ->
+    let t = String.trim text
+    in case String.stripPrefix (Pattern "(") t >>= String.stripSuffix (Pattern ")") of
+      Just inner | Set.member (String.trim inner) als -> Just (String.trim inner)
+      _ -> if Set.member t als then Just t else Nothing
+  _ -> Nothing
+
+collectToCharArrayAliases :: String -> Array GoExpr -> Set String
+collectToCharArrayAliases root rest = pruneInvalid 8 (growCandidates 8 (Set.singleton root))
+  where
+  -- Step 1: least fixed point of all variables bound from an alias.
+  growCandidates fuel aliases
+    | fuel <= 0 = aliases
+    | otherwise =
+        let next = Set.union aliases (collectAliasCandidates aliases rest)
+        in if Set.size next == Set.size aliases then aliases
+           else growCandidates (fuel - 1) next
+
+  -- Step 2: greatest fixed point pruning any variable with a non-alias mutation.
+  pruneInvalid fuel aliases
+    | fuel <= 0 = aliases
+    | otherwise =
+        let next = Set.filter (\v -> v == root || validAliasMutations aliases v rest) aliases
+        in if Set.size next == Set.size aliases then aliases
+           else pruneInvalid (fuel - 1) next
+
+  collectAliasCandidates aliases = foldl (visit aliases) Set.empty
+  visit aliases acc = case _ of
+    GoAssign v (GoVar a) | Set.member a aliases && isIdentTok v -> Set.insert v acc
+    GoMutate lhs (GoVar a)
+      | Set.member a aliases
+      , Just v <- parseSliceVarLhs lhs -> Set.insert v acc
+    GoRaw { text } | Just { lhs, rhs } <- parseSliceAliasRaw text, Set.member rhs aliases -> Set.insert lhs acc
+    GoBlock ss -> foldl (visit aliases) acc ss
+    GoIfElse _ y n -> foldl (visit aliases) (foldl (visit aliases) acc y) n
+    GoFor _ ss -> foldl (visit aliases) acc ss
+    GoForRange _ ss -> foldl (visit aliases) acc ss
+    GoFuncBlock _ ss _ -> foldl (visit aliases) acc ss
+    GoFuncLit _ ss _ _ -> foldl (visit aliases) acc ss
+    _ -> acc
+
+  -- Every mutation to an alias variable must assign another alias variable.
+  validAliasMutations allAliases v = Array.all chk
+    where
+    chk = case _ of
+      GoMutate lhs rhs | lhs == v -> case rhs of
+        GoVar a -> Set.member a allAliases
+        _ -> false
+      GoMutate lhs (GoVar a) | parseSliceVarLhs lhs == Just v -> Set.member a allAliases
+      GoMutate lhs _ | containsIdent v lhs -> false
+      GoAssign lhs _ | lhs == v -> true -- initial alias binding checked above
+      GoBlock ss -> Array.all chk ss
+      GoIfElse _ y n -> Array.all chk y && Array.all chk n
+      GoFor _ ss -> Array.all chk ss
+      GoForRange _ ss -> Array.all chk ss
+      GoFuncBlock _ ss _ -> Array.all chk ss
+      GoFuncLit _ ss _ _ -> Array.all chk ss
+      _ -> true
+
+parseRangeOverAlias :: Set String -> String -> Maybe { idxVar :: String, valVar :: String, aliasVar :: String }
+parseRangeOverAlias aliases hdr =
+  case String.split (Pattern " := range ") (String.trim hdr) of
+    [ lhs, rhs ] ->
+      let a = String.trim rhs
+      in if Set.member a aliases then
+           case String.split (Pattern ",") lhs of
+             [ iv, vv ] ->
+               let iTrim = String.trim iv
+                   vTrim = String.trim vv
+               in if (iTrim == "_" || isIdentTok iTrim) && isIdentTok vTrim then
+                    Just { idxVar: iTrim, valVar: vTrim, aliasVar: a }
+                  else Nothing
+             _ -> Nothing
+         else Nothing
+    _ -> Nothing
+
+isRawSafeForAliases :: Set String -> String -> Boolean
+isRawSafeForAliases aliases text =
+  let
+    t = String.trim text
+    mentioned = Array.filter (\a -> containsIdent a t) (Array.fromFoldable aliases)
+  in
+    if Array.null mentioned then true
+    else case parseSliceAliasRaw t of
+      Just { lhs, rhs } -> Set.member lhs aliases && Set.member rhs aliases
+      Nothing ->
+        if Array.any (\a -> t == ("_ = " <> a)) mentioned then true
+        else
+          -- Safe if replacing every `len(<a>)` removes all mentions of all aliases.
+          let
+            stripped = foldl (\s a -> String.replaceAll (Pattern ("len(" <> a <> ")")) (Replacement "len(__ok)") s) t mentioned
+          in
+            Array.all (\a -> not (containsIdent a stripped)) mentioned
+
+allSafeToCharArrayStmts :: Set String -> Array GoExpr -> Boolean
+allSafeToCharArrayStmts aliases = Array.all (chkStmt aliases)
+  where
+  chkStmt als = case _ of
+    GoAssign v (GoVar a) | Set.member v als && Set.member a als -> true
+    GoMutate v (GoVar a) | Set.member v als && Set.member a als -> true
+    GoMutate lhs (GoVar a) | Set.member a als, Just v <- parseSliceVarLhs lhs, Set.member v als -> true
+    GoMutate "_" (GoVar a) | Set.member a als -> true
+    GoMutate lhs rhs ->
+      not (Array.any (\a -> containsIdent a lhs) (Array.fromFoldable als))
+        && chkExpr als rhs
+    GoAssign v rhs ->
+      not (Set.member v als) && chkExpr als rhs
+    GoRaw { text } -> isRawSafeForAliases als text
+    GoBlock ss -> Array.all (chkStmt als) ss
+    GoIfElse c y n -> chkExpr als c && Array.all (chkStmt als) y && Array.all (chkStmt als) n
+    GoFor _ ss -> Array.all (chkStmt als) ss
+    GoForRange hdr ss ->
+      case parseRangeOverAlias als hdr of
+        Just _ -> Array.all (chkStmt als) ss
+        Nothing ->
+          not (Array.any (\a -> containsIdent a hdr) (Array.fromFoldable als))
+            && Array.all (chkStmt als) ss
+    GoReturn e -> chkExpr als e
+    other -> chkExpr als other
+
+  chkExpr als = case _ of
+    GoCall (GoVar "len") [ GoVar a ] | Set.member a als -> true
+    GoIndex target idxExpr | extractIndexAliasTarget als target /= Nothing -> chkExpr als idxExpr
+    GoVar v -> not (Set.member v als)
+    GoRef (LocalReference v) -> not (Set.member v als)
+    GoRaw { text } -> isRawSafeForAliases als text
+    GoFuncBlock ps ss _ ->
+      let als' = foldl (\s (Tuple p _) -> Set.delete p s) als ps
+      in Array.all (chkStmt als') ss
+    GoFuncLit ps ss ret _ ->
+      let als' = foldl (\s (Tuple p _) -> Set.delete p s) als ps
+      in Array.all (chkStmt als') ss && chkExpr als' ret
+    other -> allGoExprChildren (chkExpr als) other
+
+rewriteToCharArrayAsciiStmts :: Set String -> String -> Array GoExpr -> Array GoExpr
+rewriteToCharArrayAsciiStmts aliases sVar = Array.concatMap (rwStmt aliases)
+  where
+  rwStmt als = case _ of
+    GoAssign v (GoVar a) | Set.member v als && Set.member a als -> []
+    GoMutate v (GoVar a) | Set.member v als && Set.member a als -> []
+    GoMutate lhs (GoVar a) | Set.member a als, Just v <- parseSliceVarLhs lhs, Set.member v als -> []
+    GoMutate "_" (GoVar a) | Set.member a als -> []
+    GoRaw { text } ->
+      let t = String.trim text
+      in case parseSliceAliasRaw t of
+        Just { lhs, rhs } | Set.member lhs als && Set.member rhs als -> []
+        _ ->
+          if Array.any (\a -> t == ("_ = " <> a)) (Array.fromFoldable als) then []
+          else [ rawGo (rewriteRawLen als sVar text) ]
+    GoBlock ss -> [ GoBlock (Array.concatMap (rwStmt als) ss) ]
+    GoIfElse c y n -> [ GoIfElse (rwExpr als c) (Array.concatMap (rwStmt als) y) (Array.concatMap (rwStmt als) n) ]
+    GoFor lbl ss -> [ GoFor lbl (Array.concatMap (rwStmt als) ss) ]
+    GoForRange hdr ss ->
+      case parseRangeOverAlias als hdr of
+        Just { idxVar, valVar } ->
+          let
+            iv = if idxVar == "_" then "__tca_i" else idxVar
+            newHdr = iv <> " := 0; " <> iv <> " < len(" <> sVar <> "); " <> iv <> "++"
+            bindVal = [ GoAssign valVar (rawGo (sVar <> "[" <> iv <> ":" <> iv <> "+1]")), GoMutate "_" (GoVar valVar) ]
+          in [ GoForRange newHdr (bindVal <> Array.concatMap (rwStmt als) ss) ]
+        Nothing -> [ GoForRange hdr (Array.concatMap (rwStmt als) ss) ]
+    GoAssign v e -> [ GoAssign v (rwExpr als e) ]
+    GoMutate lhs e -> [ GoMutate lhs (rwExpr als e) ]
+    GoReturn e -> [ GoReturn (rwExpr als e) ]
+    other -> [ rwExpr als other ]
+
+  rwExpr als = case _ of
+    GoCall (GoVar "len") [ GoVar a ] | Set.member a als ->
+      GoCall (GoVar "len") [ GoVar sVar ]
+    GoIndex target idxExpr | extractIndexAliasTarget als target /= Nothing ->
+      case rwExpr als idxExpr of
+        GoVar iv -> rawGo (sVar <> "[" <> iv <> ":" <> iv <> "+1]")
+        GoInt k -> rawGo (sVar <> "[" <> show k <> ":" <> show (k + 1) <> "]")
+        idx' -> GoCall (GoSelector (GoVar "gopurs_runtime") "ASCIIAt") [ GoVar sVar, idx' ]
+    GoRaw { text } -> rawGo (rewriteRawLen als sVar text)
+    GoFuncBlock ps ss rt ->
+      let als' = foldl (\s (Tuple p _) -> Set.delete p s) als ps
+      in GoFuncBlock ps (Array.concatMap (rwStmt als') ss) rt
+    GoFuncLit ps ss ret rt ->
+      let als' = foldl (\s (Tuple p _) -> Set.delete p s) als ps
+      in GoFuncLit ps (Array.concatMap (rwStmt als') ss) (rwExpr als' ret) rt
+    other -> mapGoExprChildren (rwExpr als) other
+
+  rewriteRawLen als targetS text =
+    foldl (\s a -> String.replaceAll (Pattern ("len(" <> a <> ")")) (Replacement ("len(" <> targetS <> ")")) s) text (Array.fromFoldable als)
+
+countRawBraceDelta :: String -> Int
+countRawBraceDelta text = go 0 0
+  where
+  len = SCU.length text
+  go i acc
+    | i >= len = acc
+    | otherwise = case SCU.charAt i text of
+        Just '{' -> go (i + 1) (acc + 1)
+        Just '}' -> go (i + 1) (acc - 1)
+        _ -> go (i + 1) acc
+
+isBalancedStmts :: Array GoExpr -> Boolean
+isBalancedStmts stmts =
+  let
+    step acc stmt =
+      if acc < 0 then acc
+      else case stmt of
+        GoRaw { text } -> acc + countRawBraceDelta text
+        _ -> acc
+  in foldl step 0 stmts == 0
+
+collectLabelsInStmts :: Array GoExpr -> Set String
+collectLabelsInStmts = foldl go Set.empty
+  where
+  go acc = case _ of
+    GoFor lbl ss -> foldl go (if String.null lbl then acc else Set.insert lbl acc) ss
+    GoForRange _ ss -> foldl go acc ss
+    GoBlock ss -> foldl go acc ss
+    GoIfElse _ y n -> foldl go (foldl go acc y) n
+    GoRaw { text } ->
+      let t = String.trim text
+          mbLbl = case String.stripSuffix (Pattern ": ;") t of
+            Just p -> Just p
+            Nothing -> String.stripSuffix (Pattern ":") t
+      in case mbLbl of
+        Just lbl | isIdentTok lbl && lbl /= "default" -> Set.insert lbl acc
+        _ -> acc
+    _ -> acc
+
+hasGotoToAny :: Set String -> Array GoExpr -> Boolean
+hasGotoToAny lbls
+  | Set.isEmpty lbls = const false
+  | otherwise = Array.any go
+  where
+  go = case _ of
+    GoRaw { text } ->
+      Array.any (\lbl -> String.contains (Pattern ("goto " <> lbl)) text) (Array.fromFoldable lbls)
+    GoBlock ss -> Array.any go ss
+    GoIfElse _ y n -> Array.any go y || Array.any go n
+    GoFor _ ss -> Array.any go ss
+    GoForRange _ ss -> Array.any go ss
+    _ -> false

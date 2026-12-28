@@ -189,7 +189,7 @@ scanName acc name =
     a2 = if (a1 .&. bitOrdMap) == 0 && (String.contains (Pattern "OrdMap") name || String.contains (Pattern "OrdStrShort") name) then a1 .|. bitOrdMap else a1
     a3 = if (a2 .&. bitJoinWith) == 0 && String.contains (Pattern "JoinWith") name then a2 .|. bitJoinWith else a2
     a4 = if (a3 .&. bitConcatString) == 0 && String.contains (Pattern "ConcatString") name then a3 .|. bitConcatString else a3
-    a5 = if (a4 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") name || String.contains (Pattern "CharToEnum") name || String.contains (Pattern "StringIsASCII") name || String.contains (Pattern "DecodeCodeUnit") name || String.contains (Pattern "StringUncons") name) then a4 .|. bitCharCode else a4
+    a5 = if (a4 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") name || String.contains (Pattern "CharToEnum") name || String.contains (Pattern "StringIsASCII") name || String.contains (Pattern "DecodeCodeUnit") name || String.contains (Pattern "StringUncons") name || String.contains (Pattern "ToCharArray") name) then a4 .|. bitCharCode else a4
     a6 = if (a5 .&. bitAllInt32) == 0 && String.contains (Pattern "AllInt32") name then a5 .|. bitAllInt32 else a5
     a7 = if (a6 .&. bitSTRef) == 0 && (name == "NewSTRef" || name == "Bool") then a6 .|. bitSTRef else a6
     a8 = if (a7 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") name then a7 .|. bitFromCodePointArray else a7
@@ -211,7 +211,7 @@ scanRaw acc text
         a4 = if (a3b .&. bitJoinWith) == 0 && String.contains (Pattern "JoinWith") text then a3b .|. bitJoinWith else a3b
         a5 = if (a4 .&. bitConcatString) == 0 && String.contains (Pattern "ConcatString") text then a4 .|. bitConcatString else a4
         a6 = if (a5 .&. bitApply) == 0 && String.contains (Pattern "Apply(") text then a5 .|. bitApply else a5
-        a7 = if (a6 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") text || String.contains (Pattern "CharToEnum") text || String.contains (Pattern "StringIsASCII") text || String.contains (Pattern "DecodeCodeUnit") text || String.contains (Pattern "StringUncons") text) then a6 .|. bitCharCode else a6
+        a7 = if (a6 .&. bitCharCode) == 0 && (String.contains (Pattern "CharCode") text || String.contains (Pattern "CharToEnum") text || String.contains (Pattern "StringIsASCII") text || String.contains (Pattern "DecodeCodeUnit") text || String.contains (Pattern "StringUncons") text || String.contains (Pattern "ToCharArray") text) then a6 .|. bitCharCode else a6
         a8 = if (a7 .&. bitBoxMaybeRaw) == 0 && String.contains (Pattern "Constructor_Data_Maybe_Just[") text then a7 .|. bitBoxMaybeRaw else a7
         a9 = if (a8 .&. bitFromCodePointArray) == 0 && String.contains (Pattern "StringFromCodePointArray") text then a8 .|. bitFromCodePointArray else a8
       in

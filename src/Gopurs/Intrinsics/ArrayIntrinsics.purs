@@ -29,18 +29,22 @@ data Convention = Curried | Uncurried
 recognize :: Convention -> String -> Maybe CallTarget -> Int -> Maybe ArrayIntrinsic
 recognize convention modNameStr target count = case target of
   Just { name: "arrayMap" } | count >= 2 -> Just MapArray
-  Just { mbMod, name: "mapWithIndexArray" } | count >= 2 && (mbMod == Just (ModuleName "Data.FunctorWithIndex") || (mbMod == Nothing && modNameStr == "Data.FunctorWithIndex")) ->
+  Just { mbMod, name: "mapWithIndexArray" } | count >= 2 && (mbMod == Just (ModuleName "Data.FunctorWithIndex") || (mbMod == Nothing && (modNameStr == "Data.FunctorWithIndex" || modNameStr == "Data_FunctorWithIndex"))) ->
     Just MapWithIndexArray
   Just { name: "foldlArray" } | count >= 3 -> Just FoldlArray
   Just { name: "foldrArray" } | count >= 3 -> Just FoldrArray
-  Just { mbMod, name: "arrayBind" } | count >= 2 && (mbMod == Just (ModuleName "Control.Bind") || (mbMod == Nothing && modNameStr == "Control.Bind")) ->
+  Just { mbMod, name: "arrayBind" } | count >= 2 && (mbMod == Just (ModuleName "Control.Bind") || (mbMod == Nothing && (modNameStr == "Control.Bind" || modNameStr == "Control_Bind"))) ->
     Just BindArray
-  Just { mbMod, name } | count >= 2 && (mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && modNameStr == "Data.Array")) ->
+  Just { mbMod, name } | count >= 2 && (mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && (modNameStr == "Data.Array" || modNameStr == "Data_Array"))) ->
     case convention, name of
       Curried, "filter" -> Just FilterArray
       Uncurried, "filterImpl" -> Just FilterArray
       Curried, "zipWith" | count >= 3 -> Just ZipWithArray
       Uncurried, "zipWithImpl" | count >= 3 -> Just ZipWithArray
+      Curried, "any" -> Just AnyArray
+      Uncurried, "anyImpl" -> Just AnyArray
+      Curried, "all" -> Just AllArray
+      Uncurried, "allImpl" -> Just AllArray
       _, _ -> Nothing
   _ -> Nothing
 -- Capture the intrinsic's strict prefix in source order. The callback must

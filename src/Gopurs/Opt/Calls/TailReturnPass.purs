@@ -2,6 +2,7 @@ module Gopurs.Opt.Calls.TailReturnPass
   ( optimize
   , optimizeWithParams
   , optimizeExpr
+  , optimizeSelfTailDecls
   ) where
 
 import Prelude
@@ -15,8 +16,8 @@ import Data.String as String
 import Data.String (Pattern(..))
 import Data.String.CodeUnits as SCU
 import Data.Tuple (Tuple(..))
-import Gopurs.Ast.GoAst (GoExpr(..))
-import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..))
+import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, exprMentionsIdent, flattenBlocks, foldGoExprChildren, mapGoExprChildren)
 
 -- | Eliminate redundant tail-position result temporaries (`var __tN T` /
@@ -724,3 +725,105 @@ extractIdentsFromText text = go 0 (-1) Set.empty
           | start >= 0 -> go (i + 1) (-1) (flush start i acc)
           | otherwise -> go (i + 1) (-1) acc
         Nothing -> flush start i acc
+
+-- ============================================================================
+-- Self-Tail-Call -> Labeled GoFor Loop Lowering
+-- ============================================================================
+
+-- | Lower direct self-tail calls (`return Fn(args...)`) in any module function
+-- | into a labeled `for` loop with fresh `_loop` parameter carriers and
+-- | per-iteration local bindings (`p := p_loop`). Preserves closure-capture
+-- | isolation, mixed tail/non-tail self-recursion, and unlocks downstream loop
+-- | passes (`LinearLoopRecordState`, `OwnedListLoops`, `SliceBce`, etc.).
+optimizeSelfTailDecls :: Array GoDecl -> Array GoDecl
+optimizeSelfTailDecls = map optimizeSelfTailDecl
+
+optimizeSelfTailDecl :: GoDecl -> GoDecl
+optimizeSelfTailDecl = case _ of
+  GoFunctionDecl fn
+    | not (Array.null fn.params)
+    , mentionsSelfCall fn.name fn.body ->
+        let
+          paramNames = Set.fromFoldable (Array.mapMaybe (\(Tuple p _) -> if p == "_" then Nothing else Just p) fn.params)
+          optBody = optimizeWithParams paramNames fn.body
+          arity = Array.length fn.params
+        in
+          if hasDefer optBody || not (hasDirectTailSelfCall fn.name arity optBody) then
+            GoFunctionDecl fn
+          else
+            let
+              usedLabels = collectLabels optBody
+              loopLbl = pickFreshName usedLabels "__self_tco_" 0
+              usedIdents = Set.union paramNames (collectAllIdents optBody)
+              loopParamRes = foldl
+                (\acc (Tuple pName pTy) ->
+                  if pName == "_" || String.null pName then
+                    { used: acc.used
+                    , newParams: Array.snoc acc.newParams (Tuple "_" pTy)
+                    , loopNames: Array.snoc acc.loopNames "_"
+                    , iterBinds: acc.iterBinds
+                    }
+                  else
+                    let
+                      cand = pName <> "_loop"
+                      pLoop = if Set.member cand acc.used then pickFreshName acc.used (pName <> "_tco_") 0 else cand
+                    in
+                      { used: Set.insert pLoop acc.used
+                      , newParams: Array.snoc acc.newParams (Tuple pLoop pTy)
+                      , loopNames: Array.snoc acc.loopNames pLoop
+                      , iterBinds: acc.iterBinds <> [ GoAssign pName (GoVar pLoop), GoMutate "_" (GoVar pName) ]
+                      }
+                )
+                { used: usedIdents, newParams: [], loopNames: [], iterBinds: [] }
+                fn.params
+              rewrittenBody = rewriteTailSelfCalls fn.name arity loopLbl loopParamRes.loopNames optBody
+              bodyStmts = case rewrittenBody of
+                GoBlock ss -> ss
+                other -> [ other ]
+              loopBody =
+                loopParamRes.iterBinds
+                  <> bodyStmts
+            in
+              GoFunctionDecl (fn { params = loopParamRes.newParams, body = GoFor loopLbl loopBody })
+  other -> other
+
+pickFreshName :: Set String -> String -> Int -> String
+pickFreshName used prefix idx =
+  let cand = prefix <> show idx
+  in if Set.member cand used then pickFreshName used prefix (idx + 1) else cand
+
+mentionsSelfCall :: GoSymbol -> GoExpr -> Boolean
+mentionsSelfCall selfSym = go
+  where
+  go = case _ of
+    GoCall (GoRef (SymbolReference sym)) _ | sym == selfSym -> true
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    other -> anyGoExprChild go other
+
+hasDirectTailSelfCall :: GoSymbol -> Int -> GoExpr -> Boolean
+hasDirectTailSelfCall selfSym arity = go
+  where
+  go = case _ of
+    GoReturn (GoCall (GoRef (SymbolReference sym)) args)
+      | sym == selfSym && Array.length args == arity -> true
+    GoBlock ss -> any go ss
+    GoIfElse _ y n -> any go y || any go n
+    GoFor _ ss -> any go ss
+    GoForRange _ ss -> any go ss
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    _ -> false
+
+rewriteTailSelfCalls :: GoSymbol -> Int -> String -> Array String -> GoExpr -> GoExpr
+rewriteTailSelfCalls selfSym arity loopLbl loopNames = go
+  where
+  go = case _ of
+    GoReturn (GoCall (GoRef (SymbolReference sym)) args)
+      | sym == selfSym && Array.length args == arity ->
+          GoBlock (Array.zipWith (\pLoop arg -> GoMutate pLoop arg) loopNames args <> [ GoContinue loopLbl ])
+    GoBlock ss -> GoBlock (map go ss)
+    GoIfElse c y n -> GoIfElse c (map go y) (map go n)
+    GoFor lbl ss -> GoFor lbl (map go ss)
+    GoForRange hdr ss -> GoForRange hdr (map go ss)
+    other -> other
