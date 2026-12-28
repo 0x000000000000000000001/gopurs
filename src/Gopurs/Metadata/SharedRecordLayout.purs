@@ -1,4 +1,4 @@
-module Gopurs.Metadata.SharedRecordLayout (RecordShapeDeclarations, buildRecordShapeDeclarations, collectSharedUsageChunk, collectSharedRecordShapes, isSharedRecord, moduleRecordObservations) where
+module Gopurs.Metadata.SharedRecordLayout (RecordShapeDeclarations, buildRecordShapeDeclarations, collectSharedUsageChunk, collectSharedRecordShapes, isSharedRecord, isListFieldShared, moduleRecordObservations) where
 
 import Prelude
 
@@ -136,11 +136,18 @@ collectShapes declarations = collect
     ConstrainedType _ body -> collect body selected
     Array element -> collect element selected
     Record (Row fields Nothing) ->
-      if hasNoNestedType fields then selected
-      else if not (hasClosedRecordField fields) then collectFieldsNoSort fields selected
-      else
-        let visible = visibleFields fields
-        in collectFieldsVisible visible (selectVisible visible selected)
+      let
+        visible = visibleFields fields
+        withList =
+          if hasListField visible then
+            case listFieldKeyVisible visible of
+              Just key -> Set.insert key selected
+              Nothing -> selected
+          else selected
+      in
+        if hasNoNestedType fields then withList
+        else if not (hasClosedRecordField fields) then collectFieldsNoSort fields withList
+        else collectFieldsVisible visible (selectVisible visible withList)
     Record row -> collect row selected
     Row fields _ ->
       if hasNoNestedType fields then selected
@@ -224,9 +231,15 @@ moduleRecordObservations mod =
     Record (Row fields Nothing) ->
       let
         visible = visibleFields fields
-        next = case recordKeyVisible visible of
+        next0 = case recordKeyVisible visible of
           Just key -> Set.insert key selected
           Nothing -> selected
+        next =
+          if hasListField visible then
+            case listFieldKeyVisible visible of
+              Just key -> Set.insert key next0
+              Nothing -> next0
+          else next0
       in foldl (\acc (Tuple _ fty) -> collectValue fty acc) next visible
     Record row -> collectValue row selected
     Row fields _ -> foldl (\acc (Tuple _ fty) -> collectValue fty acc) selected (visibleFields fields)
@@ -257,6 +270,39 @@ isSharedRecord selected fields =
   else case recordKey fields of
     Just key -> Set.member key selected
     Nothing -> false
+
+-- A closed record carrying a recursive Data.List.Types.List field observed at
+-- a function-value boundary keeps its native Go struct layout, while erasing
+-- its List fields to *Cons[Value] so BoxRec/UnboxRec stay O(1) instead of
+-- deep-copying the entire list on every boundary crossing.
+isListFieldShared :: Set String -> Fields -> Boolean
+isListFieldShared selected fields =
+  if Set.isEmpty selected || Set.member "*" selected then false
+  else
+    let visible = visibleFields fields
+    in hasListField visible && case listFieldKeyVisible visible of
+      Just key -> Set.member key selected
+      Nothing -> false
+
+isListField :: ExprType -> Boolean
+isListField ty = case applied ty [] of
+  Just adt -> adt.name == "Data.List.Types.List" && Array.length adt.args == 1
+  Nothing -> false
+
+hasListField :: Fields -> Boolean
+hasListField fields = loop 0
+  where
+  n = Array.length fields
+  loop i
+    | i >= n = false
+    | otherwise = case Array.index fields i of
+        Nothing -> false
+        Just (Tuple _ ty) -> if isListField ty then true else loop (i + 1)
+
+listFieldKeyVisible :: Fields -> Maybe String
+listFieldKeyVisible visible =
+  if Array.null visible then Nothing
+  else Just ("l(" <> String.joinWith "," (map (\(Tuple name ty) -> atom name <> if isListField ty then ":L" else "") visible) <> ")")
 
 -- The selection above proves the declaration and exact arity of every ADT
 -- leaf. Its boxed/enum representation is independent of the arguments, so the

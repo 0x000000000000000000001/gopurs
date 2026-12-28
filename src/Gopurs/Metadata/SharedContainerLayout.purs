@@ -20,7 +20,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 canonicalContainerArguments :: PointerAdtPaths -> Set.Set String -> Set.Set String -> String -> Array ExprType -> Array GoType -> Array GoType
 canonicalContainerArguments paths enums elided name args mapped =
   if Array.length args /= Array.length mapped then mapped
-  else if sharedPair name args || deepReboxTuple name mapped || nestedBoxedList name mapped then map (const TypeValue) mapped
+  else if sharedPair name args || deepReboxTuple name mapped || deepReboxList name mapped || nestedBoxedList name mapped then map (const TypeValue) mapped
   else case args of
     [ element ] | name == "Data.List.Types.List" && pointer name 1 -> case applied element [] of
       Just pair | sharedPair pair.name pair.args -> map (const TypeValue) mapped
@@ -38,6 +38,23 @@ canonicalContainerArguments paths enums elided name args mapped =
     && not (Array.any hasGenericParam goArgs)
     && (Array.any isDeepReboxPayload goArgs || allBoxedArrayTuple goArgs)
 
+  -- A List carrying a deep-reboxing payload (composite record, typed slice of
+  -- records/structs, or a non-Tuple parameterized pointer ADT with typed args)
+  -- would otherwise trigger O(N) deep-copy Rebox + BoxRec/UnboxRec on every
+  -- Value, STRef, or polymorphic boundary. Keep scalar lists and unselected
+  -- flat-Tuple lists native.
+  deepReboxList fullName goArgs = fullName == "Data.List.Types.List"
+    && pointer fullName 1
+    && not (Array.any hasGenericParam goArgs)
+    && case goArgs of
+      [ elem ] -> isDeepReboxPayload elem || isNonTupleTypedPointer elem
+      _ -> false
+
+  isNonTupleTypedPointer = case _ of
+    TypeStructPointer sp | sp.fullName /= "Data.Tuple.Tuple" ->
+      Array.any (_ /= TypeValue) sp.typeArgs
+    _ -> false
+
   isDeepReboxPayload = case _ of
     TypeNativeArray (TypeStructPointer _) -> true
     TypeNativeArray (TypeRecord _) -> true
@@ -47,6 +64,7 @@ canonicalContainerArguments paths enums elided name args mapped =
   isCompositeRecordField = case _ of
     TypeRecord _ -> true
     TypeNativeArray _ -> true
+    TypeStructPointer sp -> Array.any (_ /= TypeValue) sp.typeArgs
     _ -> false
 
   allBoxedArrayTuple goArgs =

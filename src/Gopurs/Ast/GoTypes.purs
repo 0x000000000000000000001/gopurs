@@ -34,7 +34,7 @@ import Gopurs.Ast.GoAst (GoType(..), constructorNames, structPointer)
 import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, nativeSlot)
 import Gopurs.Ast.GoSymbol (GoSymbol)
 import Gopurs.Metadata.SharedContainerLayout (canonicalContainerArguments)
-import Gopurs.Metadata.SharedRecordLayout (isSharedRecord)
+import Gopurs.Metadata.SharedRecordLayout (isListFieldShared, isSharedRecord)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 -- Diagnostic rendering of TAST annotations, shared by codegen and FFI comments.
@@ -221,14 +221,27 @@ exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided t
 recordGoType :: Set.Set String -> Set.Set String -> (ExprType -> GoType) -> Array (Tuple String ExprType) -> GoType
 recordGoType sharedRecords elided toGoType fields
   | isSharedRecord sharedRecords fields = TypeValue
-  | otherwise = TypeRecord (map (\(Tuple name ty) -> Tuple name (recordFieldGoType sharedRecords elided toGoType ty))
-    (Array.sortBy (comparing \(Tuple name _) -> name) (visibleRecordFields fields)))
+  | otherwise =
+      let
+        eraseLists = isListFieldShared sharedRecords fields
+      in
+        TypeRecord (map (\(Tuple name ty) -> Tuple name (recordFieldGoType sharedRecords elided eraseLists toGoType ty))
+          (Array.sortBy (comparing \(Tuple name _) -> name) (visibleRecordFields fields)))
 
 -- Closed non-shared records can store concrete Data.Either.Either and small
 -- scalar/flat-sum Data.Maybe.Maybe payloads inline as value structs instead of
--- heap-allocating pointers or boxing through gopurs_runtime.Value.
-recordFieldGoType :: Set.Set String -> Set.Set String -> (ExprType -> GoType) -> ExprType -> GoType
-recordFieldGoType sharedRecords elided toGoType ty
+-- heap-allocating pointers or boxing through gopurs_runtime.Value. When the
+-- enclosing record shape crosses a function-value boundary with List fields,
+-- keep List fields in *Cons[Value] so BoxRec/UnboxRec stay O(1).
+recordFieldGoType :: Set.Set String -> Set.Set String -> Boolean -> (ExprType -> GoType) -> ExprType -> GoType
+recordFieldGoType sharedRecords elided eraseLists toGoType ty
+  | eraseLists
+  , Just { fullName: "Data.List.Types.List", args } <- appliedAdt ty
+  , Array.length args == 1 =
+      case toGoType ty of
+        TypeStructPointer ptr | ptr.fullName == "Data.List.Types.List" ->
+          structPointer ptr (map (const TypeValue) ptr.typeArgs)
+        other -> other
   | not (Set.member "*" sharedRecords)
   , Just { fullName: "Data.Either.Either", path, args: [ leftTy, rightTy ] } <- appliedAdt ty
   , not (Set.member (adtConstructorNames path "Left").structName elided)

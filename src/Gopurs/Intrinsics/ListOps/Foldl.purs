@@ -11,6 +11,7 @@ module Gopurs.Intrinsics.ListOps.Foldl
 import Prelude
 
 import Control.Alternative (guard)
+import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
@@ -23,11 +24,11 @@ import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
 type ListFilterMatch =
@@ -339,20 +340,75 @@ emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId expressio
       | namedPrefix "Data.Foldable" "foldl" fn && named "Data.List.Types" "foldableList" dict ->
         Just { stepArg: step, initArg: init, xsArg: xs }
     _, _ -> Nothing
-  { accP, elemP, body } <- case unwrapTcoExpr stepArg of
-    Abs params b ->
-      let grouped = collectCurriedAbs params b
-      in case NEA.toArray grouped.args of
-        [ a, e ] -> Just { accP: a, elemP: e, body: grouped.body }
-        _ -> Nothing
-    _ -> Nothing
   let
+    TcoExpr exprAn _ = expression
     accExprTy = getExprType expression
     accGoFromExpr = foldAccType (goTypeOf context.metadata modNameStr accExprTy)
     initHint = case accGoFromExpr of
       TypeValue -> context.mbExpectedGoType
       t -> Just t
-    rInit = translate ((childContext context (if accExprTy == Any then Nothing else Just accExprTy)) { mbExpectedGoType = initHint }) nextId initArg
+    inlineStep = case unwrapTcoExpr stepArg of
+      Abs params b ->
+        let grouped = collectCurriedAbs params b
+        in case NEA.toArray grouped.args of
+          [ a, e ] -> Just { accP: a, elemP: e, body: grouped.body }
+          _ -> Nothing
+      _ -> Nothing
+    { stepPreStmts, stepBound, accP, elemP, body, initNextId } = case inlineStep of
+      Just st ->
+        { stepPreStmts: StmtEmpty
+        , stepBound: context.bound
+        , accP: st.accP
+        , elemP: st.elemP
+        , body: st.body
+        , initNextId: nextId
+        }
+      Nothing ->
+        let
+          aIdent = Just (Ident ("__listFold_a_" <> show nextId))
+          eIdent = Just (Ident ("__listFold_e_" <> show nextId))
+          aLvl = Level (-100000 - nextId * 3)
+          eLvl = Level (-100001 - nextId * 3)
+          aExpr = TcoExpr exprAn (Local aIdent aLvl)
+          eExpr = TcoExpr exprAn (Local eIdent eLvl)
+          isDirectRef expr = case unwrapTcoExpr expr of
+            Local _ _ -> true
+            Var _ -> true
+            App innerFn innerArgs ->
+              isDirectRef innerFn && Array.all isPureAtom (NEA.toArray innerArgs)
+            _ -> false
+          isPureAtom expr = case unwrapTcoExpr expr of
+            Local _ _ -> true
+            Var _ -> true
+            Lit _ -> true
+            _ -> false
+        in
+          if isDirectRef stepArg then
+            { stepPreStmts: StmtEmpty
+            , stepBound: context.bound
+            , accP: Tuple aIdent aLvl
+            , elemP: Tuple eIdent eLvl
+            , body: TcoExpr exprAn (App stepArg (NEA.cons' aExpr [ eExpr ]))
+            , initNextId: nextId + 1
+            }
+          else
+            let
+              rStep = translate (childContext context Nothing) (nextId + 1) stepArg
+              stepVar = "listFold_step_" <> show rStep.nextId
+              sIdent = Just (Ident stepVar)
+              sLvl = Level (-100002 - nextId * 3)
+              sExpr = TcoExpr exprAn (Local sIdent sLvl)
+            in
+              { stepPreStmts: rStep.stmts <> StmtLeaf (GoAssign stepVar rStep.expr) <> StmtLeaf (GoMutate "_" (GoVar stepVar))
+              , stepBound: Map.insert (localId sIdent sLvl) { name: stepVar, goType: rStep.exprType } context.bound
+              , accP: Tuple aIdent aLvl
+              , elemP: Tuple eIdent eLvl
+              , body: TcoExpr exprAn (App sExpr (NEA.cons' aExpr [ eExpr ]))
+              , initNextId: rStep.nextId + 1
+              }
+    ctx' = context { bound = stepBound }
+    rInit0 = translate ((childContext ctx' (if accExprTy == Any then Nothing else Just accExprTy)) { mbExpectedGoType = initHint }) initNextId initArg
+    rInit = rInit0 { stmts = stepPreStmts <> rInit0.stmts }
     accGoTy = case accGoFromExpr of
       TypeValue -> case foldAccType rInit.exprType of
         TypeValue -> case context.mbExpectedGoType of
@@ -365,23 +421,23 @@ emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId expressio
   case extractListZipWith xsArg of
     Just zw -> case extractListReverse zw.xsB of
       Just innerB | sameLocalExpr zw.xsA innerB ->
-        Just (emitFoldlZipReverse translate context setup zw)
+        Just (emitFoldlZipReverse translate ctx' setup zw)
       _ ->
-        Just (emitFoldlZip translate context setup zw)
+        Just (emitFoldlZip translate ctx' setup zw)
     Nothing -> case extractListReverse xsArg of
       Just innerXs ->
-        Just (emitFoldlReverse translate context setup innerXs)
+        Just (emitFoldlReverse translate ctx' setup innerXs)
       Nothing -> case extractListMap xsArg of
         Just mp -> case extractListFilter mp.innerXs of
           Just flt ->
-            Just (emitFoldlFilterMap translate context setup flt mp)
+            Just (emitFoldlFilterMap translate ctx' setup flt mp)
           Nothing ->
-            Just (emitFoldlMap translate context setup mp)
+            Just (emitFoldlMap translate ctx' setup mp)
         Nothing -> case extractListFilter xsArg of
           Just flt ->
-            Just (emitFoldlFilter translate context setup flt)
+            Just (emitFoldlFilter translate ctx' setup flt)
           Nothing ->
-            Just (emitFoldlDirect translate context setup xsArg)
+            Just (emitFoldlDirect translate ctx' setup xsArg)
 
 emitFoldlZipReverse :: TranslateExpr -> ExprContext -> FoldlSetup -> ListZipWithMatch -> ExprResult
 emitFoldlZipReverse translate context@{ codegenStateRef, modNameStr } setup zw =

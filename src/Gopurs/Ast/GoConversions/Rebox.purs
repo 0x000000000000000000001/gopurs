@@ -14,6 +14,7 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst)
 import Effect (Effect)
 import Effect.Ref (Ref)
@@ -65,8 +66,8 @@ findFields metadata baseStructName =
 
 -- Instantiating a field in both environments chooses its conversion. Calling
 -- coerceField may request another helper, including this same recursive pair.
-convertFields :: CoerceField -> CodegenMetadata -> String -> ReboxFields -> Array GoType -> Array GoType -> Array (Tuple String GoExpr)
-convertFields coerceField metadata moduleName info sourceArgs targetArgs =
+convertFields :: String -> CoerceField -> CodegenMetadata -> String -> ReboxFields -> Array GoType -> Array GoType -> Array (Tuple String GoExpr)
+convertFields inputVar coerceField metadata moduleName info sourceArgs targetArgs =
   let
     sourceEnv = Map.fromFoldable (Array.zip info.vars sourceArgs)
     targetEnv = Map.fromFoldable (Array.zip info.vars targetArgs)
@@ -79,8 +80,56 @@ convertFields coerceField metadata moduleName info sourceArgs targetArgs =
           sourceType = GoTypes.instantiateGenericGoType sourceEnv genericType
           targetType = GoTypes.instantiateGenericGoType targetEnv genericType
         in
-          Tuple fieldName (coerceField (GoStructAccess (GoVar "in") fieldName) sourceType targetType))
+          Tuple fieldName (coerceField (GoStructAccess (GoVar inputVar) fieldName) sourceType targetType))
       info.fields
+
+findSingleTailSelfRec :: String -> String -> Array (Tuple String GoExpr) -> Maybe String
+findSingleTailSelfRec fnName inputVar fields =
+  let
+    isSelfRec (Tuple fieldName expr) = case expr of
+      GoCall (GoRef (SymbolReference sym)) [ GoStructAccess (GoVar v) argField ]
+        | sym.name == fnName && v == inputVar && argField == fieldName -> true
+      _ -> false
+    selfRecFields = Array.filter isSelfRec fields
+    otherFields = Array.filter (not <<< isSelfRec) fields
+  in
+    case selfRecFields of
+      [ Tuple recField _ ]
+        | Array.all (\(Tuple _ expr) -> not (String.contains (Pattern fnName) (printGoExpr expr))) otherFields ->
+            Just recField
+      _ -> Nothing
+
+renderIterativeBody :: String -> String -> Array (Tuple String GoExpr) -> String
+renderIterativeBody targetPath recField otherFields =
+  let
+    assignments = String.joinWith "\n" (map (\(Tuple fieldName expr) -> "\t\t_node." <> fieldName <> " = " <> printGoExpr expr) otherFields)
+  in
+    "\tif in == nil { return nil }\n"
+      <> "\tvar _head, _tail *" <> targetPath <> "\n"
+      <> "\tvar _slab []" <> targetPath <> "\n"
+      <> "\tvar _sidx int\n"
+      <> "\t_scap := 64\n"
+      <> "\tfor _cur := in; _cur != nil; _cur = _cur." <> recField <> " {\n"
+      <> "\t\tvar _node *" <> targetPath <> "\n"
+      <> "\t\tif _sidx < len(_slab) {\n"
+      <> "\t\t\t_node = &_slab[_sidx]\n"
+      <> "\t\t\t_sidx++\n"
+      <> "\t\t} else {\n"
+      <> "\t\t\t_slab = make([]" <> targetPath <> ", _scap)\n"
+      <> "\t\t\t_node = &_slab[0]\n"
+      <> "\t\t\t_sidx = 1\n"
+      <> "\t\t\tif _scap < 4096 { _scap <<= 1 }\n"
+      <> "\t\t}\n"
+      <> assignments <> "\n"
+      <> "\t\tif _tail == nil {\n"
+      <> "\t\t\t_head = _node\n"
+      <> "\t\t\t_tail = _node\n"
+      <> "\t\t} else {\n"
+      <> "\t\t\t_tail." <> recField <> " = _node\n"
+      <> "\t\t\t_tail = _node\n"
+      <> "\t\t}\n"
+      <> "\t}\n"
+      <> "\treturn _head"
 
 renderBody :: String -> Array (Tuple String GoExpr) -> String
 renderBody targetPath fields =
@@ -105,10 +154,19 @@ renderFunction coerceField metadata moduleName generated (Tuple sourceType targe
         else case findFields metadata source.baseStructName of
           Just info ->
             let
-              fields = convertFields coerceField metadata moduleName info source.typeArgs target.typeArgs
+              fields = convertFields "in" coerceField metadata moduleName info source.typeArgs target.typeArgs
+              bodyText = case findSingleTailSelfRec name "in" fields of
+                Just recField ->
+                  let
+                    curFields = convertFields "_cur" coerceField metadata moduleName info source.typeArgs target.typeArgs
+                    otherFields = Array.filter (\(Tuple fieldName _) -> fieldName /= recField) curFields
+                  in
+                    renderIterativeBody target.fullPath recField otherFields
+                Nothing ->
+                  renderBody target.fullPath fields
               declaration = GoFunctionDecl
                 { name: Symbol.generated moduleName name, params: [ Tuple "in" sourceType ], result: targetType
-                , body: rawGo (renderBody target.fullPath fields)
+                , body: rawGo bodyText
                 }
             in
               Just (Tuple name declaration)

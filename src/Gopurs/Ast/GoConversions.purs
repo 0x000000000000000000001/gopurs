@@ -42,6 +42,21 @@ coerceGoExpr _ _ expr from to | from == to = expr
 coerceGoExpr stateRef moduleName expr (TypeRecord sourceFields) (TypeRecord targetFields)
   | canProjectRecord sourceFields targetFields =
       projectRecord (coerceGoExpr stateRef moduleName) expr sourceFields targetFields
+coerceGoExpr stateRef moduleName expr (TypeNativeArray sourceElem) (TypeNativeArray targetElem)
+  | sourceElem /= targetElem
+  , not (containsGenericParam sourceElem)
+  , not (containsGenericParam targetElem) =
+      let
+        elemConv = coerceGoExpr stateRef moduleName (GoVar "_ca_v") sourceElem targetElem
+        dstSliceTy = TypeNativeArray targetElem
+        srcSliceTy = TypeNativeArray sourceElem
+      in
+        GoCall (GoFuncBlock [ Tuple "_ca_src" srcSliceTy ]
+          [ GoAssign "_ca_out" (GoCall (GoVar "make") [ rawGo (goTypeToStr dstSliceTy), GoCall (GoVar "len") [ GoVar "_ca_src" ] ])
+          , GoForRange "_ca_i, _ca_v := range _ca_src"
+              [ GoMutate "_ca_out[_ca_i]" elemConv ]
+          , GoReturn (GoVar "_ca_out")
+          ] dstSliceTy) [ expr ]
 coerceGoExpr stateRef moduleName expr source target@(TypeStructValue adtName fields) = case expr, source of
   GoConstructor _ structName typeArgs args, TypeStructPointer pointer | pointer.fullName == adtName ->
     let
@@ -140,6 +155,9 @@ coerceGoExpr stateRef moduleName expr (TypeStructPointer source) (TypeStructPoin
       case expr of
         GoCall (GoRef (SymbolReference sym)) [ inner ]
           | sym == Symbol.generated moduleName (Rebox.functionName moduleName target source) -> inner
+        GoConstructor tag sym _ args
+          | Just convertedArgs <- directCoerceCtorArgs stateRef moduleName source target args ->
+              GoConstructor tag sym target.typeArgs convertedArgs
         _ -> Rebox.request stateRef moduleName expr source target
 coerceGoExpr stateRef moduleName expr source@(TypeStructPointer _) target@(TypeStructPointer _) =
   unboxGoExpr stateRef moduleName (boxGoExpr stateRef moduleName expr source) TypeValue target
@@ -189,6 +207,28 @@ coerceGoExpr stateRef moduleName expr TypeValue to = unboxGoExpr stateRef module
 coerceGoExpr stateRef moduleName expr from to =
   unboxGoExpr stateRef moduleName (boxGoExpr stateRef moduleName expr from) TypeValue to
 
+-- Retarget a freshly constructed generic pointer ADT directly to the target
+-- type arguments so nested Rebox(tail) cancels in O(1) instead of copying.
+directCoerceCtorArgs :: Ref CodegenState -> String -> StructPointer -> StructPointer -> Array GoExpr -> Maybe (Array GoExpr)
+directCoerceCtorArgs stateRef moduleName source target args = case source.fullName, source.typeArgs, target.typeArgs, args of
+  "Data.List.Types.List", [ s0 ], [ t0 ], [ e0, e1 ] | source.baseStructName == "Data_Data_List_Types_Cons" ->
+    Just
+      [ coerceGoExpr stateRef moduleName e0 s0 t0
+      , coerceGoExpr stateRef moduleName e1 (TypeStructPointer source) (TypeStructPointer target)
+      ]
+  "Data.Tuple.Tuple", [ s0, s1 ], [ t0, t1 ], [ e0, e1 ] ->
+    Just
+      [ coerceGoExpr stateRef moduleName e0 s0 t0
+      , coerceGoExpr stateRef moduleName e1 s1 t1
+      ]
+  "Data.Maybe.Maybe", [ s0 ], [ t0 ], [ e0 ] | source.baseStructName == "Data_Data_Maybe_Just" ->
+    Just [ coerceGoExpr stateRef moduleName e0 s0 t0 ]
+  "Data.Either.Either", [ s0, _ ], [ t0, _ ], [ e0 ] | source.baseStructName == "Data_Data_Either_Left" ->
+    Just [ coerceGoExpr stateRef moduleName e0 s0 t0 ]
+  "Data.Either.Either", [ _, s1 ], [ _, t1 ], [ e0 ] | source.baseStructName == "Data_Data_Either_Right" ->
+    Just [ coerceGoExpr stateRef moduleName e0 s1 t1 ]
+  _, _, _, _ -> Nothing
+
 hasTypedArguments :: StructPointer -> Boolean
 hasTypedArguments pointer = Array.any (_ /= TypeValue) pointer.typeArgs
 
@@ -231,6 +271,12 @@ boxGoExpr stateRef moduleName expr source = boxNativeExpr stateRef moduleName ex
 
 directBoxCtorArgs :: Ref CodegenState -> String -> StructPointer -> Array GoExpr -> Maybe (Array GoExpr)
 directBoxCtorArgs stateRef moduleName pointer args = case pointer.fullName, pointer.typeArgs, args of
+  "Data.List.Types.List", [ t0 ], [ e0, e1 ] | pointer.baseStructName == "Data_Data_List_Types_Cons" ->
+    let
+      listFrom = structPointer pointer [ t0 ]
+      listTo = structPointer pointer [ TypeValue ]
+    in
+      Just [ boxGoExpr stateRef moduleName e0 t0, coerceGoExpr stateRef moduleName e1 listFrom listTo ]
   "Data.Tuple.Tuple", [ t0, t1 ], [ e0, e1 ] ->
     Just [ boxGoExpr stateRef moduleName e0 t0, boxGoExpr stateRef moduleName e1 t1 ]
   "Data.Maybe.Maybe", [ t0 ], [ e0 ] ->
