@@ -780,6 +780,8 @@ returnsLoopClosure = case _ of
   GoBlock [ GoReturn expr ] -> exprReturnsComplexClosure expr
   GoBlock [ GoAssign _ rhs, GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") _) ] ->
     exprReturnsComplexClosure rhs
+  GoBlock [ GoAssign _ rhs1, GoAssign _ rhs2, GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionDataPair") _) ] ->
+    exprReturnsComplexClosure rhs1 || exprReturnsComplexClosure rhs2
   GoReturn expr -> exprReturnsComplexClosure expr
   _ -> false
 
@@ -791,6 +793,8 @@ exprReturnsComplexClosure :: GoExpr -> Boolean
 exprReturnsComplexClosure = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ fn, native ] ->
     exprReturnsComplexClosure fn || exprReturnsComplexClosure native
+  GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionDataPair") [ fn, native, unboxed ] ->
+    exprReturnsComplexClosure fn || exprReturnsComplexClosure native || exprReturnsComplexClosure unboxed
   GoCall (GoSelector (GoVar "gopurs_runtime") _) [ arg ] -> exprReturnsComplexClosure arg
   GoCall (GoVar name) [ arg ] | String.indexOf (Pattern "gopurs_runtime.") name == Just 0 ->
     exprReturnsComplexClosure arg

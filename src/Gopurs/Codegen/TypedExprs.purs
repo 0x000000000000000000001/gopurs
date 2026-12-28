@@ -104,6 +104,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           | pointer.fullName == "Data.Tuple.Tuple" -> Just expectedGoType
         CtorSaturated _ _ _ _ _, TypeStructValue _ _ -> Just expectedGoType
         Branch _ _, TypeInt64 -> Just TypeInt64
+        Branch _ _, TypeRecord fs | not (Array.null fs) -> Just expectedGoType
         _, TypeChurchSum _ _ -> Just expectedGoType
         _, TypeNativeArray (TypeChurchSum _ _) -> Just expectedGoType
         _, _ -> mbExpectedGoType

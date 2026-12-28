@@ -547,25 +547,31 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
         isWholePointerAdt metadata.pointerAdtPaths ptr
           && (expectedAccGoType == Nothing || expectedAccGoType == Just ty)
       _ -> false
+    isSafeRecordAcc = case _ of
+      TypeRecord fields -> not (Array.null fields) && canBoxTypedRecord fields
+      _ -> false
     seedGoHint = case foldInitHint of
       Just _ -> foldInitHint
       Nothing -> case expectedAccGoType of
-        Just ty | isSafePointerAdt ty -> Just ty
+        Just ty | isSafePointerAdt ty || isSafeRecordAcc ty -> Just ty
+        Just TypeValue -> case context.mbExpectedGoType of
+          Just ty | isSafePointerAdt ty || isSafeRecordAcc ty -> Just ty
+          _ -> Nothing
         Just _ -> Nothing
         Nothing -> case context.mbExpectedGoType of
-          Just ty | isSafePointerAdt ty -> Just ty
+          Just ty | isSafePointerAdt ty || isSafeRecordAcc ty -> Just ty
           _ -> Nothing
     rInit = translate ((childContext context seedExprTy) { mbExpectedGoType = seedGoHint }) nextId effectiveSeed
     requestedElement = case scalarArrayElement context arrArg of
       Just t -> Just t
       Nothing -> elemExprTy >>= scalarGoTypeOf context
-    rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
+    rArrRaw = translate (childContext context Nothing) rInit.nextId (withoutArrayAnnotation arrArg)
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
       _, _ -> rArrRaw
     effectiveRequestedElement = case requestedElement of
       Just t -> Just t
-      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+      Nothing | rArr.exprType == TypeValue || rArr.exprType == TypeNativeArray TypeValue -> case typedRecordArrayElement context arrArg of
         Just t -> Just t
         Nothing -> elemExprTy >>= typedRecordGoTypeOf context
       Nothing -> Nothing
@@ -603,7 +609,7 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
           Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
             (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
         bodyCtx = (childContext (context { bound = bodyBound }) seedExprTy)
-          { mbExpectedGoType = if isSafePointerAdt accTy || isNativeArr then Just accTy else Nothing
+          { mbExpectedGoType = if isSafePointerAdt accTy || isNativeArr || isSafeRecordAcc accTy then Just accTy else Nothing
           }
         rBody = translate bodyCtx (rArr.nextId + 1) cbBody
         compatible =
@@ -692,6 +698,8 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
             && (Array.all (_ == TypeValue) ptr.typeArgs
                 || isNullaryPointerAdtSeed metadata.pointerAdtPaths metadata.ctorTypes modNameStr ptr seedArg) ->
             Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
+        Just recTy | isSafeRecordAcc recTy ->
+            Tuple recTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue recTy)
         _ -> Tuple rInit.exprType rInit.expr
       _ -> Tuple rInit.exprType rInit.expr
   -- When a right fold concatenates per-element strings onto the right-hand
@@ -985,13 +993,13 @@ tryEmitInlineMap translate context@{ metadata, codegenStateRef, modNameStr, dept
     requestedElement = case scalarArrayElement context arrArg of
       Just t -> Just t
       Nothing -> cbElemExprTy >>= scalarGoTypeOf context
-    rArrRaw = translate (childContext context Nothing) nextId arrArg
+    rArrRaw = translate (childContext context Nothing) nextId (withoutArrayAnnotation arrArg)
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
       _, _ -> rArrRaw
     effectiveRequestedElement = case requestedElement of
       Just t -> Just t
-      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+      Nothing | rArr.exprType == TypeValue || rArr.exprType == TypeNativeArray TypeValue -> case typedRecordArrayElement context arrArg of
         Just t -> Just t
         Nothing -> cbElemExprTy >>= typedRecordGoTypeOf context
       Nothing -> Nothing
@@ -2184,10 +2192,10 @@ tryEmitInlineAnyAll translate context@{ codegenStateRef, modNameStr, depth } nex
   let
     body = cb.body
     names = loopNames (if isAll then AllArray else AnyArray) depth
-    rArr = translate (childContext context Nothing) nextId arrArg
+    rArr = translate (childContext context Nothing) nextId (withoutArrayAnnotation arrArg)
     requestedElement = case scalarArrayElement context arrArg of
       Just t -> Just t
-      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+      Nothing | rArr.exprType == TypeValue || rArr.exprType == TypeNativeArray TypeValue -> case typedRecordArrayElement context arrArg of
         Just rt -> Just rt
         Nothing -> case extractFuncType fnArg >>= \s -> Array.index s.fArgs 0 of
           Just et -> case scalarGoTypeOf context et of
@@ -2234,6 +2242,13 @@ tryEmitInlineAnyAll translate context@{ codegenStateRef, modNameStr, depth } nex
     , exprType: TypeBool
     , nextId: rBody.nextId
     }
+
+-- Strip outer `Typed (Array _)` wrappers so element-wise loops can borrow an
+-- underlying `[]Value` or typed slice without eagerly copying/unboxing the
+-- entire array before iterating.
+withoutArrayAnnotation :: TcoExpr -> TcoExpr
+withoutArrayAnnotation (TcoExpr _ (Typed (Array _) inner)) = withoutArrayAnnotation inner
+withoutArrayAnnotation arg = arg
 
 -- | Emit `Data.Array.any` / `Data.Array.all` over native or boxed arrays using a
 -- | direct worker, partial worker, native `func(T) bool`, or boxed callback.

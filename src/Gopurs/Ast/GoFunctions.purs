@@ -6,6 +6,7 @@ module Gopurs.Ast.GoFunctions
   , curriedFunction
   , hasNativeRecordArgument
   , nativeCallbackCall
+  , nativeCallbackCallTyped
   ) where
 
 import Prelude
@@ -66,12 +67,16 @@ hasNativeRecordArgument = any case _ of
 -- confined to the fallback branch and neither branch repeats their evaluation.
 nativeCallbackCall :: GoExpr -> Array GoType -> Array GoExpr -> GoExpr -> GoExpr
 nativeCallbackCall fn types args fallback =
+  nativeCallbackCallTyped fn types TypeValue args fallback
+
+nativeCallbackCallTyped :: GoExpr -> Array GoType -> GoType -> Array GoExpr -> GoExpr -> GoExpr
+nativeCallbackCallTyped fn types retType args fallback =
   GoCall (GoFuncLit
-    [ Tuple "__native_callback" (TypeFunc types TypeValue)
+    [ Tuple "__native_callback" (TypeFunc types retType)
     , Tuple "__native_callback_ok" TypeBool
     ]
     [ GoIfElse (GoVar "__native_callback_ok")
         [ GoReturn (GoCall (GoVar "__native_callback") args) ] []
-    ] fallback TypeValue)
+    ] fallback retType)
     [ GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "FunctionData")
-        [ TypeFunc types TypeValue ]) [ fn ] ]
+        [ TypeFunc types retType ]) [ fn ] ]

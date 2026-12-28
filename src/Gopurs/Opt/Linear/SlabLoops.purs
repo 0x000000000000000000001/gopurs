@@ -227,7 +227,7 @@ optimizeDecls modNameStr decls =
           alreadyClaimed = Array.any (\u -> Set.member u acc.claimed) scc
           validNames = Array.all (\u -> not (Set.member (u <> "___gopurs_rslab") allFnNames)) scc
         in
-          if not isRec || alreadyClaimed || Array.length scc > 8 || not validNames then
+          if not isRec || alreadyClaimed || Array.length scc > 24 || not validNames then
             acc
           else
             let
@@ -284,14 +284,14 @@ optimizeDecls modNameStr decls =
                   else if Array.length pruned + Array.length scc == Array.length res.names then res.best
                   else optimizeRecursiveGroup modNameStr (Array.mapMaybe (\u -> Map.lookup u eligibleMap) (scc <> pruned))
               expandedNames =
-                if Array.null helpers || Array.length scc + Array.length helpers > 24 then scc
+                if Array.null helpers || Array.length scc + Array.length helpers > 32 then scc
                 else scc <> helpers
               expandedDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) expandedNames
               bareDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) scc
               attempt =
                 if Array.null helpers then
                   optimizeRecursiveGroup modNameStr bareDecls
-                else if Array.length scc + Array.length helpers <= 24 then
+                else if Array.length scc + Array.length helpers <= 32 then
                   case optimizeRecursiveGroup modNameStr expandedDecls of
                     Just res -> Just res
                     Nothing -> case greedyExpand of

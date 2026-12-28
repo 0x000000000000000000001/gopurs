@@ -248,9 +248,8 @@ powerOfTwoModulo translate context nextId operator lhs rhs = do
   guard (modulus > 0 && modulus <= 2147483647 && Bits.and modulus (modulus - 1) == 0)
   let
     value = translate (childContext context (Just Int)) nextId lhs
-    operand = wrapInStmts context.recVars value.stmts TypeInt64
-      (unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64)
-  pure { stmts: StmtEmpty, expr: GoBinOp "&" operand (GoInt (modulus - 1))
+    operand = unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64
+  pure { stmts: value.stmts, expr: GoBinOp "&" operand (GoInt (modulus - 1))
     , exprType: TypeInt64, nextId: value.nextId }
 
 -- Constant positive Euclidean div/mod (0 < d <= 2^31 - 1):
@@ -267,20 +266,18 @@ constantPositiveDivMod translate context nextId operator lhs rhs = do
     OpIntNum OpMod -> do
       let
         value = translate (childContext context (Just Int)) nextId lhs
-        operand = wrapInStmts context.recVars value.stmts TypeInt64
-          (unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64)
+        operand = unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64
         expr =
           if Bits.and divisor (divisor - 1) == 0 then
             GoBinOp "&" operand (GoInt (divisor - 1))
           else
             GoCall (GoSelector (GoVar "gopurs_runtime") "IntModPos64")
               [ operand, GoCall (GoVar "int64") [ GoInt divisor ] ]
-      pure { stmts: StmtEmpty, expr, exprType: TypeInt64, nextId: value.nextId }
+      pure { stmts: value.stmts, expr, exprType: TypeInt64, nextId: value.nextId }
     OpIntNum OpDivide -> do
       let
         value = translate (childContext context (Just Int)) nextId lhs
-        operand = wrapInStmts context.recVars value.stmts TypeInt64
-          (unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64)
+        operand = unboxGoExpr context.codegenStateRef context.modNameStr value.expr value.exprType TypeInt64
         expr =
           if divisor == 1 then
             operand
@@ -289,7 +286,7 @@ constantPositiveDivMod translate context nextId operator lhs rhs = do
           else
             GoCall (GoSelector (GoVar "gopurs_runtime") "IntDivPos64")
               [ operand, GoCall (GoVar "int64") [ GoInt divisor ] ]
-      pure { stmts: StmtEmpty, expr, exprType: TypeInt64, nextId: value.nextId }
+      pure { stmts: value.stmts, expr, exprType: TypeInt64, nextId: value.nextId }
     _ -> Nothing
   where
   powerOfTwoShift value shift

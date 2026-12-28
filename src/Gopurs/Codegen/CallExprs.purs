@@ -55,7 +55,7 @@ import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeNam
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
-import Gopurs.Ast.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
+import Gopurs.Ast.GoFunctions (hasNativeRecordArgument, nativeCallbackCall, nativeCallbackCallTyped)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
@@ -684,7 +684,7 @@ curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId f
             remArgTys = map getExprType (Array.drop arity args)
             called = nativeCall context resFn.expr fArgs fRet arity remFnTy remArgTys translated
         in called { stmts = resFn.stmts <> called.stmts }
-      _ | Array.length args <= 5 && hasNativeRecordArgument argumentTypes ->
+      _ | Array.length args <= 5 && (hasNativeRecordArgument argumentTypes || expectedReturnRecord context /= Nothing) ->
         recordCallbackCall translate context resFn args
       _ ->
         let
@@ -716,17 +716,51 @@ recordCallbackCall translate context@{ codegenStateRef, modNameStr } fn args =
       (fn.nextId + 1) args
     fnExpr = GoVar fnName
     fallback = applyBoxed fnExpr (CallArguments.boxRemaining context 0 captured)
-    expr = if hasNativeRecordArgument captured.exprTypes then
-      nativeCallbackCall fnExpr captured.exprTypes captured.exprs fallback
-      else fallback
+    mbRetRec = expectedReturnRecord context
+    canUseTypedNative = Array.all isConcreteCallbackType captured.exprTypes
+    Tuple expr exprType = case mbRetRec of
+      Just retRec | canUseTypedNative ->
+        let
+          unboxedFallback = coerceGoExpr codegenStateRef modNameStr fallback TypeValue retRec
+        in
+          Tuple (nativeCallbackCallTyped fnExpr captured.exprTypes retRec captured.exprs unboxedFallback) retRec
+      _ ->
+        if hasNativeRecordArgument captured.exprTypes && canUseTypedNative then
+          Tuple (nativeCallbackCall fnExpr captured.exprTypes captured.exprs fallback) TypeValue
+        else
+          Tuple fallback TypeValue
   in
     { stmts: fn.stmts
         <> StmtLeaf (GoAssign fnName (boxGoExpr codegenStateRef modNameStr fn.expr fn.exprType))
         <> captured.stmts
     , expr
-    , exprType: TypeValue
+    , exprType
     , nextId: captured.nextId
     }
+
+expectedReturnRecord :: ExprContext -> Maybe GoType
+expectedReturnRecord { metadata, modNameStr, mbExpectedGoType, mbExpectedExprType } =
+  case mbExpectedGoType of
+    Just rt@(TypeRecord fs) | not (Array.null fs) && isConcreteCallbackType rt -> Just rt
+    Nothing -> case mbExpectedExprType of
+      Just et -> case goTypeOf metadata modNameStr et of
+        rt@(TypeRecord fs) | not (Array.null fs) && isConcreteCallbackType rt -> Just rt
+        _ -> Nothing
+      Nothing -> Nothing
+    _ -> Nothing
+
+isConcreteCallbackType :: GoType -> Boolean
+isConcreteCallbackType = case _ of
+  TypeGenericParam _ -> false
+  TypeResults _ -> false
+  TypeInterface _ -> false
+  TypeStructPointer { typeArgs } -> Array.all isConcreteCallbackType typeArgs
+  TypeStructValue _ fs -> Array.all isConcreteCallbackType fs
+  TypeChurchSum variants slots -> Array.all (\(Tuple _ ft) -> isConcreteCallbackType ft) variants && Array.all isConcreteCallbackType slots
+  TypeRecord fs -> Array.all (\(Tuple _ ft) -> isConcreteCallbackType ft) fs
+  TypeNativeArray inner -> isConcreteCallbackType inner
+  TypeFunc as r -> Array.all isConcreteCallbackType as && isConcreteCallbackType r
+  _ -> true
 
 -- Coerce the native prefix and apply any surplus arguments to its boxed
 -- result. Boxing surplus arguments stays before prefix coercion, as before.

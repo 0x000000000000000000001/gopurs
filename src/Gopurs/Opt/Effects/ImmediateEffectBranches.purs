@@ -21,7 +21,7 @@ import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.FfiBridge.ImmediateEffects as FfiWorkers
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Opt.Effects.ImmediateEffectCombinators as Combinators
@@ -293,13 +293,23 @@ benefits context expression = case unwrapTcoExpr expression of
       || isTailEffectCall context expression
       || Combinators.isCombinator context.modNameStr expression
   where
-  isDeferredEffectRef ctx expr = case unwrapTcoExpr expr of
-    Local i l -> case Map.lookup (localId i l) ctx.bound of
-      Just { name } -> case Map.lookup name ctx.directEffects of
-        Just info -> info.arity == 0
-        Nothing -> false
-      Nothing -> false
-    _ -> false
+  isDeferredEffectRef ctx expr = case curriedTarget ctx.bound expr of
+    Just { mbMod, name } ->
+      let
+        isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just ctx.modNameStr || mbMod == Nothing
+      in
+        if isLocal then
+          case Map.lookup name ctx.directEffects of
+            Just info -> info.arity == 0
+            Nothing -> case Map.lookup (sanitizeName name) ctx.directEffects of
+              Just info -> info.arity == 0
+              Nothing -> false
+        else case mbMod of
+          Just owner -> case Map.lookup (unwrap owner <> "." <> DirectEffects.execKey name) ctx.metadata.globalFunctions of
+            Just fnInfo -> fnInfo.arity == 0
+            Nothing -> false
+          Nothing -> false
+    Nothing -> false
   isDirectFfiEffect ctx expr = case lookupDirectFfiEffect ctx expr of
     Just _ -> true
     Nothing -> false

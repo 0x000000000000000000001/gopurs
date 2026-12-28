@@ -627,7 +627,10 @@ registerRecordUnboxer stateRef moduleName fields =
 unboxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
 unboxRecord stateRef moduleName coerceField expr fields
   | canBoxTypedRecord fields =
-      GoCall (registerRecordUnboxer stateRef moduleName fields) [ expr ]
+      let expectedBoxer = "BoxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
+      in case expr of
+        GoCall (GoRef (SymbolReference sym)) [ inner ] | sym.name == expectedBoxer -> inner
+        _ -> GoCall (registerRecordUnboxer stateRef moduleName fields) [ expr ]
   | otherwise =
       let recordType = goTypeToStr (TypeRecord fields)
       in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody false stateRef moduleName coerceField fields <> "\n\t\t\t\t}()")

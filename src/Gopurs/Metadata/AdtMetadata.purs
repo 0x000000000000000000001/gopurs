@@ -175,13 +175,13 @@ flatSumAdtInfo moduleName declaration =
   let
     ctorCount = Array.length declaration.constructors
     nonEmptyCtors = Array.filter (\c -> not (Array.null c.fields)) declaration.constructors
-    isPointerAdt = Array.length nonEmptyCtors == 1 && ctorCount <= 2
+    isTwoCtorPointerAdt = ctorCount == 2 && Array.length nonEmptyCtors == 1
   in
     if not (Array.null declaration.vars)
-      || ctorCount < 2
+      || ctorCount < 1
       || ctorCount > 16
       || Array.null nonEmptyCtors
-      || isPointerAdt then
+      || isTwoCtorPointerAdt then
       Nothing
     else do
       typedCtors <- traverse (\c -> map (\fts -> { ctor: c, fieldTypes: fts }) (traverse scalarPrimitiveGoType c.fields)) declaration.constructors
@@ -192,7 +192,11 @@ flatSumAdtInfo moduleName declaration =
         maxFloat = maxKind TypeFloat64
         maxBool = maxKind TypeBool
         maxStr = maxKind TypeString
-      if maxInt + maxFloat + maxBool + maxStr > 3 || maxStr > 1 then
+        totalSlots = maxInt + maxFloat + maxBool + maxStr
+        fitsSlots =
+          if ctorCount == 1 then totalSlots >= 2 && totalSlots <= 4 && maxStr <= 1
+          else totalSlots <= 3 && maxStr <= 1
+      if not fitsSlots then
         Nothing
       else
         let

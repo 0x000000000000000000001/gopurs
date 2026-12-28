@@ -412,6 +412,35 @@ computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
                               }
                           in Just { ident, rawName: name, localInfo, globalInfo }
                         Nothing -> Nothing
+                  _, _, _
+                    | not group.recursive
+                    , DirectEffects.isBareDirectEffect val
+                    , DirectEffects.isDirectEffectHelperBody modNameStr val ->
+                      case DirectEffects.directEffectReturnType metadata modNameStr (getExprType val) of
+                        Just directRet | directRet /= TypeValue ->
+                          let
+                            execName = "Exec_" <> modNameStr <> "_" <> ident
+                            ref = SymbolReference (generated modNameStr execName)
+                            localInfo =
+                              { reference: ref
+                              , fArgs: []
+                              , fRet: directRet
+                              , arity: 0
+                              , inlineBody: Nothing
+                              , captures: []
+                              , captureKeys: []
+                              }
+                            globalInfo =
+                              { reference: ref
+                              , fArgs: []
+                              , fRet: directRet
+                              , arity: 0
+                              , arrayFold: Nothing
+                              , codePointFold: Nothing
+                              , pureWorker: Nothing
+                              }
+                          in Just { ident, rawName: name, localInfo, globalInfo }
+                        _ -> Nothing
                   _, _, _ -> Nothing
               )
               group.bindings
@@ -531,13 +560,47 @@ declarations translate metadata backendModule codegenStateRef modNameStr moduleF
                               , GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: dictExpr, goType: TypeValue }
                               ]
                           _, _ ->
-                            let
-                              bindingContext = context { depth = 0, bound = Map.empty, tcoIdent = (Just ident), loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = (Just (annotationType expr)) }
-                              res = case EffectExprs.wrapCachedInt translate bindingContext 0 expr of
-                                Just cached -> cached
-                                Nothing -> translate bindingContext 0 expr
-                            in
-                              [ GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: wrapInStmts [] res.stmts TypeValue (boxGoExpr codegenStateRef modNameStr res.expr res.exprType), goType: TypeValue } ]
+                            case Map.lookup ident moduleDirectEffects of
+                              Just directInfo | directInfo.arity == 0 && not group.recursive ->
+                                let
+                                  execSym = generated modNameStr ("Exec_" <> modNameStr <> "_" <> ident)
+                                  innerBody = case unwrapTcoExpr expr of
+                                    EffectDefer inner -> inner
+                                    _ -> expr
+                                  execCtx = context
+                                    { depth = 0
+                                    , bound = Map.empty
+                                    , tcoIdent = Nothing
+                                    , loopCtx = []
+                                    , options = { isTail: true, inEffectBlock: true }
+                                    , mbExpectedExprType = DirectEffects.effectInnerType (getExprType expr)
+                                    , mbExpectedGoType = Just directInfo.fRet
+                                    }
+                                  resExec = translate execCtx 0 innerBody
+                                  retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directInfo.fRet
+                                  execDecl = GoFunctionDecl
+                                    { name: execSym
+                                    , params: []
+                                    , result: directInfo.fRet
+                                    , body: GoBlock (flattenStmts resExec.stmts <> [ GoReturn retExpr ])
+                                    }
+                                  thunkExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                                    [ GoFuncBlock [ Tuple "_" TypeValue ]
+                                        [ GoReturn (boxGoExpr codegenStateRef modNameStr (GoCall (GoRef (SymbolReference execSym)) []) directInfo.fRet) ]
+                                        TypeValue
+                                    ]
+                                in
+                                  [ execDecl
+                                  , GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: thunkExpr, goType: TypeValue }
+                                  ]
+                              _ ->
+                                let
+                                  bindingContext = context { depth = 0, bound = Map.empty, tcoIdent = (Just ident), loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = (Just (annotationType expr)) }
+                                  res = case EffectExprs.wrapCachedInt translate bindingContext 0 expr of
+                                    Just cached -> cached
+                                    Nothing -> translate bindingContext 0 expr
+                                in
+                                  [ GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: wrapInStmts [] res.stmts TypeValue (boxGoExpr codegenStateRef modNameStr res.expr res.exprType), goType: TypeValue } ]
                     )
                     binds
         in

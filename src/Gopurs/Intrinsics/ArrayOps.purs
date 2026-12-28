@@ -483,29 +483,32 @@ firstJustType env = case _ of
       Nothing -> firstJustType env def
   _ -> Nothing
 
-emitMapMaybePlan :: TranslateExpr -> ExprContext -> Int -> String -> GoType -> MapMaybePlan -> { stmts :: Array GoExpr, nextId :: Int }
-emitMapMaybePlan translate context@{ codegenStateRef, modNameStr } nextId outName outElemTy = case _ of
+emitMapMaybePlan :: TranslateExpr -> ExprContext -> Int -> String -> String -> String -> GoType -> MapMaybePlan -> { stmts :: Array GoExpr, nextId :: Int }
+emitMapMaybePlan translate context@{ codegenStateRef, modNameStr } nextId srcName outName outSliceStr outElemTy = case _ of
   MMNothing -> { stmts: [], nextId }
   MMJust val ->
     let r = translate (childContext context Nothing) nextId val
         coerced = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType outElemTy
-    in { stmts: flattenStmts r.stmts <> [ GoMutate outName (GoCall (GoVar "append") [ GoVar outName, coerced ]) ], nextId: r.nextId }
+        lazyReserve = GoIfElse (GoBinOp "==" (GoCall (GoVar "len") [ GoVar outName ]) (GoInt 0))
+          [ GoMutate outName (GoCall (GoVar "make") [ rawGo outSliceStr, GoInt 0, GoCall (GoVar "min") [ GoInt 256, GoCall (GoVar "len") [ GoVar srcName ] ] ]) ]
+          []
+    in { stmts: flattenStmts r.stmts <> [ lazyReserve, GoMutate outName (GoCall (GoVar "append") [ GoVar outName, coerced ]) ], nextId: r.nextId }
   MMFail msg -> { stmts: [ GoCall (GoVar "panic") [ GoString msg ] ], nextId }
   MMLet ident lvl val body ->
     let r = translate (childContext context Nothing) nextId val
         origKey = localId ident lvl
         varName = origKey <> "_mm_" <> show r.nextId
         bound' = Map.insert origKey { name: varName, goType: r.exprType } context.bound
-        rest = emitMapMaybePlan translate (context { bound = bound' }) (r.nextId + 1) outName outElemTy body
+        rest = emitMapMaybePlan translate (context { bound = bound' }) (r.nextId + 1) srcName outName outSliceStr outElemTy body
     in { stmts: flattenStmts r.stmts <> [ GoAssign varName r.expr ] <> rest.stmts, nextId: rest.nextId }
   MMBranch branches def ->
     let
       step acc (Tuple cond body) =
         let tc = translate (childContext context Nothing) acc.nextId cond
-            tb = emitMapMaybePlan translate context tc.nextId outName outElemTy body
+            tb = emitMapMaybePlan translate context tc.nextId srcName outName outSliceStr outElemTy body
         in { stmts: tc.stmts, cond: coerceGoExpr codegenStateRef modNameStr tc.expr tc.exprType TypeBool, body: tb.stmts, nextId: tb.nextId }
       buildChain idx nid = case Array.index branches idx of
-        Nothing -> emitMapMaybePlan translate context nid outName outElemTy def
+        Nothing -> emitMapMaybePlan translate context nid srcName outName outSliceStr outElemTy def
         Just br ->
           let res = step { nextId: nid } br
               elseRes = buildChain (idx + 1) res.nextId
@@ -553,12 +556,12 @@ emitMapMaybe translate context@{ metadata, modNameStr } nextId expression fn arg
         let s = arraySource inName srcName resArr.exprType
         in { assign: s.assignment, elemGo: s.elementType }
     bodyBound = Map.insert paramKey { name: elemName, goType: src.elemGo } context.bound
-    emitted = emitMapMaybePlan translate (context { bound = bodyBound }) (resArr.nextId + 1) outName outElemGoTy bodyPlan
     outSliceStr = goTypeToStr (TypeNativeArray outElemGoTy)
+    emitted = emitMapMaybePlan translate (context { bound = bodyBound }) (resArr.nextId + 1) srcName outName outSliceStr outElemGoTy bodyPlan
     loopBody =
       [ GoAssign inName resArr.expr
       , src.assign
-      , GoAssign outName (GoCall (GoVar "make") [ rawGo outSliceStr, GoInt 0, GoCall (GoVar "len") [ GoVar srcName ] ])
+      , GoAssign outName (rawGo (outSliceStr <> "{}"))
       , GoForRange ("_, " <> elemName <> " := range " <> srcName) emitted.stmts
       ]
   pure

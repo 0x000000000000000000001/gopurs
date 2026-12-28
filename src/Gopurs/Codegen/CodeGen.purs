@@ -438,6 +438,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
             preparedBindings.bindings
           allModuleDecls =
             swRes.decls
+              # runWhen hasLoop TailReturnPass.flattenLoopIIFEsDecls
               # STArrayLoops.optimizeDeclsWith
                   { hasSTArray: has DeclFeatures.bitSTArray
                   , hasLoopRecord: hasLoop && has DeclFeatures.bitRecord

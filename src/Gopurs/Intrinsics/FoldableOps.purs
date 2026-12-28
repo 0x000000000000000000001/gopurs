@@ -20,7 +20,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level)
-import Gopurs.Intrinsics.FoldableOps.BasicFolds (emitDirectFoldlWithIndex, emitFoldMapString, emitFoldableFind, emitInlineFoldlWithIndex, emitIntFnChainFold)
+import Gopurs.Intrinsics.FoldableOps.BasicFolds (emitAlaFBoolFold, emitDirectFoldlWithIndex, emitFoldMapString, emitFoldableFind, emitInlineFoldlWithIndex, emitIntFnChainFold)
 import Gopurs.Intrinsics.FoldableOps.Common (emitRefModify, emitRefModifyImpl, usesLevel)
 import Gopurs.Intrinsics.FoldableOps.EffectTraverse (emitForE, emitForeachE, emitRefPrimitiveImmediate, emitTraverseEffect, emitTryPure)
 import Gopurs.Intrinsics.FoldableOps.FoldM (emitFoldM)
@@ -39,17 +39,19 @@ emit translate context nextId expression fn args =
           Just r -> Just r
           Nothing -> case emitFoldableFind translate context nextId expression fn args of
             Just r -> Just r
-            Nothing -> case emitFoldMapString translate context nextId fn args of
+            Nothing -> case emitAlaFBoolFold translate context nextId fn args of
               Just r -> Just r
-              Nothing -> case emitRefModify translate context nextId fn args of
+              Nothing -> case emitFoldMapString translate context nextId fn args of
                 Just r -> Just r
-                Nothing -> case emitTryPure translate context nextId fn args of
+                Nothing -> case emitRefModify translate context nextId fn args of
                   Just r -> Just r
-                  Nothing -> case emitDirectFoldlWithIndex translate context nextId fn args of
+                  Nothing -> case emitTryPure translate context nextId fn args of
                     Just r -> Just r
-                    Nothing -> case emitIntFnChainFold translate context nextId fn args of
+                    Nothing -> case emitDirectFoldlWithIndex translate context nextId fn args of
                       Just r -> Just r
-                      Nothing -> emitInlineFoldlWithIndex translate context nextId expression fn args
+                      Nothing -> case emitIntFnChainFold translate context nextId fn args of
+                        Just r -> Just r
+                        Nothing -> emitInlineFoldlWithIndex translate context nextId expression fn args
 emitImmediateEffect
   :: TranslateExpr
   -> ExprContext

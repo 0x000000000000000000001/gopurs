@@ -3,6 +3,7 @@ module Gopurs.Opt.Calls.TailReturnPass
   , optimizeWithParams
   , optimizeExpr
   , optimizeSelfTailDecls
+  , flattenLoopIIFEsDecls
   ) where
 
 import Prelude
@@ -67,8 +68,8 @@ optimizeExpr = case _ of
       case Array.unsnoc opt of
         Just { init, last: GoReturn e } -> GoFuncLit params init e ret
         _ -> GoFuncBlock params opt ret
-  GoFor lbl stmts -> GoFor lbl (optimizeStmts false stmts)
-  GoForRange hdr stmts -> GoForRange hdr (optimizeStmts false stmts)
+  GoFor lbl stmts -> GoFor lbl (flattenLoopIIFEsLoop 4 Set.empty (optimizeStmts false stmts))
+  GoForRange hdr stmts -> GoForRange hdr (flattenLoopIIFEsLoop 4 Set.empty (optimizeStmts false stmts))
   GoIfElse c y n -> GoIfElse (optimizeExpr c) (optimizeStmts false y) (optimizeStmts false n)
   other -> mapGoExprChildren optimizeExpr other
 
@@ -91,9 +92,9 @@ optimizeStmts atFuncEnd rawStmts =
               in
                 GoIfElse (optimizeExpr cond) (optimizeStmts armAtEnd yes) (optimizeStmts armAtEnd no)
             GoFor lbl body ->
-              GoFor lbl (optimizeStmts false body)
+              GoFor lbl (flattenLoopIIFEsLoop 4 Set.empty (optimizeStmts false body))
             GoForRange hdr body ->
-              GoForRange hdr (optimizeStmts false body)
+              GoForRange hdr (flattenLoopIIFEsLoop 4 Set.empty (optimizeStmts false body))
             other ->
               optimizeExpr other
       )
@@ -405,27 +406,19 @@ flattenLoopIIFEsLoop fuel paramNames stmts
       Nothing -> stmts
 
 flattenOneLoopIIFE :: Set String -> Array GoExpr -> Maybe (Array GoExpr)
-flattenOneLoopIIFE paramNames stmts = scan 0 0
+flattenOneLoopIIFE paramNames stmts = scan 0
   where
   len = Array.length stmts
-  scan idx braceDepth
+  scan idx
     | idx >= len = Nothing
     | otherwise = case Array.index stmts idx of
         Nothing -> Nothing
         Just stmt ->
-          let
-            nextDepth = case stmt of
-              GoRaw { text } -> braceDepth + rawBraceDelta text
-              _ -> braceDepth
-          in
-            if braceDepth == 0 then
-              case tryFlattenStmt paramNames stmts idx stmt of
-                Just replacement ->
-                  Just (Array.slice 0 idx stmts <> replacement <> Array.slice (idx + 1) len stmts)
-                Nothing ->
-                  scan (idx + 1) nextDepth
-            else
-              scan (idx + 1) nextDepth
+          case tryFlattenStmt paramNames stmts idx stmt of
+            Just replacement ->
+              Just (Array.slice 0 idx stmts <> replacement <> Array.slice (idx + 1) len stmts)
+            Nothing ->
+              scan (idx + 1)
 
 tryFlattenStmt :: Set String -> Array GoExpr -> Int -> GoExpr -> Maybe (Array GoExpr)
 tryFlattenStmt paramNames stmts idx = case _ of
@@ -442,42 +435,78 @@ tryFlattenStmt paramNames stmts idx = case _ of
 
   -- Pattern 2: `return pureFn(pureArgs..., func() T { ...; return r }(), pureArgs...)`
   GoReturn (GoCall outerFn args) | isPureCallee outerFn ->
-    findSingleReturnIIFEArg 0 args
-    where
-    argLen = Array.length args
-    findSingleReturnIIFEArg k arr
-      | k >= argLen = Nothing
-      | otherwise = case Array.index arr k of
-          Just (GoCall fn [])
-            | Just { iStmts, ret } <- extractSingleReturnIIFE fn
-            , otherArgs <- Array.slice 0 k arr <> Array.slice (k + 1) argLen arr
-            , all isPureSimpleArg otherArgs ->
-                let
-                  flatStmts = flattenBlocks iStmts
-                  extraOuter = Set.union (collectAllIdents outerFn) (collectAllIdentsStmts otherArgs)
-                in
-                  if containsLoopOrClosure flatStmts && canFlattenInto paramNames stmts idx extraOuter flatStmts then
-                    let
-                      newArgs = fromMaybe arr (Array.updateAt k ret arr)
-                    in
-                      Just (flatStmts <> [ GoReturn (GoCall outerFn newArgs) ])
-                  else
-                    findSingleReturnIIFEArg (k + 1) arr
-          _ ->
-            findSingleReturnIIFEArg (k + 1) arr
+    flattenSingleReturnIIFEArg paramNames stmts idx Set.empty outerFn args (\newCall -> GoReturn newCall)
 
   -- Pattern 3: `lhs := func() T { ...; return r }()`
   GoAssign lhs (GoCall fn []) | lhs /= "_" -> do
     { iStmts, ret } <- extractSingleReturnIIFE fn
     let flatStmts = flattenBlocks iStmts
-    if containsLoopOrClosure flatStmts
+    if (containsLoopOrClosure flatStmts || isSimpleStraightLine flatStmts)
       && not (any (exprMentionsIdent lhs) flatStmts)
       && canFlattenInto paramNames stmts idx (Set.singleton lhs) flatStmts then
       Just (flatStmts <> [ GoAssign lhs ret ])
     else
       Nothing
 
+  -- Pattern 4: `lhs = func() T { ...; return r }()` (straight-line pure IIFE)
+  GoMutate lhs (GoCall fn []) | lhs /= "_" -> do
+    { iStmts, ret } <- extractSingleReturnIIFE fn
+    let flatStmts = flattenBlocks iStmts
+    let lhsIdents = extractIdentsFromText lhs
+    if isSimpleStraightLine flatStmts
+      && not (any (\s -> any (\id -> exprMentionsIdent id s) (Array.fromFoldable lhsIdents)) flatStmts)
+      && canFlattenInto paramNames stmts idx lhsIdents flatStmts then
+      Just (flatStmts <> [ GoMutate lhs ret ])
+    else
+      Nothing
+
+  -- Pattern 5: `lhs = pureFn(pureArgs..., func() T { ...; return r }(), pureArgs...)`
+  GoMutate lhs (GoCall outerFn args) | lhs /= "_" && isPureCallee outerFn ->
+    let lhsIdents = extractIdentsFromText lhs
+    in flattenSingleReturnIIFEArg paramNames stmts idx lhsIdents outerFn args (\newCall -> GoMutate lhs newCall)
+
+  -- Pattern 6: `lhs := pureFn(pureArgs..., func() T { ...; return r }(), pureArgs...)`
+  GoAssign lhs (GoCall outerFn args) | lhs /= "_" && isPureCallee outerFn ->
+    flattenSingleReturnIIFEArg paramNames stmts idx (Set.singleton lhs) outerFn args (\newCall -> GoAssign lhs newCall)
+
   _ -> Nothing
+
+flattenSingleReturnIIFEArg
+  :: Set String -> Array GoExpr -> Int -> Set String -> GoExpr -> Array GoExpr -> (GoExpr -> GoExpr) -> Maybe (Array GoExpr)
+flattenSingleReturnIIFEArg paramNames stmts idx extraLhs outerFn args mkStmt = findArg 0
+  where
+  argLen = Array.length args
+  findArg k
+    | k >= argLen = Nothing
+    | otherwise = case Array.index args k of
+        Just (GoCall fn [])
+          | Just { iStmts, ret } <- extractSingleReturnIIFE fn
+          , otherArgs <- Array.slice 0 k args <> Array.slice (k + 1) argLen args
+          , all isPureSimpleArg otherArgs ->
+              let
+                flatStmts = flattenBlocks iStmts
+                extraOuter = Set.union extraLhs (Set.union (collectAllIdents outerFn) (collectAllIdentsStmts otherArgs))
+              in
+                if (containsLoopOrClosure flatStmts || isSimpleStraightLine flatStmts)
+                  && canFlattenInto paramNames stmts idx extraOuter flatStmts then
+                  let
+                    newArgs = fromMaybe args (Array.updateAt k ret args)
+                  in
+                    Just (flatStmts <> [ mkStmt (GoCall outerFn newArgs) ])
+                else
+                  findArg (k + 1)
+        _ ->
+          findArg (k + 1)
+
+isSimpleStraightLine :: Array GoExpr -> Boolean
+isSimpleStraightLine ss =
+  not (Array.null ss) && Array.length ss <= 12 && all isSafeFlat ss
+  where
+  isSafeFlat = case _ of
+    GoAssign _ _ -> true
+    GoMutate "_" _ -> true
+    GoRaw { text } -> String.indexOf (Pattern "_ = ") (String.trim text) == Just 0
+    _ -> false
 
 extractZeroArgIIFE :: GoExpr -> Maybe { iStmts :: Array GoExpr, mbRet :: Maybe GoExpr }
 extractZeroArgIIFE = case _ of
@@ -729,6 +758,24 @@ extractIdentsFromText text = go 0 (-1) Set.empty
 -- ============================================================================
 -- Self-Tail-Call -> Labeled GoFor Loop Lowering
 -- ============================================================================
+
+-- | Flatten straight-line and loop IIFEs inside loop bodies before downstream
+-- | loop passes (`STArrayLoops`, `SliceBce`, `Int32Loops`) so bounds-check
+-- | elimination and int32 narrowing see direct indexing and arithmetic.
+flattenLoopIIFEsDecls :: Array GoDecl -> Array GoDecl
+flattenLoopIIFEsDecls = map case _ of
+  GoFunctionDecl fn ->
+    let
+      paramNames = Set.fromFoldable (Array.mapMaybe (\(Tuple p _) -> if p == "_" then Nothing else Just p) fn.params)
+      go = case _ of
+        GoFor lbl ss -> GoFor lbl (flattenLoopIIFEsLoop 4 paramNames (map go ss))
+        GoForRange hdr ss -> GoForRange hdr (flattenLoopIIFEsLoop 4 paramNames (map go ss))
+        GoFuncLit ps ss ret ty -> GoFuncLit ps ss ret ty
+        GoFuncBlock ps ss ty -> GoFuncBlock ps ss ty
+        other -> mapGoExprChildren go other
+    in
+      GoFunctionDecl (fn { body = go fn.body })
+  other -> other
 
 -- | Lower direct self-tail calls (`return Fn(args...)`) in any module function
 -- | into a labeled `for` loop with fresh `_loop` parameter carriers and

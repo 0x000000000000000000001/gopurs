@@ -9,6 +9,7 @@ module Gopurs.Opt.Effects.DirectEffects
   , isConcreteDirectType
   , isNoFuncDirectType
   , isBareEffectDefer
+  , isBareDirectEffect
   , isSmallLeafEffectBody
   , hoistDirectEffects
   , lookupDirectEffect
@@ -63,6 +64,7 @@ execKey name = "$gopursDirectExec$" <> name
 -- Unwrap one synchronous effect layer (`Effect a` or `ST r a`).
 effectInnerType :: CoreFn.ExprType -> Maybe CoreFn.ExprType
 effectInnerType = case _ of
+  CoreFn.ForAll _ inner -> effectInnerType inner
   ADT "Effect.Effect" _ [ inner ] -> Just inner
   CoreFn.TypeApp (ADT "Effect.Effect" _ []) [ inner ] -> Just inner
   ADT "Control.Monad.ST.Internal.ST" _ [ _, inner ] -> Just inner
@@ -91,6 +93,7 @@ resolveEffectResultType context expr = case effectInnerType (getExprType expr) o
 
 isSTType :: CoreFn.ExprType -> Boolean
 isSTType = case _ of
+  CoreFn.ForAll _ inner -> isSTType inner
   ADT "Control.Monad.ST.Internal.ST" _ [ _, _ ] -> true
   CoreFn.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ [ _ ]) [ _ ] -> true
   CoreFn.TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, _ ] -> true
@@ -174,6 +177,13 @@ isBareEffectDefer :: TcoExpr -> Boolean
 isBareEffectDefer expr = case unwrapTcoExpr expr of
   EffectDefer _ -> true
   _ -> false
+
+-- A top-level deferred effect action (`EffectDefer` or any `isEffectNode`,
+-- which CodeGen already defers in full via `EffectExprs.wrap`) executes no
+-- eager pure pre-work when the binding is forced, so calling a nullary `Exec_`
+-- worker directly is 100% equivalent to forcing the cached thunk.
+isBareDirectEffect :: TcoExpr -> Boolean
+isBareDirectEffect expr = isBareEffectDefer expr || isEffectNode expr
 
 -- Small, non-recursive leaf effect bodies (such as `peekOr`, `peekNum`, `swapAt`,
 -- `getBit`, `setBit`) inline cleanly at direct-effect call sites so Go can
@@ -404,8 +414,29 @@ prepareDeferredDirectCall translate context nextId expr = do
 emitDeferredDirectCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 emitDeferredDirectCall executeEffect context nextId expr = do
   guard context.options.inEffectBlock
-  { name } <- curriedTarget context.bound expr
-  info <- Map.lookup name context.directEffects
+  let
+    Tuple headExpr spine = collectGoSpine expr
+  guard (Array.null (getGoSpineArgs spine))
+  { mbMod, name } <- curriedTarget context.bound headExpr
+  let
+    isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just context.modNameStr || mbMod == Nothing
+  info <-
+    if isLocal then
+      case Map.lookup name context.directEffects of
+        Just found -> Just found
+        Nothing -> Map.lookup (sanitizeName name) context.directEffects
+    else do
+      owner <- mbMod
+      fnInfo <- Map.lookup (unwrap owner <> "." <> execKey name) context.metadata.globalFunctions
+      pure
+        { reference: fnInfo.reference
+        , fArgs: fnInfo.fArgs
+        , fRet: fnInfo.fRet
+        , arity: fnInfo.arity
+        , inlineBody: Nothing
+        , captures: []
+        , captureKeys: []
+        }
   guard (info.arity == 0)
   case info.inlineBody of
     Just inl | Array.length inl.params == Array.length info.captures ->

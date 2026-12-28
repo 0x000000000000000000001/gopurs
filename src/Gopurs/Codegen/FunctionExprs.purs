@@ -15,7 +15,7 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
-import Data.Tuple (Tuple(..), fst)
+import Data.Tuple (Tuple(..), fst, snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
@@ -117,30 +117,94 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
         map (goTypeOf metadata modNameStr)
           (Array.take consumed signature.fArgs)
       _ -> []
+    mbNativeRetRec = mbBodyType >>= \bt ->
+      let gt = goTypeOf metadata modNameStr bt
+      in if isConcreteRecordReturn gt then Just gt else Nothing
   in
     if consumed <= 5 && hasNativeRecordArgument nativeTypes then
-      if isSmallLeafTcoExpr 20 grouped.body then
-        let
-          { resBody, funcExpr } = emitBoxedBody unit
-          nativeParams = Array.zipWith Tuple params nativeTypes
-          nativeBody = translate (closureContext context nativeParams mbBodyType) resBody.nextId grouped.body
-          nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
-            (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
-          expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
-        in
-          { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
-      else
-        let
-          nativeParams = Array.zipWith Tuple params nativeTypes
-          nativeBody = translate (closureContext context nativeParams mbBodyType) nextId grouped.body
-          nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
-            (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
-          nativeVar = "__native_fn_" <> show nativeBody.nextId
-          unboxedArgs = Array.zipWith (\p ty -> coerceGoExpr codegenStateRef modNameStr (GoVar p) TypeValue ty) params nativeTypes
-          boxedWrapper = buildFunc params (GoBlock [ GoReturn (GoCall (GoVar nativeVar) unboxedArgs) ])
-          expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar nativeVar ]
-        in
-          { stmts: StmtLeaf (GoAssign nativeVar nativeFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
+      case mbNativeRetRec of
+        Just retRecTy ->
+          let
+            nativeParams = Array.zipWith Tuple params nativeTypes
+            nativeBody = translate ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just retRecTy }) nextId grouped.body
+          in
+            if nativeBody.exprType == retRecTy then
+              let
+                unboxedVar = "__unboxed_fn_" <> show nativeBody.nextId
+                nativeVar = "__native_fn_" <> show (nativeBody.nextId + 1)
+                unboxedFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts) nativeBody.expr retRecTy
+                forwardArgs = map GoVar params
+                nativeFunction = GoFuncLit nativeParams []
+                  (boxGoExpr codegenStateRef modNameStr (GoCall (GoVar unboxedVar) forwardArgs) retRecTy)
+                  TypeValue
+                unboxedArgs = Array.zipWith (\p ty -> coerceGoExpr codegenStateRef modNameStr (GoVar p) TypeValue ty) params nativeTypes
+                boxedWrapper = buildFunc params (GoBlock [ GoReturn (GoCall (GoVar nativeVar) unboxedArgs) ])
+                expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionDataPair")
+                  [ boxedWrapper, GoVar nativeVar, GoVar unboxedVar ]
+              in
+                { stmts: StmtLeaf (GoAssign unboxedVar unboxedFunction) <> StmtLeaf (GoAssign nativeVar nativeFunction)
+                , expr
+                , exprType: TypeValue
+                , nextId: nativeBody.nextId + 2
+                }
+            else
+              let
+                nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+                  (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
+                nativeVar = "__native_fn_" <> show nativeBody.nextId
+                unboxedArgs = Array.zipWith (\p ty -> coerceGoExpr codegenStateRef modNameStr (GoVar p) TypeValue ty) params nativeTypes
+                boxedWrapper = buildFunc params (GoBlock [ GoReturn (GoCall (GoVar nativeVar) unboxedArgs) ])
+                expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar nativeVar ]
+              in
+                { stmts: StmtLeaf (GoAssign nativeVar nativeFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
+        Nothing ->
+          if isSmallLeafTcoExpr 20 grouped.body then
+            let
+              { resBody, funcExpr } = emitBoxedBody unit
+              nativeParams = Array.zipWith Tuple params nativeTypes
+              nativeBody = translate (closureContext context nativeParams mbBodyType) resBody.nextId grouped.body
+              nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+                (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
+              expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
+            in
+              { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
+          else
+            let
+              nativeParams = Array.zipWith Tuple params nativeTypes
+              nativeBody = translate (closureContext context nativeParams mbBodyType) nextId grouped.body
+              nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+                (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
+              nativeVar = "__native_fn_" <> show nativeBody.nextId
+              unboxedArgs = Array.zipWith (\p ty -> coerceGoExpr codegenStateRef modNameStr (GoVar p) TypeValue ty) params nativeTypes
+              boxedWrapper = buildFunc params (GoBlock [ GoReturn (GoCall (GoVar nativeVar) unboxedArgs) ])
+              expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar nativeVar ]
+            in
+              { stmts: StmtLeaf (GoAssign nativeVar nativeFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
+    else if consumed <= 5 && case mbNativeRetRec of
+      Just _ -> true
+      Nothing -> false then
+      case mbNativeRetRec of
+        Just retRecTy ->
+          let
+            nativeBody = translate ((closureContext context paramsWithTypes mbBodyType) { mbExpectedGoType = Just retRecTy }) nextId grouped.body
+          in
+            if nativeBody.exprType == retRecTy then
+              let
+                unboxedVar = "__unboxed_fn_" <> show nativeBody.nextId
+                unboxedFunction = GoFuncLit paramsWithTypes (flattenStmts nativeBody.stmts) nativeBody.expr retRecTy
+                boxedWrapper = buildFunc params
+                  (GoBlock [ GoReturn (boxGoExpr codegenStateRef modNameStr (GoCall (GoVar unboxedVar) (map GoVar params)) retRecTy) ])
+                expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar unboxedVar ]
+              in
+                { stmts: StmtLeaf (GoAssign unboxedVar unboxedFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
+            else
+              let
+                funcExpr = buildFunc params (GoBlock (flattenStmts nativeBody.stmts <> [ GoReturn (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) ]))
+              in
+                { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: nativeBody.nextId }
+        Nothing ->
+          let { resBody, funcExpr } = emitBoxedBody unit
+          in { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
     else if consumed == 1 && nativeTypes == [ TypeInt64 ] && mbBodyType == Just Int then
       case Array.index params 0 >>= \p -> FunctionFusion.intAddFuncDelta context p grouped.body of
         Just deltaExpr ->
@@ -261,6 +325,23 @@ isSmallLeafTcoExpr limit root = go 0 root <= limit
         UncurriedEffectAbs _ _ -> limit + 1
         EffectDefer _ -> limit + 1
         _ -> foldl (\a child -> if a > limit then a else go a child) (acc + 1) syn
+
+isConcreteRecordReturn :: GoType -> Boolean
+isConcreteRecordReturn = case _ of
+  TypeRecord fields -> not (Array.null fields) && Array.all (isConcreteField <<< snd) fields
+  _ -> false
+  where
+  isConcreteField = case _ of
+    TypeGenericParam _ -> false
+    TypeResults _ -> false
+    TypeInterface _ -> false
+    TypeStructPointer { typeArgs } -> Array.all isConcreteField typeArgs
+    TypeStructValue _ fs -> Array.all isConcreteField fs
+    TypeChurchSum variants slots -> Array.all (isConcreteField <<< snd) variants && Array.all isConcreteField slots
+    TypeRecord fs -> Array.all (isConcreteField <<< snd) fs
+    TypeNativeArray inner -> isConcreteField inner
+    TypeFunc as r -> Array.all isConcreteField as && isConcreteField r
+    _ -> true
 
 uncurriedAbstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
 uncurriedAbstraction translate context nextId tcoExpr args body =

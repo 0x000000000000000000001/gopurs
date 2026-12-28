@@ -1,5 +1,6 @@
 module Gopurs.Intrinsics.FoldableOps.BasicFolds
-  ( emitDirectFoldlWithIndex
+  ( emitAlaFBoolFold
+  , emitDirectFoldlWithIndex
   , emitFoldMapString
   , emitFoldableFind
   , emitInlineFoldlWithIndex
@@ -18,17 +19,178 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Intrinsics.ArrayIntrinsics.Source (arraySource)
-import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, getGoSpineArgs)
+import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Literal(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Pair(..))
 import Gopurs.Intrinsics.FoldableOps.Common (isPureScalarGoType, named, namedPrefix)
+
+-- | Lower `Data.Newtype.alaF` (and PBO monomorphized `alaF__*`) applied to a
+-- | newtype identity constructor and a Boolean Disj/Conj `foldrArray`/`foldlArray`
+-- | fold (`\f -> foldrArray (\x acc -> f x || acc) false` or `&&`/`true`),
+-- | directly into a zero-allocation short-circuiting native loop.
+-- | Optimizes `Data.Foldable.elem`, `notElem`, `any`, `all` across all element
+-- | types (including custom `newtype` `Eq` instances, since it runs the exact
+-- | predicate `predArg`).
+emitAlaFBoolFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitAlaFBoolFold translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args = do
+  guard (namedPrefix "Data.Newtype" "alaF" fn)
+  { idFn, foldFn, predArg, xsArg } <- case args of
+    [ idFn, foldFn, predArg, xsArg ] -> Just { idFn, foldFn, predArg, xsArg }
+    [ _, _, _, _, idFn, foldFn, predArg, xsArg ] -> Just { idFn, foldFn, predArg, xsArg }
+    _ -> Nothing
+  guard (isIdentityAbs idFn)
+  isAll <- matchBoolArrayFoldFn foldFn
+  let
+    resXs = translate (childContext context Nothing) nextId xsArg
+    elemExprTy = case getExprType xsArg of
+      Array t -> t
+      _ -> case extractFuncType predArg of
+        Just sig -> fromMaybe Any (Array.index sig.fArgs 0)
+        Nothing -> Any
+    elemGoTy = goTypeOf metadata modNameStr elemExprTy
+    suffix = show resXs.nextId
+    inName = "alaFBool_in_" <> suffix
+    srcName = "alaFBool_src_" <> suffix
+    vName = "alaFBool_v_" <> suffix
+    src = case resXs.exprType, elemGoTy of
+      TypeNativeArray inner, _ -> { assign: GoAssign srcName (GoVar inName), elemGo: inner }
+      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ GoVar inName ]), elemGo: TypeString }
+      TypeValue, TypeInt64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar inName ]), elemGo: TypeInt64 }
+      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ GoVar inName ]), elemGo: TypeFloat64 }
+      _, _ ->
+        let s = arraySource inName srcName resXs.exprType
+        in { assign: s.assignment, elemGo: s.elementType }
+    shortRet = if isAll then rawGo "false" else rawGo "true"
+    defaultRet = if isAll then rawGo "true" else rawGo "false"
+    mkCheck condExpr =
+      GoIfElse (if isAll then GoPrefixOp "!" condExpr else condExpr) [ GoReturn shortRet ] []
+  case unwrapTcoExpr predArg of
+    Abs params body | NEA.length params == 1 ->
+      let
+        Tuple pIdent pLvl = NEA.head params
+        elemVar = "alaFBool_e_" <> suffix
+        targetTy = if elemGoTy == TypeValue then src.elemGo else elemGoTy
+        bindElem =
+          if src.elemGo == targetTy then
+            [ GoAssign elemVar (GoVar vName), GoMutate "_" (GoVar elemVar) ]
+          else
+            [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) src.elemGo targetTy), GoMutate "_" (GoVar elemVar) ]
+        bound' = Map.insert (localId pIdent pLvl) { name: elemVar, goType: targetTy } context.bound
+        rBody = translate (childContext (context { bound = bound' }) (Just Boolean)) (resXs.nextId + 1) body
+        condBool = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeBool
+        loopStmts =
+          [ GoAssign inName resXs.expr
+          , src.assign
+          , GoForRange ("_, " <> vName <> " := range " <> srcName) (bindElem <> flattenStmts rBody.stmts <> [ mkCheck condBool ])
+          , GoReturn defaultRet
+          ]
+      in
+        pure
+          { stmts: resXs.stmts
+          , expr: GoCall (GoFuncBlock [] loopStmts TypeBool) []
+          , exprType: TypeBool
+          , nextId: rBody.nextId
+          }
+    _ ->
+      let
+        rPred = translate (childContext context Nothing) (resXs.nextId + 1) predArg
+        predName = "alaFBool_p_" <> suffix
+        Tuple predInit condExpr = case rPred.exprType of
+          TypeFunc [ inTy ] retTy ->
+            let
+              argGo = coerceGoExpr codegenStateRef modNameStr (GoVar vName) src.elemGo inTy
+              callE = GoCall (GoVar predName) [ argGo ]
+            in Tuple [ GoAssign predName rPred.expr, GoMutate "_" (GoVar predName) ] (coerceGoExpr codegenStateRef modNameStr callE retTy TypeBool)
+          _ ->
+            let
+              boxedFn = boxGoExpr codegenStateRef modNameStr rPred.expr rPred.exprType
+              argBox = boxGoExpr codegenStateRef modNameStr (GoVar vName) src.elemGo
+              callE = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar predName, argBox ]
+            in Tuple [ GoAssign predName boxedFn, GoMutate "_" (GoVar predName) ] (GoBinOp "!=" (GoSelector callE "IntVal") (GoInt 0))
+        loopStmts =
+          predInit <>
+          [ GoAssign inName resXs.expr
+          , src.assign
+          , GoForRange ("_, " <> vName <> " := range " <> srcName) [ mkCheck condExpr ]
+          , GoReturn defaultRet
+          ]
+      in
+        pure
+          { stmts: rPred.stmts <> resXs.stmts
+          , expr: GoCall (GoFuncBlock [] loopStmts TypeBool) []
+          , exprType: TypeBool
+          , nextId: rPred.nextId
+          }
+  where
+  isIdentityAbs expr = case unwrapTcoExpr expr of
+    Abs params body | NEA.length params == 1 ->
+      let Tuple _ lvl = NEA.head params
+      in case unwrapTcoExpr body of
+        Local _ lvl2 -> lvl == lvl2
+        _ -> false
+    _ -> false
+
+  isFoldArrayFn name expr = case qualifiedTarget expr of
+    Just target -> target.name == name && (target.mbMod == Just (ModuleName "Data.Foldable") || (target.mbMod == Nothing && modNameStr == "Data_Foldable"))
+    Nothing -> false
+
+  matchBoolArrayFoldFn expr = case unwrapTcoExpr expr of
+    Abs params body | NEA.length params == 1 ->
+      let
+        Tuple _ fLvl = NEA.head params
+        Tuple headFn spine = collectGoSpine body
+        fArgs = getGoSpineArgs spine
+      in case fArgs of
+        [ stepFn, seedExpr ]
+          | isFoldArrayFn "foldrArray" headFn ->
+              matchStepFn true fLvl stepFn seedExpr
+          | isFoldArrayFn "foldlArray" headFn ->
+              matchStepFn false fLvl stepFn seedExpr
+        _ -> Nothing
+    _ -> Nothing
+
+  matchStepFn isRight fLvl stepFn seedExpr = do
+    seedBool <- case unwrapTcoExpr seedExpr of
+      Lit (LitBoolean b) -> Just b
+      _ -> Nothing
+    { args: stepParams, body: stepBody } <- case unwrapTcoExpr stepFn of
+      Abs ps b -> Just (collectCurriedAbs ps b)
+      _ -> Nothing
+    Tuple xLvl accLvl <- case NEA.toArray stepParams of
+      [ Tuple _ l0, Tuple _ l1 ] -> Just (if isRight then Tuple l0 l1 else Tuple l1 l0)
+      _ -> Nothing
+    let
+      isCallFX e =
+        let Tuple h sp = collectGoSpine e
+        in case unwrapTcoExpr h, getGoSpineArgs sp of
+          Local _ fl, [ a ] | fl == fLvl -> case unwrapTcoExpr a of
+            Local _ xl -> xl == xLvl
+            _ -> false
+          _, _ -> false
+      isAcc e = case unwrapTcoExpr e of
+        Local _ al -> al == accLvl
+        _ -> false
+      isBoolLit b e = case unwrapTcoExpr e of
+        Lit (LitBoolean v) -> v == b
+        _ -> false
+    case unwrapTcoExpr stepBody of
+      PrimOp (Op2 OpBooleanOr l r) | not seedBool && ((isCallFX l && isAcc r) || (isAcc l && isCallFX r)) -> Just false
+      PrimOp (Op2 OpBooleanAnd l r) | seedBool && ((isCallFX l && isAcc r) || (isAcc l && isCallFX r)) -> Just true
+      Branch brs def -> case NEA.toArray brs of
+        [ Pair c t ]
+          | not seedBool && isCallFX c && isBoolLit true t && isAcc def -> Just false
+          | not seedBool && isAcc c && isBoolLit true t && isCallFX def -> Just false
+          | seedBool && isCallFX c && isAcc t && isBoolLit false def -> Just true
+          | seedBool && isAcc c && isCallFX t && isBoolLit false def -> Just true
+        _ -> Nothing
+      _ -> Nothing
 
 emitFoldableFind :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nextId expression fn args = do

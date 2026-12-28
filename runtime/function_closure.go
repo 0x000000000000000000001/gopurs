@@ -10,11 +10,16 @@ import (
 // registry. The ordinary entry remains callable through every Apply variant.
 // Keeping a separate tag avoids depending on Go's closure memory layout.
 type functionData struct {
-	function Value
-	data     any
+	function   Value
+	data       any
+	nativeData any
 }
 
 func WithFunctionData(function Value, data any) Value {
+	return WithFunctionDataPair(function, data, nil)
+}
+
+func WithFunctionDataPair(function Value, data any, nativeData any) Value {
 	if function.Type == TypeFunctionData {
 		function = (*functionData)(function.UnsafePtr).function
 	}
@@ -25,7 +30,7 @@ func WithFunctionData(function Value, data any) Value {
 	default:
 		panic("WithFunctionData requires a function")
 	}
-	return Value{Type: TypeFunctionData, UnsafePtr: unsafe.Pointer(&functionData{function, data})}
+	return Value{Type: TypeFunctionData, UnsafePtr: unsafe.Pointer(&functionData{function, data, nativeData})}
 }
 
 // MemoSuperclassThunk caches the result of a 1-arg superclass dictionary thunk
@@ -49,8 +54,14 @@ func MemoSuperclassThunk(fn Value) Value {
 // ordinary partial callback: metadata describing the full call no longer fits.
 func FunctionData[T any](function Value) (T, bool) {
 	if function.Type == TypeFunctionData && function.UnsafePtr != nil {
-		data, ok := (*functionData)(function.UnsafePtr).data.(T)
-		return data, ok
+		fd := (*functionData)(function.UnsafePtr)
+		if data, ok := fd.data.(T); ok {
+			return data, true
+		}
+		if fd.nativeData != nil {
+			data, ok := fd.nativeData.(T)
+			return data, ok
+		}
 	}
 	if function.Type == TypeIntFnChain && function.UnsafePtr != nil {
 		buf := (*intFnChainBuf)(function.UnsafePtr)
