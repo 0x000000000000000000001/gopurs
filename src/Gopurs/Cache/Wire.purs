@@ -1461,6 +1461,7 @@ instance Codec GoType where
     TypeString -> encCtor0 ctx.enc "TypeString"
     TypeBool -> encCtor0 ctx.enc "TypeBool"
     TypeUint32 -> encCtor0 ctx.enc "TypeUint32"
+    TypeBytes -> encCtor0 ctx.enc "TypeBytes"
     TypeStructPointer a -> one ctx "TypeStructPointer" a
     TypeRecord a -> one ctx "TypeRecord" a
     TypeInterface a -> one ctx "TypeInterface" a
@@ -1484,6 +1485,7 @@ instance Codec GoType where
         "TypeString", 0 -> Just TypeString
         "TypeBool", 0 -> Just TypeBool
         "TypeUint32", 0 -> Just TypeUint32
+        "TypeBytes", 0 -> Just TypeBytes
         "TypeStructPointer", 1 -> TypeStructPointer <$> decode ctx (decCtorArg d id 0)
         "TypeRecord", 1 -> TypeRecord <$> decode ctx (decCtorArg d id 0)
         "TypeInterface", 1 -> TypeInterface <$> decode ctx (decCtorArg d id 0)

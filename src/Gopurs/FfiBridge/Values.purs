@@ -13,9 +13,9 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.FfiBridge.Structured as Structured
-import Gopurs.FfiBridge.TypeSupport (flattenFuncArgs, getTastArgType, getTastReturnType, isPointerNode, isRuntimeValueNode, isStandardPursFunc, isUncurriedFunction, printTypeNode, resolveNewtype)
+import Gopurs.FfiBridge.TypeSupport (flattenFuncArgs, getTastArgType, getTastReturnType, isByteSliceNode, isPointerNode, isRuntimeValueNode, isStandardPursFunc, isUncurriedFunction, printTypeNode, resolveNewtype)
 import Gopurs.FfiBridge.FfiTypes (TypeNode(..))
-import Gopurs.Ast.GoTypes (closedRowFields)
+import Gopurs.Ast.GoTypes (closedRowFields, isBytesExprType)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 boxedArgument :: Array DataDecl -> Maybe ExprType -> Int -> TypeNode -> Array String
@@ -33,6 +33,8 @@ boxedArgument dataDecls mbTast i t =
       TNamed "interface{}" | isForeign tastArg -> [ "\tgo_arg" <> show i <> " := gopurs_runtime.ForeignValue(arg" <> show i <> ")" ]
       TArray (TNamed "any") | isForeignArray tastArg -> [ "\tgo_arg" <> show i <> " := gopurs_runtime.ForeignValue(arg" <> show i <> ").([]any)" ]
       TArray (TNamed "interface{}") | isForeignArray tastArg -> [ "\tgo_arg" <> show i <> " := gopurs_runtime.ForeignValue(arg" <> show i <> ").([]any)" ]
+      _ | isByteSliceNode t && isBytesTast dataDecls tastArg ->
+        [ "\tgo_arg" <> show i <> " := gopurs_runtime.BytesValue(arg" <> show i <> ")" ]
       TArray _ | isOpaqueType tastArg -> [ "\tgo_arg" <> show i <> " := gopurs_runtime.Unbox[" <> typStr <> "](arg" <> show i <> ")" ]
       TFunc _ _ -> callbackArgument dataDecls tastArg i t
       _ | isPointerNode t ->
@@ -106,6 +108,9 @@ fromValue dataDecls t (Just tast) valName depth
 -- boxed Values cannot be reinterpreted as a slice of scalar Go elements.
 fromValue _ (TArray (TNamed "int64")) mbTast valName _
   | not (isOpaqueType mbTast) = "gopurs_runtime.UnboxIntArray(" <> valName <> ")"
+fromValue dataDecls t mbTast valName _
+  | isByteSliceNode t && not (isArrayTast (map (resolveNewtype dataDecls) mbTast)) =
+      "gopurs_runtime.BytesValue(" <> valName <> ")"
 fromValue dataDecls array@(TArray item) mbTast valName depth
   | not (isOpaqueType mbTast) && not (isRuntimeValueNode item) =
       let
@@ -252,6 +257,8 @@ toValue dataDecls (TFunc args ret) mbTast valName =
           case ret of
             Nothing -> genInnerArg valName "gopurs_runtime.Value{}" argUnwrap
             Just r -> genInnerArg ("inner_res := " <> valName) (toValue dataDecls r (mbTast >>= getTastReturnType) "inner_res") argUnwrap
+toValue dataDecls t mbTast valName
+  | isByteSliceNode t && isBytesTast dataDecls mbTast = "gopurs_runtime.Bytes(" <> valName <> ")"
 toValue _ (TArray _) mbTast valName | isOpaqueType mbTast = "gopurs_runtime.Any(" <> valName <> ")"
 toValue _ (TArray (TNamed "int64")) _ valName = "gopurs_runtime.IntArray(" <> valName <> ")"
 toValue dataDecls (TArray elem) mbTast valName | printTypeNode elem /= "gopurs_runtime.Value" =
@@ -349,6 +356,10 @@ workerReturn dataDecls tast = case _ of
         indented = String.replaceAll (Pattern "\n") (Replacement "\n\t") wrapped
       in
         [ "\treturn " <> indented ]
+    _ | isByteSliceNode t && isBytesTast dataDecls (getTastReturnType tast) ->
+      [ "\treturn gopurs_runtime.Bytes(go_res)" ]
+    _ | isByteSliceNode t ->
+      [ "\treturn gopurs_runtime.Any(go_res)" ]
     TArray (TNamed "int64") ->
       [ "\treturn gopurs_runtime.IntArray(go_res)" ]
     TArray (TNamed "string") ->
@@ -356,10 +367,18 @@ workerReturn dataDecls tast = case _ of
     TArray (TNamed "float64") ->
       [ "\treturn gopurs_runtime.FloatArray(go_res)" ]
     TArray elem | not (isRuntimeValueNode elem) ->
-      [ "\tout := make([]gopurs_runtime.Value, len(go_res))"
-      , "\tfor i, v := range go_res { out[i] = " <> boxScalar elem "v" <> " }"
-      , "\treturn gopurs_runtime.Array(out)"
-      ]
+      let
+        itemTast = case getTastReturnType tast of
+          Just (Array item) -> Just item
+          _ -> Nothing
+        boxElem =
+          if isByteSliceNode elem && isBytesTast dataDecls itemTast then "gopurs_runtime.Bytes(v)"
+          else boxScalar elem "v"
+      in
+        [ "\tout := make([]gopurs_runtime.Value, len(go_res))"
+        , "\tfor i, v := range go_res { out[i] = " <> boxElem <> " }"
+        , "\treturn gopurs_runtime.Array(out)"
+        ]
     _ -> [ "\treturn " <> boxScalar t "go_res" ]
 
 isForeign :: Maybe ExprType -> Boolean
@@ -373,6 +392,15 @@ isForeignArray _ = false
 isOpaqueType :: Maybe ExprType -> Boolean
 isOpaqueType (Just (ADT _ _ _)) = true
 isOpaqueType _ = false
+
+isBytesTast :: Array DataDecl -> Maybe ExprType -> Boolean
+isBytesTast dataDecls mbTast = case map (resolveNewtype dataDecls) mbTast of
+  Just ty -> isBytesExprType ty
+  Nothing -> false
+
+isArrayTast :: Maybe ExprType -> Boolean
+isArrayTast (Just (Array _)) = true
+isArrayTast _ = false
 
 -- Historical callbacks return the Effect thunk explicitly. Only ordinary Go
 -- results request its execution inside the adapter.

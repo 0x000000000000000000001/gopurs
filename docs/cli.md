@@ -20,6 +20,7 @@ For external typed-CoreFn workflows, `--from-corefn` reads pre-generated
 ```text
 gopurs [options]
 gopurs init [dir] [--force]
+gopurs daemon <start|stop|status> [--socket <path>]
 ```
 
 Run `gopurs` from the project root (the directory containing `spago.yaml`, your
@@ -35,6 +36,30 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 current directory's name): `spago.yaml`, `src/Main.purs`, `src/Main.go`, and
 `.gitignore`. Refuses to overwrite existing files unless `--force` is passed.
 
+### `gopurs daemon <start|stop|status> [--socket <path>]`
+
+Manages the optional persistent Unix-socket build daemon (`gopurs-native` on
+Unix). The daemon is strictly opt-in: ordinary `gopurs` invocations never start
+or connect to a background process.
+
+When enabled via `--daemon` or `GOPURS_DAEMON=1` (ignored when `CI=true` or
+`--no-daemon` is passed), the daemon auto-starts detached on first use and keeps
+the resolved Spago workspace, `.purs` and FFI `.go` file stats, `mu` interfaces,
+prepared PBO caches, and backend modules warm in memory (up to 4 workspaces,
+LRU-evicted). Unchanged generated `.go` files keep their `mtime` so incremental
+`go build` stays warm too, while emitted outputs remain byte-for-byte identical
+to a cold CLI build.
+
+- **Socket path:** `/tmp/gopurs-daemon-<uid>-<hash>.sock`, keyed on the
+  compiler binary's canonical path, size, and `mtime` (overridable via
+  `--socket <path>` or `GOPURS_DAEMON_SOCKET`).
+- **Idle shutdown:** exits automatically and removes its socket after 30 minutes
+  of inactivity by default (configurable via `GOPURS_DAEMON_IDLE_SECS`; set `0`
+  to disable), as well as on `SIGINT` / `SIGTERM`.
+- **Fallback:** on environments without Unix sockets (or when using the JS host
+  `bin/gopurs.js`), `--daemon` falls back transparently to a normal in-process
+  build.
+
 ## Options
 
 ### Common build options
@@ -47,6 +72,9 @@ current directory's name): `spago.yaml`, `src/Main.purs`, `src/Main.go`, and
 | `--build` | Shorthand for `-o <output>/app`. |
 | `--dev` | Fast development profile: skips monomorphization/cross-module inlining, builds Go with `-gcflags=all=-N -l -ldflags=-s -w`. Keeps separate incremental caches; see [build profiles](#build-profiles). |
 | `--release` | Optimized release profile. This is the default. |
+| `--daemon` | Opt-in persistent Unix-socket build daemon (auto-starts on demand, keeps workspace discovery and compiler caches warm in RAM, falls back locally if unavailable). Mutually exclusive with `--no-daemon` and `--watch`. |
+| `--no-daemon` | Force an in-process build (overrides `GOPURS_DAEMON=1`, mutually exclusive with `--daemon`); also suppresses the interactive daemon tip. |
+| `--socket path` | Override the Unix socket path for `--daemon` or `gopurs daemon <start\|stop\|status>` (accepts `--socket path` or `--socket=path`). |
 | `--watch` | Explicit foreground watch mode (no background daemon). Keeps prepared caches, backend modules, and FFI digests warm in RAM, rebuilds incrementally on source changes, and exits cleanly on `Ctrl+C`. |
 | `--ffi directory` | Add an additional FFI lookup directory for `.go` files. Paths containing spaces are not supported by the shared argument parser. |
 | `--force` | Bypass incremental caches and recompute preparation, optimization, and emission. Also available as `GOPURS_FORCE_BUILD=1`. |
@@ -150,6 +178,9 @@ use or reproducing a benchmark; use the
 | `GOPURS_BUILD_MANIFEST` | `0` or `1`; native default `1` | Publish and reuse the persistent incremental build manifest. |
 | `GOPURS_NO_PRUNE` | `0` or `1`; default `0` | Disable `--main` reachability pruning and declaration tree-shaking. |
 | `GOPURS_FORCE_BUILD` | `0` or `1`; default `0` | Same effect as `--force`. |
+| `GOPURS_DAEMON` | `0` or `1`; default `0` | Enable `--daemon` automatically for builds (ignored when `CI=true`, `--no-daemon`, `--watch`, or `--from-corefn` is active). |
+| `GOPURS_DAEMON_IDLE_SECS` | Non-negative integer; default `1800` (30 min) | Idle timeout in seconds before the daemon auto-exits and removes its socket (`0` disables auto-shutdown). |
+| `GOPURS_DAEMON_SOCKET` | Unix socket path; unset by default | Default socket path when `--socket` is not passed. |
 | `GOPURS_ALLOC_PROFILE` | Output file path; unset by default | Write a native Go allocation profile and force measured passes. Unsupported by JS. Experimental; unset to disable (`0` is a filename). |
 
 On the standalone native Go binary (and via `bin/gopurs`), `GOPURS_GO_PACKAGES`,
@@ -159,16 +190,14 @@ across builds; switching between `0` and `1` triggers a regeneration.
 
 ### Experimental controls
 
-The daemon and resident modes are not part of the public compatibility contract:
+The legacy resident trigger mode is not part of the public compatibility contract:
 
-- `GOPURS_DAEMON`
-- `GOPURS_DAEMON_SERVER`
-- `GOPURS_DAEMON_DIR`
 - `GOPURS_RESIDENT`
 - `GOPURS_RESIDENT_TRIGGER`
 - `GOPURS_RESIDENT_STATUS`
 
-Prefer `--watch` for interactive incremental builds. The same experimental
+Prefer `--daemon` (persistent opt-in build daemon) or `--watch` (foreground file
+watcher) for interactive incremental builds. The same experimental
 classification applies to `GOPURS_EMIT_PPROF` and test-only variables documented
 in the build guides.
 
@@ -189,6 +218,11 @@ gopurs --main Main -o hello && ./hello
 
 # Release build of a Spago project to ./app
 gopurs --main Main -o app
+
+# Fast dev iteration with persistent opt-in daemon (auto-starts on first call)
+gopurs --daemon --dev --main Main -o app
+gopurs daemon status
+gopurs daemon stop
 
 # Fast dev iteration with foreground file watcher
 gopurs --dev --watch --main Main -o app

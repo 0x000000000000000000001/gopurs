@@ -101,6 +101,7 @@ const (
 	TypeOrdMapTinyStrInt = 48
 	TypeByteArray        = 49
 	TypeOrdMapStrTree    = 50
+	TypeBytes            = 51
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -143,6 +144,36 @@ func Str(v string) Value {
 
 func (v Value) StrVal() string {
 	return StrValue(v)
+}
+
+// Bytes packs a Go []byte into a Value with zero heap allocation (storing
+// its length in IntVal and backing array pointer in UnsafePtr).
+func Bytes(v []byte) Value {
+	if len(v) == 0 {
+		return Value{Type: TypeBytes, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyByteSlice)}
+	}
+	return Value{Type: TypeBytes, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
+}
+
+// BytesValue extracts a []byte from a TypeBytes Value or a legacy TypeAny([]byte)
+// envelope. Empty and non-byte values return an empty non-nil []byte{}.
+func BytesValue(v Value) []byte {
+	if v.Type == TypeBytes {
+		if v.IntVal <= 0 || v.UnsafePtr == nil {
+			return emptyByteSlice
+		}
+		return unsafe.Slice((*byte)(v.UnsafePtr), int(v.IntVal))
+	}
+	if v.Type == TypeAny && v.UnsafePtr != nil {
+		if b, ok := (*(*any)(v.UnsafePtr)).([]byte); ok {
+			return b
+		}
+	}
+	return emptyByteSlice
+}
+
+func (v Value) BytesVal() []byte {
+	return BytesValue(v)
 }
 
 const stringCodeUnitsMask int64 = 1<<31 - 1

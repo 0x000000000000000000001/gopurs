@@ -201,6 +201,7 @@ test("emitted regions execute native loops and preserve operation results and pu
     recVars: [],
     moduleFunctions: Map.empty,
     bound: Map.empty,
+    localExprTypes: Map.empty,
     tcoIdent: Nothing.value,
     loopCtx: [],
     options: { isTail: false, inEffectBlock: false },
@@ -292,7 +293,7 @@ test("emitted regions execute native loops and preserve operation results and pu
     assert.doesNotMatch(generated, /NewSTRef|ReadSTRef|WriteSTRef|\.Func\(/);
     if (name !== "externalActions") assert.doesNotMatch(generated, /\.Apply\(/);
     if (name === "loop" || name === "skipped") assert.match(generated, /for\s*\{/);
-    return `func ${name}(${hygiene ? "__st_ref_1 int64" : ""}) []gopurs_runtime.Value {\n${generated}\n}`;
+    return `func ${name}(${hygiene ? "__st_ref_1 int64" : ""}) ${Go.goTypeToStr(result.value0.exprType)} {\n${generated}\n}`;
   });
   const directory = mkdtempSync(join(tmpdir(), "gopurs-private-st-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -325,9 +326,17 @@ func prepareBody() gopurs_runtime.Value {
     return gopurs_runtime.Value{}
   })
 }
-func check(actual []gopurs_runtime.Value, expected ...int64) {
-  if len(actual) != len(expected) { panic("length") }
-  for i, value := range actual { if value.IntVal != expected[i] { panic("value/order") } }
+func check(actualAny any, expected ...int64) {
+  switch actual := actualAny.(type) {
+  case []gopurs_runtime.Value:
+    if len(actual) != len(expected) { panic("length") }
+    for i, value := range actual { if value.IntVal != expected[i] { panic("value/order") } }
+  case []int64:
+    if len(actual) != len(expected) { panic("length") }
+    for i, value := range actual { if value != expected[i] { panic("value/order") } }
+  default:
+    panic(fmt.Sprintf("unexpected slice type %T", actualAny))
+  }
 }
 func main() {
   check(results(), 12, 1)
@@ -380,6 +389,7 @@ test("private ST regions execute opaque UncurriedEffectApp actions with inEffect
     recVars: [],
     moduleFunctions: Map.empty,
     bound: Map.empty,
+    localExprTypes: Map.empty,
     tcoIdent: Nothing.value,
     loopCtx: [],
     options: { isTail: false, inEffectBlock: false },
@@ -401,7 +411,12 @@ test("private ST regions execute opaque UncurriedEffectApp actions with inEffect
     if (node instanceof S.Local) {
       const binding = Map.lookup(ordString)(localId(node.value0)(node.value1))(childCtx.bound);
       assert.ok(binding instanceof Just, "missing local binding");
-      return { stmts: StmtEmpty.value, expr: new Go.GoVar(binding.value0.name), exprType: binding.value0.goType, nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoVar(binding.value0.name),
+        exprType: binding.value0.goType,
+        nextId,
+      };
     }
     if (node instanceof S.Lit && node.value0 instanceof C.LitInt) {
       return { stmts: StmtEmpty.value, expr: new Go.GoInt(node.value0.value0), exprType: Go.TypeInt64.value, nextId };
@@ -411,11 +426,7 @@ test("private ST regions execute opaque UncurriedEffectApp actions with inEffect
   const body = bind(
     0,
     global("Data.Array.ST", "new"),
-    bind(
-      1,
-      effectApp("Data.Array.ST", "lengthImpl", local(99, "stack")),
-      bind(2, push(local(1)), freeze()),
-    ),
+    bind(1, effectApp("Data.Array.ST", "lengthImpl", local(99, "stack")), bind(2, push(local(1)), freeze())),
   );
   const result = emit(translate)(ctx)(0)(global("Control.Monad.ST.Internal", "run"))([body]);
   assert.ok(result instanceof Just, "region should admit independent UncurriedEffectApp");

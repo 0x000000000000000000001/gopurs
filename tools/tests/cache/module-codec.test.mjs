@@ -123,8 +123,9 @@ test("business codecs validate constructor names, arities and ordered containers
   roundTrip(Wire.codecExprType, ref(6), types);
   roundTrip(
     Wire.codecGoType,
-    ctor("TypeFunc", array([ctor("TypeInt64")]), ctor("TypeNativeArray", ctor("TypeString"))),
+    ctor("TypeFunc", array([ctor("TypeInt64"), ctor("TypeBytes")]), ctor("TypeNativeArray", ctor("TypeString"))),
   );
+  roundTrip(Wire.codecGoType, ctor("TypeBytes"));
   const literal = ctor("NeutralExpr", ctor("Lit", ctor("LitInt", int(42))));
   roundTrip(Wire.codecNeutralExpr, ctor("NeutralExpr", ctor("Typed", ref(0), literal)), [ctor("Int")]);
   reject(Wire.codecExprType, ctor("UnknownType"));

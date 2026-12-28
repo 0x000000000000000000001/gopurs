@@ -23,7 +23,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), Transl
 import Gopurs.FfiBridge.ImmediateEffects as FfiWorkers
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (goTypeOf)
+import Gopurs.Ast.GoTypes (goTypeOf, isBytesExprType)
 import Gopurs.Opt.Effects.ImmediateEffectCombinators as Combinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -212,6 +212,7 @@ resolveTargetGoType context expression =
       Number -> Just TypeFloat64
       Boolean -> Just TypeBool
       String -> Just TypeString
+      ty | isBytesExprType ty -> Just TypeBytes
       ADT "Data.Maybe.Maybe" _ [ elem ] ->
         let
           toGoTy = goTypeOf context.metadata context.modNameStr
@@ -220,6 +221,7 @@ resolveTargetGoType context expression =
             TypeFloat64 -> TypeFloat64
             TypeBool -> TypeBool
             TypeString -> TypeString
+            TypeBytes -> TypeBytes
             gt@(TypeRecord fields) | Array.all (DirectEffects.isNoFuncDirectType <<< snd) fields -> gt
             _ -> TypeValue
         in Just (TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ])

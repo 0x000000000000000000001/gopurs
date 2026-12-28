@@ -34,7 +34,7 @@ import Gopurs.Host.Metrics as Metrics
 import Gopurs.Cache.Wire as Wire
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
-import Node.Process as Process
+import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Codegen.Monomorphization (MonoCache, monomorphizeModulesWithCache)
 import Gopurs.Driver.Preparation (runPreparationJobs)
 import Gopurs.Metadata.ReboxMetadata (buildReboxFieldIndex)
@@ -175,7 +175,7 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
       pure (Tuple (monoBase { bodyReads = Set.union monoBase.bodyReads transitiveBodyReads }) rewritten)
     -- Entry selection is also source-based. Generated bindings do not export
     -- additional mains; an explicit request keeps its original CLI semantics.
-    dump <- liftEffect (Process.lookupEnv "GOPURS_DUMP_PREPARED")
+    dump <- liftEffect (MuHost.lookupEnv "GOPURS_DUMP_PREPARED")
     case dump of
       Nothing -> pure unit
       Just file -> do

@@ -1003,6 +1003,8 @@ func (v Value) AnyVal() any {
 		return StrValue(v)
 	case TypeBool:
 		return v.IntVal != 0
+	case TypeBytes:
+		return BytesValue(v)
 	case TypeArray:
 		return ValueSlice(v)
 	case TypeIntArray, TypeInt32Array, TypeByteArray, TypeStringArray, TypeFloatArray, TypeTypedArray:

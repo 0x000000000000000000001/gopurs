@@ -137,6 +137,7 @@ directEffectReturnType metadata modNameStr retExprType = do
       TypeBool -> TypeBool
       TypeString -> TypeString
       TypeUint32 -> TypeUint32
+      TypeBytes -> TypeBytes
       TypeNativeArray elem | isConcreteDirectType elem -> goRet
       TypeStructValue _ slots | all isNoFuncDirectType slots -> goRet
       TypeRecord fields | all (isNoFuncDirectType <<< snd) fields -> goRet
@@ -151,6 +152,7 @@ isConcreteDirectType = case _ of
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true
+  TypeBytes -> true
   TypeValue -> true
   TypeNativeArray inner -> isConcreteDirectType inner
   TypeStructValue _ slots -> all isConcreteDirectType slots
@@ -167,6 +169,7 @@ isNoFuncDirectType = case _ of
   TypeBool -> true
   TypeString -> true
   TypeUint32 -> true
+  TypeBytes -> true
   TypeValue -> true
   TypeNativeArray inner -> isNoFuncDirectType inner
   TypeStructValue _ slots -> all isNoFuncDirectType slots

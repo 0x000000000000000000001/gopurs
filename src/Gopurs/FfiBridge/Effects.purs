@@ -11,9 +11,10 @@ import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Gopurs.FfiBridge.Structured as Structured
-import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType)
+import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, isByteSliceNode)
 import Gopurs.FfiBridge.Values as Values
 import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.Ast.GoTypes (isBytesExprType)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 type Contract = { kind :: String, args :: Array ExprType, result :: ExprType }
@@ -175,9 +176,18 @@ scalarProblem :: TypeNode -> ExprType -> Maybe String
 scalarProblem (TIdentified _ _ (Just t)) ps = scalarProblem t ps
 scalarProblem (TArray go) (Array ps) = scalarProblem go ps
 scalarProblem go ps
+  | isBytesExprType ps =
+      if isByteSliceNode go || isRuntimeOrAny go then Nothing
+      else Just "The native Go type for ArrayBuffer/Uint8Array must be []byte (or gopurs_runtime.Value/any)."
   | Array.elem ps [String, Boolean, Int, Number, Unit] =
       if scalarCompatible go ps then Nothing else Just "The native Go scalar does not match the PureScript value type."
   | otherwise = Nothing
+
+isRuntimeOrAny :: TypeNode -> Boolean
+isRuntimeOrAny (TNamed "gopurs_runtime.Value") = true
+isRuntimeOrAny (TNamed "any") = true
+isRuntimeOrAny (TNamed "interface{}") = true
+isRuntimeOrAny _ = false
 
 scalarCompatible :: TypeNode -> ExprType -> Boolean
 scalarCompatible (TNamed "gopurs_runtime.Value") _ = true

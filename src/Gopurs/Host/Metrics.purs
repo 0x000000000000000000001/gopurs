@@ -1,5 +1,6 @@
 module Gopurs.Host.Metrics
-  ( measure
+  ( now
+  , measure
   , measureVerbose
   , accumulate
   , setMemProfileRate

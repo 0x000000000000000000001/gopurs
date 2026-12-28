@@ -12,6 +12,11 @@ export const readTextFile = (p) => () => {
   }
 };
 
+export const lookupEnvImpl = (key) => () =>
+  Object.prototype.hasOwnProperty.call(process.env, key)
+    ? { ok: true, value: String(process.env[key]), error: "" }
+    : { ok: false, value: "", error: "" };
+
 export const readTextFilesPar = (paths) => () =>
   paths.map((p) => {
     try {

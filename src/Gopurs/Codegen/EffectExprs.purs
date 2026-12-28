@@ -17,6 +17,7 @@ import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, 
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr)
+import Gopurs.Ast.GoTypes (isBytesExprType)
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
@@ -102,6 +103,7 @@ pureValue translate context@{ depth, mbExpectedExprType } nextId binding =
       Just Number -> Just (Tuple Number TypeFloat64)
       Just Boolean -> Just (Tuple Boolean TypeBool)
       Just String -> Just (Tuple String TypeString)
+      Just ty | isBytesExprType ty -> Just (Tuple ty TypeBytes)
       _ -> Nothing
     innerContext = context
       { depth = (depth + 1), tcoIdent = Nothing, loopCtx = []

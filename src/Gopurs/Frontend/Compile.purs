@@ -1,5 +1,7 @@
 module Gopurs.Frontend.Compile
-  ( runMuFrontend
+  ( DaemonWarmState
+  , runMuFrontend
+  , runMuFrontendWithWarm
   ) where
 
 import Prelude
@@ -32,6 +34,11 @@ import Gopurs.Host.Metrics as Metrics
 import Mu.Api as Mu
 import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 
+type DaemonWarmState =
+  { muCache :: Maybe Mu.WarmMuCache
+  , project :: Maybe SpagoProject
+  }
+
 type MuRunPaths =
   { cacheDir :: String
   , manifestPath :: String
@@ -58,15 +65,25 @@ type PrevPackPlan =
 -- | Run the integrated `mu` frontend directly in memory and return a `MemoryTast`
 -- | provider ready for PBO + Go codegen with zero `corefn.json` I/O on the hot path.
 runMuFrontend :: CompilerConfig -> Aff MemoryTast
-runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
+runMuFrontend = runMuFrontendWithWarm Nothing
+
+-- | Same as `runMuFrontend`, reusing and updating an optional in-memory warm
+-- | `mu` interface/instance cache and pre-discovered Spago project (for daemon mode).
+runMuFrontendWithWarm :: Maybe (Ref.Ref DaemonWarmState) -> CompilerConfig -> Aff MemoryTast
+runMuFrontendWithWarm mbWarmRef config = Metrics.measure "mu frontend" \_ -> do
+  warmState <- liftEffect case mbWarmRef of
+    Nothing -> pure { muCache: Nothing, project: Nothing }
+    Just r -> Ref.read r
   let
     paths = buildMuRunPaths config
-    muOpts = buildMuCompileOptions config paths
-  runCtx <- compileWithFastScope config paths muOpts
+    muOpts = buildMuCompileOptions config paths warmState.muCache
+  runCtx <- compileWithFastScope config paths muOpts warmState.project
   let
     spagoProj = runCtx.proj
     censorSet = Set.fromFoldable (config.censorCodes <> spagoProj.censorWarnings)
   res <- requireCompileResult config censorSet runCtx.muRes
+  liftEffect $ for_ mbWarmRef \r ->
+    Ref.write { muCache: res.warmCache, project: Just runCtx.proj } r
   reachableEntries <- pruneReachableEntries config res.moduleEntries
   goDepsFiber <- startGoDepsTask config runCtx reachableEntries
   let reachablePaths = map _.path reachableEntries
@@ -131,8 +148,8 @@ buildMuRunPaths config =
     , pkgNameStr: fromMaybe "" config.spagoPackage
     }
 
-buildMuCompileOptions :: CompilerConfig -> MuRunPaths -> Mu.CompileOptions
-buildMuCompileOptions config paths =
+buildMuCompileOptions :: CompilerConfig -> MuRunPaths -> Maybe Mu.WarmMuCache -> Mu.CompileOptions
+buildMuCompileOptions config paths mbWarmCache =
   let
     prePruneFilter = case config.mainModule of
       Just mainMod | config.explicitMain && not config.noPrune ->
@@ -152,6 +169,7 @@ buildMuCompileOptions config paths =
       , expandGlobs = false
       , forceAll = config.forceBuild
       , pruneFilter = prePruneFilter
+      , warmCache = if config.forceBuild then Nothing else mbWarmCache
       }
 
 discoverFullProject :: CompilerConfig -> Aff { proj :: SpagoProject, files :: Array String }
@@ -169,35 +187,53 @@ discoverFullProject config = do
   let allFiles = dedupPreserve (spagoProj.files <> explicitFiles)
   when (Array.null allFiles) $
     throwError (error "gopurs: no PureScript source files found for --spago/--sources")
-  pure { proj: spagoProj, files: allFiles }
+  pure { proj: spagoProj { files = allFiles }, files: allFiles }
 
-compileWithFastScope :: CompilerConfig -> MuRunPaths -> Mu.CompileOptions -> Aff MuRunContext
-compileWithFastScope config paths muOpts = do
-  fastHit <-
-    if config.spagoMode && Array.null config.sources && not config.forceBuild && paths.scopeKey /= "" then
-      liftEffect (Host.tryFastSpagoScope paths.fastScopePath paths.scopePath paths.scopeKey "spago.yaml" "spago.lock" (config.outputDir <> "/go.mod") config.spagoTest paths.pkgNameStr)
-    else
-      pure { ok: false, files: [], packageDirs: [], censorWarnings: [], goModMatched: false }
-  if fastHit.ok then do
-    resFast <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts fastHit.files)
-    case resFast of
-      Right res ->
-        pure
-          { proj: { files: fastHit.files, packageDirs: fastHit.packageDirs, censorWarnings: fastHit.censorWarnings }
-          , muRes: Right res
-          , usedFast: true
-          , goModMatched: fastHit.goModMatched
-          }
-      Left _ -> do
-        -- A deleted file, newly imported module outside the cached scope, or real error:
-        -- fall back to full Spago glob discovery so discovery and diagnostics remain 100% exact.
+compileWithFastScope :: CompilerConfig -> MuRunPaths -> Mu.CompileOptions -> Maybe SpagoProject -> Aff MuRunContext
+compileWithFastScope config paths muOpts mbCachedProj = do
+  case mbCachedProj of
+    Just cachedProj | not config.forceBuild && not (Array.null cachedProj.files) -> do
+      resWarm <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts cachedProj.files)
+      case resWarm of
+        Right res ->
+          pure
+            { proj: cachedProj
+            , muRes: Right res
+            , usedFast: false
+            , goModMatched: false
+            }
+        Left _ -> do
+          -- A deleted file, newly imported module outside cached scope, or real error:
+          -- fall back to full discovery so diagnostics remain 100% exact.
+          full <- discoverFullProject config
+          resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+          pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
+    _ -> do
+      fastHit <-
+        if config.spagoMode && Array.null config.sources && not config.forceBuild && paths.scopeKey /= "" then
+          liftEffect (Host.tryFastSpagoScope paths.fastScopePath paths.scopePath paths.scopeKey "spago.yaml" "spago.lock" (config.outputDir <> "/go.mod") config.spagoTest paths.pkgNameStr)
+        else
+          pure { ok: false, files: [], packageDirs: [], censorWarnings: [], goModMatched: false }
+      if fastHit.ok then do
+        resFast <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts fastHit.files)
+        case resFast of
+          Right res ->
+            pure
+              { proj: { files: fastHit.files, packageDirs: fastHit.packageDirs, censorWarnings: fastHit.censorWarnings }
+              , muRes: Right res
+              , usedFast: true
+              , goModMatched: fastHit.goModMatched
+              }
+          Left _ -> do
+            -- A deleted file, newly imported module outside the cached scope, or real error:
+            -- fall back to full Spago glob discovery so discovery and diagnostics remain 100% exact.
+            full <- discoverFullProject config
+            resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+            pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
+      else do
         full <- discoverFullProject config
         resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
         pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
-  else do
-    full <- discoverFullProject config
-    resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
-    pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
 
 requireCompileResult :: CompilerConfig -> Set String -> Either (Array Mu.Diagnostic) Mu.CompileResult -> Aff Mu.CompileResult
 requireCompileResult config censorSet = case _ of

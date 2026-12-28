@@ -13,6 +13,8 @@ module Gopurs.Frontend.MuHost
   , saveFastSpagoScope
   , readTextFile
   , readTextFilesPar
+  , statFilesPar
+  , lookupEnv
   , writeTextFile
   , mkdirAll
   , readPackEntries
@@ -68,6 +70,7 @@ foreign import data NativeCodePoints :: Type
 foreign import expandGlobs :: Array String -> Effect (Array String)
 foreign import enableBatchMode :: Effect Unit
 foreign import readTextFile :: String -> Effect ReadResult
+foreign import lookupEnvImpl :: String -> Effect ReadResult
 foreign import readTextFilesPar :: Array String -> Effect (Array ReadFileItem)
 foreign import statFilesPar :: Array String -> Effect (Array StatItem)
 foreign import writeTextFile :: String -> String -> Effect WriteResult
@@ -133,6 +136,11 @@ parseNumber :: String -> Maybe Number
 parseNumber s =
   let res = parseNumberImpl s
   in if res.ok then Just res.value else Nothing
+
+lookupEnv :: String -> Effect (Maybe String)
+lookupEnv key = do
+  res <- lookupEnvImpl key
+  pure (if res.ok then Just res.value else Nothing)
 
 parseHexInt :: String -> Maybe Int
 parseHexInt s =

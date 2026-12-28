@@ -765,8 +765,7 @@
         "ref": "b3244b25810a4cb96c377eae5949c5d946c5518f"
       },
       "mu": {
-        "git": "https://github.com/0x000000000000000000001/mu.git",
-        "ref": "514bbc2c653b8738da64820d7c60bd5793c40202"
+        "path": "../../mu-gopurs"
       },
       "purwgsl-kernel": {
         "git": "https://github.com/0x000000000000000000001/purwgsl.git",
@@ -1386,9 +1385,8 @@
       ]
     },
     "mu": {
-      "type": "git",
-      "url": "https://github.com/0x000000000000000000001/mu.git",
-      "rev": "514bbc2c653b8738da64820d7c60bd5793c40202",
+      "type": "local",
+      "path": "../../mu-gopurs",
       "dependencies": [
         "arrays",
         "effect",

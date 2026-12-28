@@ -1,4 +1,10 @@
-module Gopurs.Driver (compile, compileWithConfig, compileWithConfigCache) where
+module Gopurs.Driver
+  ( compile
+  , compileWithConfig
+  , compileWithConfigMeasured
+  , compileWithConfigCache
+  , compileWithConfigWarm
+  ) where
 
 import Prelude
 
@@ -29,6 +35,7 @@ import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writeGpuRu
 import Gopurs.Runtime.Gpu as Gpu
 import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithUsageForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
 import Gopurs.Driver.Prepare.Persistent (PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistentWithMemoryForProfile, publishPersistent, publishPersistentWithOptions)
+import Gopurs.Frontend.Compile (DaemonWarmState)
 import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuHost as MuHost
@@ -99,15 +106,40 @@ compile = do
   compileWithConfig config
 
 compileWithConfig :: CompilerConfig -> Aff Unit
-compileWithConfig config = do
+compileWithConfig config = void (compileWithConfigMeasured config)
+
+compileWithConfigMeasured :: CompilerConfig -> Aff Number
+compileWithConfigMeasured config = do
   cache <- liftEffect (Ref.new Nothing)
   backends <- liftEffect (Ref.new Map.empty)
   ffiDigests <- liftEffect (Ref.new Map.empty)
-  compileWithConfigCache config cache backends ffiDigests
+  psMillisRef <- liftEffect (Ref.new 0.0)
+  compileWithConfigWarmMeasured Nothing (Just psMillisRef) config cache backends ffiDigests
+  liftEffect (Ref.read psMillisRef)
 
 compileWithConfigCache :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Aff Unit
-compileWithConfigCache config cacheRef backends ffiDigestsRef = do
-  outcome <- attempt (compileCached config cacheRef backends ffiDigestsRef)
+compileWithConfigCache config cacheRef backends ffiDigestsRef =
+  compileWithConfigWarm Nothing config cacheRef backends ffiDigestsRef
+
+compileWithConfigWarm
+  :: Maybe (Ref.Ref DaemonWarmState)
+  -> CompilerConfig
+  -> Ref.Ref (Maybe PreparedCache)
+  -> Ref.Ref (Map.Map String BackendModule)
+  -> Ref.Ref (Map.Map String String)
+  -> Aff Unit
+compileWithConfigWarm mbWarmMu = compileWithConfigWarmMeasured mbWarmMu Nothing
+
+compileWithConfigWarmMeasured
+  :: Maybe (Ref.Ref DaemonWarmState)
+  -> Maybe (Ref.Ref Number)
+  -> CompilerConfig
+  -> Ref.Ref (Maybe PreparedCache)
+  -> Ref.Ref (Map.Map String BackendModule)
+  -> Ref.Ref (Map.Map String String)
+  -> Aff Unit
+compileWithConfigWarmMeasured mbWarmMu mbPsMillisRef config cacheRef backends ffiDigestsRef = do
+  outcome <- attempt (compileCached mbWarmMu mbPsMillisRef config cacheRef backends ffiDigestsRef)
   case outcome of
     Right _ -> pure unit
     Left err -> do
@@ -119,11 +151,20 @@ compileWithConfigCache config cacheRef backends ffiDigestsRef = do
         Ref.write Map.empty ffiDigestsRef
       if not config.forceBuild && String.contains (Pattern "incremental cache:") (message err) then do
         liftEffect $ Metrics.logSummary ("[gopurs] full fallback: " <> message err)
-        compileWithConfigCache (config { forceBuild = true }) cacheRef backends ffiDigestsRef
+        compileWithConfigWarmMeasured mbWarmMu mbPsMillisRef (config { forceBuild = true }) cacheRef backends ffiDigestsRef
       else throwError err
 
-compileCached :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Aff Unit
-compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend total" \_ -> do
+compileCached
+  :: Maybe (Ref.Ref DaemonWarmState)
+  -> Maybe (Ref.Ref Number)
+  -> CompilerConfig
+  -> Ref.Ref (Maybe PreparedCache)
+  -> Ref.Ref (Map.Map String BackendModule)
+  -> Ref.Ref (Map.Map String String)
+  -> Aff Unit
+compileCached mbWarmMu mbPsMillisRef config cacheRef backends ffiDigestsRef = Metrics.measure "backend total" \_ -> do
+  liftEffect Diagnostics.reset
+  psStart <- liftEffect Metrics.now
   liftEffect $ Metrics.logSummary $
     "[gopurs] workers: prepare=" <> show config.prepareJobs
       <> ", pbo=" <> show config.optimizerJobs
@@ -165,11 +206,13 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
         -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
         -- directly in memory before opening the backend build-cache session.
         bracket
-          (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
+          (if config.memoryTast then Just <$> FrontendCompile.runMuFrontendWithWarm mbWarmMu config else pure Nothing)
           (\mbMemory -> for_ mbMemory _.cancelBackground)
           \mbMemory -> do
             compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory
             for_ mbMemory _.awaitBackground
+    psEnd <- liftEffect Metrics.now
+    for_ mbPsMillisRef \ref -> liftEffect (Ref.write (psEnd - psStart) ref)
     mbBuildFiber <- liftEffect (Ref.read goBuildFiberRef)
     case mbBuildFiber of
       Just fiber -> do

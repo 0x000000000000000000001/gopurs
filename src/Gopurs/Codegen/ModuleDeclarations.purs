@@ -65,6 +65,7 @@ constructors metadata@{ classDeclsFields } modNameStr mod =
                             Just TypeFloat64 -> "gopurs_runtime.Float(" <> field <> ")"
                             Just TypeString -> "gopurs_runtime.Str(" <> field <> ")"
                             Just TypeBool -> "gopurs_runtime.Bool(" <> field <> ")"
+                            Just TypeBytes -> "gopurs_runtime.Bytes(" <> field <> ")"
                             _ -> "gopurs_runtime.Box(" <> field <> ")"
                         in
                           "\t\tcase \"" <> f.name <> "\": return " <> boxed)

@@ -10,6 +10,7 @@ module Gopurs.FfiBridge.TypeSupport
   , isUncurriedFunction
   , isRuntimeValueNode
   , isPointerNode
+  , isByteSliceNode
   ) where
 
 import Prelude
@@ -51,6 +52,12 @@ isPointerNode (TPointer _) = true
 isPointerNode (TIdentified _ _ (Just underlying)) = isPointerNode underlying
 isPointerNode (TUnknown name) = String.take 1 name == "*"
 isPointerNode _ = false
+
+isByteSliceNode :: TypeNode -> Boolean
+isByteSliceNode (TArray (TNamed "byte")) = true
+isByteSliceNode (TArray (TNamed "uint8")) = true
+isByteSliceNode (TIdentified _ _ (Just underlying)) = isByteSliceNode underlying
+isByteSliceNode _ = false
 
 -- Wrapper calls instantiate Go type parameters with Value. The same
 -- substitution must reach callbacks and containers before adapting values.
