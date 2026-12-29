@@ -41,9 +41,9 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
       _, _ ->
         let
           result = translateValue expectedGoType expression
-          preserveBoxedRecord = case expectedGoType, mbExpectedExprType of
-            TypeRecord _, Just Any -> result.exprType == TypeValue
-            _, _ -> false
+          preserveBoxedRecord = case expectedGoType of
+            TypeRecord _ -> result.exprType == TypeValue && (mbExpectedGoType == Nothing || mbExpectedExprType == Just Any)
+            _ -> false
           -- Open-row workers prove that every use is a known-field read.
           -- Keep their projected native parameter until that read occurs.
           preserveNativeRecord = case type_, unwrapTcoExpr expression, result.exprType of
@@ -105,7 +105,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           | pointer.fullName == "Data.Tuple.Tuple" -> Just expectedGoType
         CtorSaturated _ _ _ _ _, TypeStructValue _ _ -> Just expectedGoType
         Branch _ _, TypeInt64 -> Just TypeInt64
-        Branch _ _, TypeRecord fs | not (Array.null fs) -> Just expectedGoType
+        Branch _ _, TypeRecord fs | not (Array.null fs) -> mbExpectedGoType
         _, TypeChurchSum _ _ -> Just expectedGoType
         _, TypeNativeArray (TypeChurchSum _ _) -> Just expectedGoType
         _, _ -> mbExpectedGoType

@@ -57,6 +57,7 @@ import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.Ast.GoFunctions (hasNativeRecordArgument, nativeCallbackCall, nativeCallbackCallTyped)
 import Gopurs.Ast.GoTypes (goTypeOf)
+import Gopurs.Codegen.BoxedHelpers (isBoxedValueComposite)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -624,7 +625,7 @@ directArgumentsWithUnused translate context@{ codegenStateRef, modNameStr } next
             argExpectedGo = case Array.index expected index of
               Just t@(TypeFunc _ _) -> Just t
               Just t@(TypeChurchSum _ _) -> Just t
-              Just TypeValue | isConstructedComposite arg -> Just TypeValue
+              Just TypeValue | isBoxedValueComposite arg -> Just TypeValue
               Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
               _ -> if preserveBoxedString then Just TypeValue else Nothing
             argCtx = (childContext context Nothing)
@@ -931,7 +932,7 @@ tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedEx
         let
           argExpectedGo = case Array.index target.goTypes index of
             Just t@(TypeFunc _ _) -> Just t
-            Just TypeValue | isConstructedComposite arg -> Just TypeValue
+            Just TypeValue | isBoxedValueComposite arg -> Just TypeValue
             Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
             _ -> Nothing
           result = translate ((childContext context Nothing) { mbExpectedGoType = argExpectedGo }) acc.nextId arg
@@ -977,7 +978,7 @@ translateBoxedComposites translate context expected initial args =
     (\acc arg ->
       let
         argCtx = (childContext context expected)
-          { mbExpectedGoType = if isConstructedComposite arg then Just TypeValue else Nothing }
+          { mbExpectedGoType = if isBoxedValueComposite arg then Just TypeValue else Nothing }
         result = translate argCtx acc.nextId arg
       in
         { stmts: acc.stmts <> result.stmts

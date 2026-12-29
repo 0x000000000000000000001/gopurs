@@ -262,3 +262,35 @@ test("strict operand order, selected branches and captured text agree before and
     assert.deepEqual(evaluate(transformed, matched, text), evaluate(original, matched, text));
   }
 });
+
+test("whole-match projection unwraps Let and EffectBind around Just/Nothing branch when continuation is independent", () => {
+  const innerBranch = branch(isJust(2), letIn(3, groupHead(), branch(isJust(3), field(3), integer(-2))), integer(-1));
+  const letWrapped = letIn(2, match(local(0), local(1)), letIn(9, innerBranch, local(9)));
+  const effWrapped = letIn(
+    2,
+    match(local(0), local(1)),
+    expr(new S.EffectBind(new Just("r"), 9, innerBranch, expr(new S.EffectPure(local(9))))),
+  );
+  for (const [label, node] of [
+    ["Let-wrapped branch", letWrapped],
+    ["EffectBind-wrapped branch", effWrapped],
+  ]) {
+    const transformed = rewrite(node);
+    assert.ok(transformed instanceof Just, `${label} should project`);
+    const encoded = JSON.stringify(transformed.value0);
+    assert.match(encoded, /matchWholeImpl/);
+    assert.doesNotMatch(encoded, /GetCtorField/);
+  }
+
+  // Must reject when continuation observes the raw match array (level 2) or shadows level 2.
+  const escapingLet = letIn(2, match(local(0), local(1)), letIn(9, innerBranch, local(2)));
+  const escapingEff = letIn(
+    2,
+    match(local(0), local(1)),
+    expr(new S.EffectBind(new Just("r"), 9, innerBranch, expr(new S.EffectPure(local(2))))),
+  );
+  const shadowingLet = letIn(2, match(local(0), local(1)), letIn(2, innerBranch, local(2)));
+  assert.equal(rewrite(escapingLet), Nothing.value, "Let continuation observing match array must not project");
+  assert.equal(rewrite(escapingEff), Nothing.value, "EffectBind continuation observing match array must not project");
+  assert.equal(rewrite(shadowingLet), Nothing.value, "Shadowing match level must not project");
+});

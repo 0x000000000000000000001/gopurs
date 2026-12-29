@@ -109,24 +109,38 @@ rewriteWith adapter original = do
   Tuple fn args <- application binding.value
   guard (named "Data.String.Regex" "match" fn && Array.length args == 2)
   arguments <- NEA.fromArray args
-  outer <- justBranch binding.level binding.body
-  guard (independent [ binding.level ] outer.failure)
-  first <- extractWholeHead adapter binding.level outer.success
-  inner <- justBranch first.level first.body
-  guard (independent ([ binding.level, first.level ] <> first.extraLevels) inner.failure)
-  -- The only successful payload use is Just.value0. Reject references to the
-  -- original array anywhere, including in callbacks and delayed computations.
-  guard (independent ([ binding.level ] <> first.extraLevels) inner.success)
-  let result = typed resultType (NeutralExpr (Local binding.ident binding.level))
-      text = typed String (NeutralExpr (Accessor result (GetProp "text")))
-      matched = typed Boolean (NeutralExpr (Accessor result (GetProp "matched")))
-  success <- replacePayload first.level text inner.success
+  let
+    rewriteBranchExpr branchExpr = do
+      outer <- justBranch binding.level branchExpr
+      guard (independent [ binding.level ] outer.failure)
+      first <- extractWholeHead adapter binding.level outer.success
+      inner <- justBranch first.level first.body
+      guard (independent ([ binding.level, first.level ] <> first.extraLevels) inner.failure)
+      -- The only successful payload use is Just.value0. Reject references to the
+      -- original array anywhere, including in callbacks and delayed computations.
+      guard (independent ([ binding.level ] <> first.extraLevels) inner.success)
+      let result = typed resultType (NeutralExpr (Local binding.ident binding.level))
+          text = typed String (NeutralExpr (Accessor result (GetProp "text")))
+          matched = typed Boolean (NeutralExpr (Accessor result (GetProp "matched")))
+      success <- replacePayload first.level text inner.success
+      let innerBody = replace first.body (NeutralExpr (Branch (NEA.singleton (Pair matched success)) inner.failure))
+      pure (replace branchExpr (NeutralExpr (Branch (NEA.singleton (Pair matched innerBody)) outer.failure)))
+  body' <- case rewriteBranchExpr binding.body of
+    Just direct -> Just direct
+    Nothing -> case strip binding.body of
+      Let resIdent resLvl resVal resCont
+        | resLvl /= binding.level && independent [ binding.level ] resCont -> do
+            resVal' <- rewriteBranchExpr resVal
+            pure (replace binding.body (NeutralExpr (Let resIdent resLvl resVal' resCont)))
+      EffectBind resIdent resLvl resVal resCont
+        | resLvl /= binding.level && independent [ binding.level ] resCont -> do
+            resVal' <- rewriteBranchExpr resVal
+            pure (replace binding.body (NeutralExpr (EffectBind resIdent resLvl resVal' resCont)))
+      _ -> Nothing
   let call = typed resultType (NeutralExpr (App
         (typed helperType (NeutralExpr (Var (Qualified (Just (ModuleName "Data.String.Regex")) (Ident "matchWholeImpl")))))
         arguments))
-      innerBody = replace first.body (NeutralExpr (Branch (NEA.singleton (Pair matched success)) inner.failure))
-      body = replace binding.body (NeutralExpr (Branch (NEA.singleton (Pair matched innerBody)) outer.failure))
-  pure (replace original (NeutralExpr (Let binding.ident binding.level call body)))
+  pure (replace original (NeutralExpr (Let binding.ident binding.level call body')))
 
 -- Match either `let first = wholeHead (Just.V0 m) in body` or the fully-inlined
 -- `let idx = Data.Array.indexImpl Just Nothing (Just.V0 m) 0 in let first = (if isTag Just idx then Just.V0 idx else Fail _) in body`.

@@ -109,6 +109,8 @@ import Gopurs.Opt.Linear.LinearArraySnoc as LinearArraySnoc
 import Gopurs.Opt.Linear.OwnedArrayPipelines as OwnedArrayPipelines
 import Gopurs.Opt.Linear.LinearStringBuilder as LinearStringBuilder
 import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
+import Gopurs.Opt.Calls.ClosedCallHoist as ClosedCallHoist
+import Gopurs.Opt.Calls.DominatedBranchCse as DominatedBranchCse
 import Gopurs.Opt.Calls.ReboxOpt as ReboxOpt
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
@@ -151,7 +153,7 @@ prepareModuleWithProfile devMode metadata inputMod
       }
   | otherwise =
       let
-        projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
+        projected = DominatedBranchCse.optimize (ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod))))
         constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
         constructors = ConstructorFold.optimize constants
         schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (CatamorphismFusion.optimize (optimizeImmediateApplications (ListReverseFoldFusion.optimize (LetRecProductUnbox.optimize (StepLoopElim.optimize (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (ResidualEffectBind.optimize (optimizeFunctionProducers (optimizeThunkProducers constructors))))))))))))))
@@ -351,6 +353,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
               # runWhen (hasLoop || hasAny (DeclFeatures.bitOrdMap .|. DeclFeatures.bitCharCode)) (OwnedListLoops.optimizeDecls metadata)
               # runWhen (has DeclFeatures.bitGoFor) (ListProducerFusion.optimizeDecls modNameStr)
               # runWhen (has DeclFeatures.bitBoxedCtor) (ClosedAdtHoist.optimizeDecls modNameStr)
+              # ClosedCallHoist.optimizeDecls modNameStr
               # runWhen (hasAny (DeclFeatures.bitGoFor .|. DeclFeatures.bitConstructor .|. DeclFeatures.bitNativeArray)) (SlabLoops.optimizeDecls modNameStr)
               # runWhen (hasAny (DeclFeatures.bitFuncLit .|. DeclFeatures.bitConstructor))
                   (ClosureCoalesce.optimizeDeclsWith
