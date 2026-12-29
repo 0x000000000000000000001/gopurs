@@ -36,6 +36,7 @@ import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
+import Gopurs.Analysis.PurlogDemand as PurlogDemand
 import Gopurs.Cache.BuildCache as BuildCache
 import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.Cache.Wire as Wire
@@ -44,6 +45,7 @@ import Gopurs.Driver.Cache as Cache
 import Gopurs.Driver.Manifest (moduleInterface)
 import Gopurs.Driver.Preparation (mapPreparationJobs, runPreparationJobs)
 import Gopurs.Driver.Prepare (DeclDceConfig, PreparedCache, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, prepareModulesWithOptionsForProfile, selectMainModules)
+import Gopurs.Driver.Prepare.Persistent.DemandCheck as DemandCheck
 import Gopurs.Driver.Prepare.Persistent.Projected as Projected
 import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
 import Gopurs.Driver.Prepare.Projection as Projection
@@ -55,7 +57,7 @@ import Gopurs.Frontend.MuHost as Host
 import Gopurs.Host.Metrics as Metrics
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
-import PureScript.Backend.Optimizer.CoreFn (Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, Module(..))
 import PureScript.Backend.Optimizer.CoreFn.Json.Text (parseModule)
 import PureScript.Backend.Optimizer.CoreFn.Sort (sortModules)
 import PureScript.Backend.Optimizer.Monomorphize (normalizeInstantiation)
@@ -81,7 +83,7 @@ proofPath :: String -> String
 proofPath root = Projected.directory root <> "/proof.json"
 
 proofSchema :: Int
-proofSchema = 8
+proofSchema = 9
 
 maxProjectionDeltas :: Int
 maxProjectionDeltas = 8
@@ -208,12 +210,9 @@ preparePersistentWithResidentForProfile = preparePersistentWithMemoryForProfile 
 
 preparePersistentWithMemoryForProfile :: Maybe MemoryTast -> Boolean -> Maybe DeclDceConfig -> Maybe PreparedCache -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
 preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded session jobs mainModule directives = do
-  let usePurlog = case declDce of
-        Just dce -> dce.usePurlog
-        Nothing -> false
   candidate <- Metrics.measureVerbose "compact preparation probe" \_ -> case preloaded of
-    Nothing -> probe mbMem devMode usePurlog session jobs mainModule directives
-    Just _ -> probeWithProjection mbMem devMode usePurlog preloaded session jobs mainModule directives
+    Nothing -> probe mbMem devMode session jobs mainModule directives
+    Just _ -> probeWithProjection mbMem devMode preloaded session jobs mainModule directives
   case candidate of
     Just prepared -> do
       liftEffect $ Metrics.logVerbose ("[gopurs] compact preparation: " <> show (Set.size prepared.reusable) <> " modules proven reusable; TAST loaded on demand")
@@ -305,11 +304,11 @@ prepareFromFullSources mbMem devMode declDce frozen session jobs mainModule dire
         Cache.materializeAllInputs session
         prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
 
-probe :: Maybe MemoryTast -> Boolean -> Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
-probe mbMem devMode usePurlog = probeWithProjection mbMem devMode usePurlog Nothing
+probe :: Maybe MemoryTast -> Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
+probe mbMem devMode = probeWithProjection mbMem devMode Nothing
 
-probeWithProjection :: Maybe MemoryTast -> Boolean -> Boolean -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
-probeWithProjection mbMem devMode usePurlog preloaded session jobs mainModule directives = do
+probeWithProjection :: Maybe MemoryTast -> Boolean -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
+probeWithProjection mbMem devMode preloaded session jobs mainModule directives = do
   saved <- case preloaded of
     Just pending | pending.root == session.root && pending.cacheRoot == session.cacheRoot
       && pending.context == session.context && pending.count == session.count -> do
@@ -353,14 +352,16 @@ probeWithProjection mbMem devMode usePurlog preloaded session jobs mainModule di
                               { rawSpecs = previous.rawSpecs
                               , missedSpecs = previous.missedSpecs
                               , liveExternalRefs = previous.liveExternalRefs
+                              , postMonoExternalRefs = previous.postMonoExternalRefs
+                              , postMonoRootExtRefs = previous.postMonoRootExtRefs
                               }
-                          Projected.prepareProjected mbMem devMode usePurlog session mainModule directives sourceHashes (old { capsule = result.capsule }) current source preservedProof result.projection result.coverage
+                          Projected.prepareProjected mbMem devMode session mainModule directives sourceHashes (old { capsule = result.capsule }) current source preservedProof result.projection result.coverage
                         _ -> pure Nothing
                     Just previous | Proof.permitsStructuralEdit watched previous currentProof -> do
                       projected <- loadProjected
                       case projected of
                         Just result | validProjection sourceHashes result.projection ->
-                          Projected.prepareProjectedStructural mbMem devMode usePurlog session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
+                          Projected.prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
                     Just previous | Proof.permitsUnimportedStructuralEdit watched previous currentProof -> do
                       projected <- loadProjected
@@ -368,7 +369,7 @@ probeWithProjection mbMem devMode usePurlog preloaded session jobs mainModule di
                         Just result
                           | validProjection sourceHashes result.projection
                               && Projected.isUnimportedModule changedName source mainModule old result.projection ->
-                                Projected.prepareProjectedStructural mbMem devMode usePurlog session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
+                                Projected.prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
                     _ -> pure Nothing
                 _ -> pure Nothing
@@ -385,19 +386,28 @@ resolvePreviousProof
   -> Aff (Maybe Proof.ModuleProof)
 resolvePreviousProof mbMem session watched changedName previousHashes = case _ of
   Just prev | prev.shape == "" -> case Map.lookup changedName previousHashes of
-    Just oldHash -> case mbMem of
-      Just mem -> do
-        mbOld <- mem.loadPrevious changedName oldHash
-        case mbOld of
-          Just oldSource -> liftEffect (Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource)
-          Nothing -> pure Nothing
-      Nothing -> liftEffect do
-        raw <- BuildCache.readSharedInput session.root oldHash
-        if raw == "" || Wire.hash raw /= oldHash then pure Nothing
-        else case hush (parseModule raw) of
-          Just oldSource@(Module value) | unwrap value.name == changedName ->
-            Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource
-          _ -> pure Nothing
+    Just oldHash ->
+      let
+        extra =
+          { rawSpecs: prev.rawSpecs
+          , missedSpecs: prev.missedSpecs
+          , liveExternalRefs: prev.liveExternalRefs
+          , postMonoExternalRefs: prev.postMonoExternalRefs
+          , postMonoRootExtRefs: prev.postMonoRootExtRefs
+          }
+      in case mbMem of
+        Just mem -> do
+          mbOld <- mem.loadPrevious changedName oldHash
+          case mbOld of
+            Just oldSource -> liftEffect (Just <$> Proof.moduleProofFull watched extra oldSource)
+            Nothing -> pure Nothing
+        Nothing -> liftEffect do
+          raw <- BuildCache.readSharedInput session.root oldHash
+          if raw == "" || Wire.hash raw /= oldHash then pure Nothing
+          else case hush (parseModule raw) of
+            Just oldSource@(Module value) | unwrap value.name == changedName ->
+              Just <$> Proof.moduleProofFull watched extra oldSource
+            _ -> pure Nothing
     Nothing -> pure Nothing
   other -> pure other
 
@@ -572,6 +582,29 @@ publishReusableProof session jobs cache snapshot proof = do
     , rebuiltProjection
     }
 
+postMonoProofRefs
+  :: PreparedCache
+  -> Map String (Module Ann)
+  -> String
+  -> { postExt :: Array String, postRootExt :: Array Proof.LiveDeclsEntry }
+postMonoProofRefs cache preparedMap name =
+  case cache.postMonoLiveDecls, cache.postMonoEntryRoots, Map.lookup name preparedMap of
+    Just postLiveMap, Just postRootMap, Just postMod ->
+      let
+        postLiveM = fromMaybe Set.empty (Map.lookup name postLiveMap)
+        postRootsM = fromMaybe Set.empty (Map.lookup name postRootMap)
+        preRootsM = fromMaybe Set.empty (cache.entryRoots >>= Map.lookup name)
+        backRootsM = Set.difference postRootsM preRootsM
+        entry = PurlogDemand.extractModuleFacts postMod
+        postExt = PurlogDemand.externalRefsFromEntry postLiveM entry
+        postRootExt =
+          if Set.isEmpty backRootsM then []
+          else PurlogDemand.rootExternalRefsFromEntry postRootsM entry
+      in
+        { postExt, postRootExt }
+    _, _, _ ->
+      { postExt: [], postRootExt: [] }
+
 publishFreshProof
   :: Boolean
   -> Session
@@ -599,6 +632,9 @@ publishFreshProof eagerProofs session jobs cache snapshot directives previousPro
     liveExtFor name mod = case cache.liveDecls of
       Nothing -> []
       Just lm -> TreeShake.moduleExternalRefs (fromMaybe Set.empty (Map.lookup name lm)) mod
+    preparedMap =
+      if isNothing cache.postMonoLiveDecls then Map.empty
+      else Map.fromFoldable (map (\mod@(Module m) -> Tuple (unwrap m.name) mod) (Array.fromFoldable cache.prepared.modules))
   -- Each proof owns its Wire encoder state. Join in source order before
   -- publishing any object, using the same bounded preparation workers.
   let deferMemoryProofs = session.inputLayout == "memory-v1" && not eagerProofs
@@ -609,24 +645,36 @@ publishFreshProof eagerProofs session jobs cache snapshot directives previousPro
         curRaw = fromMaybe [] (Map.lookup name cache.mono.rawSpecs)
         curMissed = fromMaybe [] (Map.lookup name cache.mono.missedSpecs)
         curLiveExt = liveExtFor name mod
+        postInfo = postMonoProofRefs cache preparedMap name
+        extra =
+          { rawSpecs: curRaw
+          , missedSpecs: curMissed
+          , liveExternalRefs: curLiveExt
+          , postMonoExternalRefs: postInfo.postExt
+          , postMonoRootExtRefs: postInfo.postRootExt
+          }
       in case Map.lookup name prevSources, Map.lookup name cache.sourceHashes, Map.lookup name prevModuleProofs of
         Just oldH, Just curH, Just savedProof
-          | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed && savedProof.liveExternalRefs == curLiveExt ->
+          | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed
+              && savedProof.liveExternalRefs == curLiveExt
+              && savedProof.postMonoExternalRefs == postInfo.postExt
+              && savedProof.postMonoRootExtRefs == postInfo.postRootExt ->
               if savedProof.shape /= "" || deferMemoryProofs then pure savedProof
               else liftEffect do
                 shared <- if eagerProofs then pure false else BuildCache.hasSharedInput session.root curH
                 if shared then pure savedProof
-                else Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
+                else Proof.moduleProofFull watched extra mod
         _, Just curH, _ -> liftEffect do
           shared <- if eagerProofs then pure false else if deferMemoryProofs then pure true else BuildCache.hasSharedInput session.root curH
           if shared then
             pure
               { name, shape: "", bindings: [], metaHash: "", localMetaHash: "", barrierHash: ""
               , rawSpecs: curRaw, missedSpecs: curMissed, liveExternalRefs: curLiveExt
+              , postMonoExternalRefs: postInfo.postExt, postMonoRootExtRefs: postInfo.postRootExt
               }
           else
-            Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
-        _, _, _ -> liftEffect (Proof.moduleProofFull watched curRaw curMissed curLiveExt mod))
+            Proof.moduleProofFull watched extra mod
+        _, _, _ -> liftEffect (Proof.moduleProofFull watched extra mod))
       (Array.fromFoldable cache.sourceModules)
   let
     grouped = foldl
@@ -653,10 +701,10 @@ publishFreshProof eagerProofs session jobs cache snapshot directives previousPro
       , mainModules: selectMainModules Nothing (Array.fromFoldable cache.sourceModules)
       })
   let
-    encodedLiveDecls = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) cache.liveDecls
-    encodedEntryRoots = map (\rm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable rm :: Array _)) cache.entryRoots
-    encodedPostMonoLive = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) cache.postMonoLiveDecls
-    encodedPostMonoRoots = map (\rm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable rm :: Array _)) cache.postMonoEntryRoots
+    encodedLiveDecls = map DemandCheck.encodeIdentMap cache.liveDecls
+    encodedEntryRoots = map DemandCheck.encodeIdentMap cache.entryRoots
+    encodedPostMonoLive = map DemandCheck.encodeIdentMap cache.postMonoLiveDecls
+    encodedPostMonoRoots = map DemandCheck.encodeIdentMap cache.postMonoEntryRoots
   pure
     { state:
         { schema: proofSchema, context: session.context, directives, snapshot

@@ -10,9 +10,10 @@ PROFILE_FLAG="${GOPURS_BOOTSTRAP_PROFILE:-}"
 WORK="${GOPURS_SELFHOST_WORK:-/tmp/gopurs-selfhosted-bootstrap}"
 PBO_DIR="${GOPURS_PBO_DIR:-$(cd "$ROOT/../../purescript-backend-optimizer" && pwd)}"
 MU_DIR="${GOPURS_MU_DIR:-$(cd "$ROOT/../../mu" && pwd)}"
+SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
 PURWGSL_KERNEL_DIR="${GOPURS_PURWGSL_KERNEL_DIR:-}"
 if [[ -z "$PURWGSL_KERNEL_DIR" ]]; then
-  for cand in "$ROOT"/.spago/p/purwgsl-kernel/*/kernel "$ROOT/../../purwgsl/kernel"; do
+  for cand in "$SPAGO_CACHE"/p/purwgsl-kernel/*/kernel "$ROOT/../../purwgsl/kernel"; do
     if [[ -f "$cand/spago.yaml" ]]; then
       PURWGSL_KERNEL_DIR="$cand"
       break
@@ -22,9 +23,34 @@ fi
 if [[ -n "$PURWGSL_KERNEL_DIR" && -d "$PURWGSL_KERNEL_DIR" ]]; then
   PURWGSL_KERNEL_DIR="$(cd "$PURWGSL_KERNEL_DIR" && pwd)"
 fi
-PURLOG_DIR="${GOPURS_PURLOG_DIR:-$(cd "$ROOT/../../purlog" && pwd)}"
+PURLOG_GIT="https://github.com/0x000000000000000000001/purlog.git"
+PURLOG_REF="ab8023cc7a832726b90942d65002c73085f0842d"
+PURLOG_LOCK_REV="$(awk '
+  /"purlog"[[:space:]]*:[[:space:]]*\{/ { in_p = 1; next }
+  in_p && /\}/ { in_p = 0 }
+  in_p && /"rev"[[:space:]]*:/ {
+    sub(/.*"rev"[[:space:]]*:[[:space:]]*"/, ""); sub(/".*/, ""); print; exit
+  }
+' "$ROOT/spago.lock" 2>/dev/null || true)"
+PURLOG_DIR="${GOPURS_PURLOG_DIR:-}"
+if [[ -z "$PURLOG_DIR" ]]; then
+  for cand in \
+    "$SPAGO_CACHE/p/purlog/${PURLOG_LOCK_REV:-$PURLOG_REF}" \
+    "$SPAGO_CACHE/p/purlog/$PURLOG_REF"; do
+    if [[ -f "$cand/spago.yaml" ]]; then
+      PURLOG_DIR="$cand"
+      break
+    fi
+  done
+fi
+if [[ -n "$PURLOG_DIR" ]]; then
+  if [[ ! -f "$PURLOG_DIR/spago.yaml" ]]; then
+    echo "Error: purlog checkout not found: $PURLOG_DIR" >&2
+    exit 1
+  fi
+  PURLOG_DIR="$(cd "$PURLOG_DIR" && pwd)"
+fi
 LIB_ROOT="${GOPURS_LIBRARY_ROOT:-$(cd "$ROOT/.." && pwd)}"
-SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
 GOCACHE="${GOCACHE:-/tmp/mu-gocache}"
 export GOCACHE
 
@@ -103,9 +129,13 @@ prepare_stage_ws() {
       echo "    purwgsl-kernel:"
       echo "      path: \"$PURWGSL_KERNEL_DIR\""
     fi
-    if [[ -d "$PURLOG_DIR" && -f "$PURLOG_DIR/spago.yaml" ]]; then
+    if [[ -n "$PURLOG_DIR" ]]; then
       echo "    purlog:"
       echo "      path: \"$PURLOG_DIR\""
+    else
+      echo "    purlog:"
+      echo "      git: $PURLOG_GIT"
+      echo "      ref: ${PURLOG_LOCK_REV:-$PURLOG_REF}"
     fi
     for d in "$LIB_ROOT"/gopurs-*; do
       if [[ -d "$d" && -f "$d/spago.yaml" ]]; then

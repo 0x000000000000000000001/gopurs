@@ -38,7 +38,8 @@ workspace:
     mu:
       path: "../../mu-gopurs"
     purlog:
-      path: "../../purlog"
+      git: https://github.com/0x000000000000000000001/purlog.git
+      ref: ab8023cc7a832726b90942d65002c73085f0842d
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: 5df6ab010cf6c30a1fdb92a458ba3acff48090d0

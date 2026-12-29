@@ -120,6 +120,18 @@ function resolvePurwgslKernel(root, { required = hasDependency(root, "purwgsl-ke
   throw new Error("Missing purwgsl-kernel package; check out purwgsl or set GOPURS_PURWGSL_KERNEL_DIR");
 }
 
+const PURLOG_PINNED = {
+  git: "https://github.com/0x000000000000000000001/purlog.git",
+  ref: "ab8023cc7a832726b90942d65002c73085f0842d",
+};
+
+function formatExtraPackage(name, spec) {
+  if (typeof spec === "string") return `    ${name}:\n      path: ${JSON.stringify(spec)}`;
+  const lines = [`    ${name}:`, `      git: ${JSON.stringify(spec.git)}`, `      ref: ${JSON.stringify(spec.ref)}`];
+  if (spec.subdir) lines.push(`      subdir: ${JSON.stringify(spec.subdir)}`);
+  return lines.join("\n");
+}
+
 function resolvePurlog(root, { required = hasDependency(root, "purlog") } = {}) {
   const configured = process.env.GOPURS_PURLOG_DIR;
   if (configured) {
@@ -140,14 +152,19 @@ function resolvePurlog(root, { required = hasDependency(root, "purlog") } = {}) 
       const base = join(root, ".spago/p/purlog", entry.rev);
       const fetched = entry.subdir ? join(base, entry.subdir) : base;
       if (existsSync(join(fetched, "spago.yaml"))) return fetched;
+      if (entry.url || entry.git) {
+        return {
+          git: entry.url || entry.git,
+          ref: entry.rev,
+          ...(entry.subdir ? { subdir: entry.subdir } : {}),
+        };
+      }
     }
   } catch {
-    // Fall through to sibling discovery or error below.
+    // Fall through to the pinned git ref below.
   }
-  const sibling = resolve(root, "../../purlog");
-  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
   if (!required) return null;
-  throw new Error("Missing purlog package; check out purlog or set GOPURS_PURLOG_DIR");
+  return PURLOG_PINNED;
 }
 
 // Keep the JavaScript dependencies from the source manifest, replacing only
@@ -157,13 +174,13 @@ export function nodeWorkspaceConfig(root) {
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
   const muDir = resolveMu(root);
-  const purlogDir = resolvePurlog(root);
+  const purlogSpec = resolvePurlog(root);
   const purwgslKernelDir = resolvePurwgslKernel(root);
   const override = [
-    `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
-    ...(muDir ? [`    mu:\n      path: ${JSON.stringify(muDir)}`] : []),
-    ...(purlogDir ? [`    purlog:\n      path: ${JSON.stringify(purlogDir)}`] : []),
-    ...(purwgslKernelDir ? [`    purwgsl-kernel:\n      path: ${JSON.stringify(purwgslKernelDir)}`] : []),
+    formatExtraPackage("backend-optimizer", resolveOptimizer(root)),
+    ...(muDir ? [formatExtraPackage("mu", muDir)] : []),
+    ...(purlogSpec ? [formatExtraPackage("purlog", purlogSpec)] : []),
+    ...(purwgslKernelDir ? [formatExtraPackage("purwgsl-kernel", purwgslKernelDir)] : []),
   ].join("\n");
   const result = [];
   let skipOverride = false;
@@ -227,12 +244,12 @@ export function prepareNativeGoLibraries(root, workspace, { libraryRoot = proces
 export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
-  const purlogDir = resolvePurlog(root);
+  const purlogSpec = resolvePurlog(root);
   const purwgslKernelDir = resolvePurwgslKernel(root);
   const packages = new Map([
     ["backend-optimizer", optimizer],
     ...(muDir ? [["mu", muDir]] : []),
-    ...(purlogDir ? [["purlog", purlogDir]] : []),
+    ...(purlogSpec ? [["purlog", purlogSpec]] : []),
     ...(purwgslKernelDir ? [["purwgsl-kernel", purwgslKernelDir]] : []),
   ]);
   const family = "gopurs-";
@@ -262,7 +279,7 @@ export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   return (
     compilerPackage(root) +
     "workspace:\n  packageSet:\n    registry: 77.10.1\n  extraPackages:\n" +
-    [...packages].map(([name, directory]) => `    ${name}:\n      path: ${JSON.stringify(directory)}\n`).join("")
+    [...packages].map(([name, spec]) => formatExtraPackage(name, spec) + "\n").join("")
   );
 }
 

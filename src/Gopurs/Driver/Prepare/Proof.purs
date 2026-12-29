@@ -1,6 +1,6 @@
 module Gopurs.Driver.Prepare.Proof
-  ( NamedHash, ModuleProof, Payload, IndexEntry, LiveDeclsEntry, State
-  , moduleProof, moduleProofWithReads, moduleProofFull, hashModuleBindings
+  ( NamedHash, ModuleProof, ModuleProofExtra, Payload, IndexEntry, LiveDeclsEntry, State
+  , emptyProofExtra, moduleProof, moduleProofWithReads, moduleProofFull, hashModuleBindings
   , permitsLiteralEdit, permitsStructuralEdit, permitsUnimportedStructuralEdit, placeholder, compactHeader
   ) where
 
@@ -23,6 +23,23 @@ import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), Case
 import PureScript.Backend.Optimizer.Monomorphize (getExprAnn)
 
 type NamedHash = { name :: String, hash :: String }
+type ModuleProofExtra =
+  { rawSpecs :: Array String
+  , missedSpecs :: Array String
+  , liveExternalRefs :: Array String
+  , postMonoExternalRefs :: Array String
+  , postMonoRootExtRefs :: Array LiveDeclsEntry
+  }
+
+emptyProofExtra :: ModuleProofExtra
+emptyProofExtra =
+  { rawSpecs: []
+  , missedSpecs: []
+  , liveExternalRefs: []
+  , postMonoExternalRefs: []
+  , postMonoRootExtRefs: []
+  }
+
 type ModuleProof =
   { name :: String
   , shape :: String
@@ -33,6 +50,8 @@ type ModuleProof =
   , rawSpecs :: Array String
   , missedSpecs :: Array String
   , liveExternalRefs :: Array String
+  , postMonoExternalRefs :: Array String
+  , postMonoRootExtRefs :: Array LiveDeclsEntry
   }
 type Payload = { name :: String, hash :: String }
 type IndexEntry = { name :: String, keys :: Array String }
@@ -86,16 +105,16 @@ shapeBindLocationless = case _ of
   Rec bindings -> Rec (map (\(Binding ann ident expr) -> Binding (locationless ann) ident (shapeExprLocationless expr)) bindings)
 
 moduleProof :: Module Ann -> Effect ModuleProof
-moduleProof = moduleProofWith (const true) [] [] []
+moduleProof = moduleProofWith (const true) emptyProofExtra
 
 -- Only bodies actually read during preparation can invalidate another prepared
 -- module. The whole-module shape still checks every declaration and type.
 moduleProofWithReads :: Set String -> Module Ann -> Effect ModuleProof
-moduleProofWithReads reads = moduleProofWith (flip Set.member reads) [] [] []
+moduleProofWithReads reads = moduleProofWith (flip Set.member reads) emptyProofExtra
 
-moduleProofFull :: Set String -> Array String -> Array String -> Array String -> Module Ann -> Effect ModuleProof
-moduleProofFull watched rawSpecs missedSpecs liveExternalRefs =
-  moduleProofWith (flip Set.member watched) rawSpecs missedSpecs liveExternalRefs
+moduleProofFull :: Set String -> ModuleProofExtra -> Module Ann -> Effect ModuleProof
+moduleProofFull watched extra =
+  moduleProofWith (flip Set.member watched) extra
 
 hashModuleBindings :: Set String -> Module Ann -> Effect (Array NamedHash)
 hashModuleBindings keep (Module mod) =
@@ -109,8 +128,8 @@ hashModuleBindings keep (Module mod) =
   flatten (NonRec binding) = [ binding ]
   flatten (Rec bindings) = bindings
 
-moduleProofWith :: (String -> Boolean) -> Array String -> Array String -> Array String -> Module Ann -> Effect ModuleProof
-moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) = do
+moduleProofWith :: (String -> Boolean) -> ModuleProofExtra -> Module Ann -> Effect ModuleProof
+moduleProofWith keep extra origMod@(Module mod) = do
   let modPrefix = unwrap mod.name <> "."
   let rawFlatDecls = Array.concatMap flatten mod.decls
   let canonical = Module (mod { span = emptySpan, imports = map (map locationless) mod.imports, decls = map shapeBindLocationless mod.decls })
@@ -142,7 +161,14 @@ moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) 
       }
   metaHash <- Wire.hashV2 metaRecord
   barrierHash <- Wire.hashV2 (moduleExportedBarriers origMod)
-  pure { name: unwrap mod.name, shape, bindings, metaHash, localMetaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
+  pure
+    { name: unwrap mod.name, shape, bindings, metaHash, localMetaHash, barrierHash
+    , rawSpecs: extra.rawSpecs
+    , missedSpecs: extra.missedSpecs
+    , liveExternalRefs: extra.liveExternalRefs
+    , postMonoExternalRefs: extra.postMonoExternalRefs
+    , postMonoRootExtRefs: extra.postMonoRootExtRefs
+    }
   where
   flatten (NonRec binding) = [ binding ]
   flatten (Rec bindings) = bindings

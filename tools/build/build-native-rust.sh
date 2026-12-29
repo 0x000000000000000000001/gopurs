@@ -111,13 +111,17 @@ else
   fi
 fi
 
+PURLOG_GIT="https://github.com/0x000000000000000000001/purlog.git"
+PURLOG_REF="ab8023cc7a832726b90942d65002c73085f0842d"
+PURLOG_DIR=""
 if [[ -n "${GOPURS_PURLOG_DIR:-}" ]]; then
   PURLOG_DIR="$GOPURS_PURLOG_DIR"
+  if [[ ! -f "$PURLOG_DIR/spago.yaml" ]]; then
+    echo "Error: purlog checkout not found: $PURLOG_DIR" >&2
+    exit 1
+  fi
 else
   PURLOG_DIR="$(resolve_locked_pkg purlog)"
-  if [[ -z "$PURLOG_DIR" ]]; then
-    PURLOG_DIR="$HTDOCS/purlog"
-  fi
 fi
 
 if [[ ! -f "$PBO_DIR/spago.yaml" ]]; then
@@ -130,10 +134,6 @@ if [[ ! -f "$MU_DIR/spago.yaml" ]]; then
 fi
 if [[ ! -f "$PURWGSL_KERNEL_DIR/spago.yaml" ]]; then
   echo "Error: purwgsl-kernel checkout not found: $PURWGSL_KERNEL_DIR" >&2
-  exit 1
-fi
-if [[ ! -f "$PURLOG_DIR/spago.yaml" ]]; then
-  echo "Error: purlog checkout not found: $PURLOG_DIR" >&2
   exit 1
 fi
 
@@ -189,8 +189,14 @@ purust_lib_count=0
   echo "      path: \"$MU_DIR\""
   echo "    purwgsl-kernel:"
   echo "      path: \"$PURWGSL_KERNEL_DIR\""
-  echo "    purlog:"
-  echo "      path: \"$PURLOG_DIR\""
+  if [[ -n "$PURLOG_DIR" ]]; then
+    echo "    purlog:"
+    echo "      path: \"$PURLOG_DIR\""
+  else
+    echo "    purlog:"
+    echo "      git: $PURLOG_GIT"
+    echo "      ref: $PURLOG_REF"
+  fi
   for d in "$LIB_ROOT"/purust-*; do
     if [[ -d "$d" && -f "$d/spago.yaml" ]]; then
       base="$(basename "$d")"
@@ -219,7 +225,7 @@ echo "  purust: ${PURUST_CMD[*]}"
 echo "  pbo:    $PBO_DIR"
 echo "  mu:     $MU_DIR"
 echo "  kernel: $PURWGSL_KERNEL_DIR"
-echo "  purlog: $PURLOG_DIR"
+echo "  purlog: ${PURLOG_DIR:-$PURLOG_GIT@$PURLOG_REF}"
 echo "  libs:   $LIB_ROOT ($purust_lib_count purust-* packages)"
 flags=(--rust-only --output "$WORK/output" --main Main)
 if [[ -n "$PROFILE_FLAG" ]]; then

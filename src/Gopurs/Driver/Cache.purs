@@ -87,7 +87,7 @@ beginRequest config = (request "begin")
       <> (if config.explicitMain && not config.noPrune then case config.mainModule of
             Just name ->
               [ { name: "prune-main", value: name }
-              , { name: "prune-decls", value: if config.noPurlog then "v1" else "purlog-v1" }
+              , { name: "prune-decls", value: "purlog-v1" }
               ]
             Nothing -> []
           else [])

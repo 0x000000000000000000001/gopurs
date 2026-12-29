@@ -268,7 +268,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
       liftEffect (Ref.write Map.empty backends)
       liftEffect $ Metrics.logSummary ("[gopurs] cache miss: " <> session.reason)
       cached <- liftEffect (Ref.read cacheRef)
-      let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session, usePurlog: not config.noPurlog }) config.mainModule else Nothing
+      let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session }) config.mainModule else Nothing
       let
         loadMemoryFull :: MemoryTast -> Aff PreparedCache
         loadMemoryFull mem = do
@@ -350,21 +350,11 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
           ffiChanged = Array.mapMaybe
             (\(Tuple name digest) -> if Map.lookup name priorFfi == Just digest then Nothing else Just name)
             (Map.toUnfoldable currentFfi :: Array (Tuple String String))
-          changedSource = Array.mapMaybe
-            (\(Tuple name reason) -> if reason == "source" then Just name else Nothing)
-            (Map.toUnfoldable manifestChanged :: Array (Tuple String String))
-          onlySource = Array.all (\(Tuple _ reason) -> reason == "source") (Map.toUnfoldable manifestChanged :: Array (Tuple String String))
         let moduleNames = map (\(Module value) -> unwrap value.name) (Array.fromFoldable withCache.prepared.modules)
         let
           headerCandidates
             | not (Array.null ffiChanged) = Set.empty
-            | otherwise = case withCache.compactSourceDelta of
-                Just _ -> Set.fromFoldable moduleNames
-                Nothing -> case manifest, previousManifest of
-                  Just _, Just _ | onlySource -> case changedSource of
-                    [ _ ] -> Set.fromFoldable moduleNames
-                    _ -> Set.empty
-                  _, _ -> Set.empty
+            | otherwise = Set.fromFoldable moduleNames
         liftEffect Gpu.resetGpuUsed
         Metrics.measureVerbose "runtime" \_ -> writeRuntime session.output
         let

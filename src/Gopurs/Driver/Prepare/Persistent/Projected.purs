@@ -38,6 +38,8 @@ import Gopurs.Driver.Cache as Cache
 import Gopurs.Driver.Manifest (moduleInterface)
 import Gopurs.Driver.Preparation (runPreparationJobs)
 import Gopurs.Driver.Prepare (PreparedCache, PreparedModules)
+import Gopurs.Driver.Prepare.Persistent.DemandCheck (LiveCheckResult, PostMonoCheckResult)
+import Gopurs.Driver.Prepare.Persistent.DemandCheck as DemandCheck
 import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
 import Gopurs.Driver.Prepare.Projection as Projection
 import Gopurs.Driver.Prepare.Proof as Proof
@@ -54,11 +56,8 @@ import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
 import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations, monomorphizeWithReads, transitiveCollectEligibleWithReads)
 import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
 
-type LiveCheckResult =
-  { mbLiveMap :: Maybe (Map String (Set String)), liveExtRefs :: Array String }
-
 type StructuralInput =
-  { mbMem :: Maybe MemoryTast, devMode :: Boolean, usePurlog :: Boolean, session :: Session, jobs :: Int
+  { mbMem :: Maybe MemoryTast, devMode :: Boolean, session :: Session, jobs :: Int
   , mainModule :: Maybe String, directives :: InlineDirectiveMap, sourceHashes :: Map String String
   , old :: Proof.State, current :: String, source :: Module Ann
   , previousProof :: Proof.ModuleProof, currentProof :: Proof.ModuleProof
@@ -116,9 +115,6 @@ readSource Nothing session hashes name = case Map.lookup name hashes of
 buildAstMap :: Map String (Module Ann) -> GlobalAstMap
 buildAstMap available = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values available)))
 
-toIdentMap :: Array Proof.LiveDeclsEntry -> Map String (Set String)
-toIdentMap entries = Map.fromFoldable (map (\e -> Tuple e.name (Set.fromFoldable e.idents)) entries)
-
 buildPreparedModules
   :: InlineDirectiveMap -> List (Module Ann) -> CodegenMetadata -> Ref.Ref (Set String)
   -> Maybe String -> Projection -> Boolean -> Map String String -> PreparedModules
@@ -166,27 +162,26 @@ isUnimportedModule changedName source mainModule old projection =
     not importedOrReExportedByOther && not referencedExternallyByOther && ffiSafe && oldOrder == newOrder
 
 prepareProjected
-  :: Maybe MemoryTast -> Boolean -> Boolean -> Session -> Maybe String -> InlineDirectiveMap
+  :: Maybe MemoryTast -> Boolean -> Session -> Maybe String -> InlineDirectiveMap
   -> Map String String -> Proof.State -> String -> Module Ann -> Proof.ModuleProof
   -> Projection -> Maybe (Set String) -> Aff (Maybe PreparedCache)
-prepareProjected mbMem devMode usePurlog session mainModule directives sourceHashes old current source@(Module changed) currentProof projection coverage = do
+prepareProjected mbMem devMode session mainModule directives sourceHashes old current source@(Module changed) currentProof projection coverage = do
   demands <- liftEffect (Ref.new Set.empty)
   let
     index = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
     payloads = Map.fromFoldable (map (\entry -> Tuple entry.name entry.hash) old.payloads)
     bodyReads = Set.fromFoldable old.bodyReads
-    mbLiveMap = map toIdentMap old.liveDecls
-    mbEntryRoots = map toIdentMap old.entryRoots
-    mbPostLiveMap = map toIdentMap old.postMonoLiveDecls
-    mbPostEntryRoots = map toIdentMap old.postMonoEntryRoots
+    mbLiveMap = map DemandCheck.toIdentMap old.liveDecls
+    mbEntryRoots = map DemandCheck.toIdentMap old.entryRoots
+    mbPostLiveMap = map DemandCheck.toIdentMap old.postMonoLiveDecls
+    mbPostEntryRoots = map DemandCheck.toIdentMap old.postMonoEntryRoots
     filterLive name mod = case mbLiveMap of
       Nothing -> mod
       Just lm ->
-        let live = fromMaybe Set.empty (Map.lookup name lm)
-        in if usePurlog then
-          let ext = fromMaybe Set.empty (mbEntryRoots >>= Map.lookup name)
-          in TreeShake.filterModuleDeclsWithExports live ext mod
-        else TreeShake.filterModuleDecls live mod
+        let
+          live = fromMaybe Set.empty (Map.lookup name lm)
+          ext = fromMaybe Set.empty (mbEntryRoots >>= Map.lookup name)
+        in TreeShake.filterModuleDeclsWithExports live ext mod
     filterPostMono name mod = case mbPostLiveMap of
       Nothing -> mod
       Just plm ->
@@ -242,8 +237,7 @@ prepareProjected mbMem devMode usePurlog session mainModule directives sourceHas
     let
       preparedModules = map (\header@(Module value) -> if value.name == changed.name then changedPrepared else header) projection.modules
       preparedSourceHashes = case mbLiveMap, mbEntryRoots of
-        Just lm, Just er | usePurlog -> TreeShake.prunedSourceHashesWithExports lm er sourceHashes
-        Just lm, _ -> TreeShake.prunedSourceHashes lm sourceHashes
+        Just lm, Just er -> TreeShake.prunedSourceHashesWithExports lm er sourceHashes
         _, _ -> sourceHashes
       prepared = buildPreparedModules directives preparedModules projection.metadata demands mainModule projection devMode preparedSourceHashes
       proof = old
@@ -287,9 +281,6 @@ referencedModules (Module m) =
     Unconditional e -> go curMod acc e
     Guarded gs -> foldl (\a (Guard g e) -> go curMod (go curMod a g) e) acc gs
 
-identOf :: String -> String
-identOf name = fromMaybe "" (Array.last (String.split (Pattern ".") name))
-
 mergeInstantiationMaps :: InstantiationMap -> InstantiationMap -> InstantiationMap
 mergeInstantiationMaps = Map.unionWith (Map.unionWith mergeInst)
   where
@@ -321,24 +312,22 @@ readOwn root index payloads name = do
           if map (Set.map Wire.hash <<< Map.keys) decoded == expected then Just decoded else Nothing
 
 prepareProjectedStructural
-  :: Maybe MemoryTast -> Boolean -> Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap
+  :: Maybe MemoryTast -> Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap
   -> Map String String -> Proof.State -> String -> Module Ann -> Proof.ModuleProof -> Proof.ModuleProof
   -> Projection -> Maybe (Set String) -> Aff (Maybe PreparedCache)
-prepareProjectedStructural mbMem devMode usePurlog session jobs mainModule directives sourceHashes old current source@(Module changed) previousProof currentProof projection coverage =
-  if not devMode && isJust old.postMonoLiveDecls then pure Nothing
-  else do
+prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes old current source@(Module changed) previousProof currentProof projection coverage = do
   let
     input :: StructuralInput
     input =
-      { mbMem, devMode, usePurlog, session, jobs, mainModule, directives, sourceHashes
+      { mbMem, devMode, session, jobs, mainModule, directives, sourceHashes
       , old, current, source, previousProof, currentProof, projection, coverage
       }
     changedName = unwrap changed.name
     oldIndex = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
     oldPayloads = Map.fromFoldable (map (\entry -> Tuple entry.name entry.hash) old.payloads)
     oldBodyReads = Set.fromFoldable old.bodyReads
-    mbOldEntryRoots = map toIdentMap old.entryRoots
-  case checkLiveDeclPreservation usePurlog changedName source previousProof old mbOldEntryRoots projection of
+    mbOldEntryRoots = map DemandCheck.toIdentMap old.entryRoots
+  case DemandCheck.checkLiveDeclPreservation changedName source previousProof old mbOldEntryRoots projection of
     Nothing -> pure Nothing
     Just liveCheck -> do
       demands <- liftEffect (Ref.new Set.empty)
@@ -357,46 +346,26 @@ prepareProjectedStructural mbMem devMode usePurlog session jobs mainModule direc
             deltaOutcome <- collectDeltaEligible pool jobs oldIndex added
             case deltaOutcome of
               Nothing -> pure Nothing
-              Just { newEligible, deltaReads } -> do
-                mbAffected <- rewriteAffectedModules pool changedName old oldIndex oldPayloads newEligible
-                case mbAffected of
-                  Nothing -> pure Nothing
-                  Just affected ->
-                    finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curRawKeys newEligible deltaReads affected
-
-checkLiveDeclPreservation :: Boolean -> String -> Module Ann -> Proof.ModuleProof -> Proof.State -> Maybe (Map String (Set String)) -> Projection -> Maybe LiveCheckResult
-checkLiveDeclPreservation usePurlog changedName source previousProof old mbOldEntryRoots projection =
-  case old.liveDecls, mbOldEntryRoots of
-    Nothing, _ -> Just { mbLiveMap: Nothing, liveExtRefs: [] }
-    Just oldLiveEntries, Just rootMap ->
-      let
-        oldLiveMap = toIdentMap oldLiveEntries
-        rootsM = fromMaybe Set.empty (Map.lookup changedName rootMap)
-        localLiveM = TreeShake.localLiveDeclsWith usePurlog rootsM source
-        newExtRefsM = TreeShake.moduleExternalRefs localLiveM source
-        oldExtSet = Set.fromFoldable previousProof.liveExternalRefs
-        newExtSet = Set.fromFoldable newExtRefsM
-        addedExt = Set.difference newExtSet oldExtSet
-        removedExt = Set.difference oldExtSet newExtSet
-        allForeigns =
-          if Set.isEmpty addedExt then Set.empty
-          else foldl (\acc (Module m) ->
-            foldl (\a ident -> Set.insert (unwrap m.name <> "." <> unwrap ident) a) acc (Map.keys m.foreign))
-            Set.empty projection.modules
-        targetMap = if usePurlog then rootMap else oldLiveMap
-        addedValid = Array.all (\ref ->
-          let
-            dstMod = owner ref
-            dstIdent = identOf ref
-          in
-            Set.member dstIdent (fromMaybe Set.empty (Map.lookup dstMod targetMap))
-              || Set.member ref allForeigns)
-          (Set.toUnfoldable addedExt :: Array String)
-      in
-        if Set.isEmpty removedExt && addedValid then
-          Just { mbLiveMap: Just (Map.insert changedName localLiveM oldLiveMap), liveExtRefs: newExtRefsM }
-        else Nothing
-    _, _ -> Nothing
+              Just { newEligible, deltaReads } ->
+                if isJust old.postMonoLiveDecls && not (Map.isEmpty newEligible) then pure Nothing
+                else do
+                  mbAffected <- rewriteAffectedModules pool changedName old oldIndex oldPayloads newEligible
+                  case mbAffected of
+                    Nothing -> pure Nothing
+                    Just affected ->
+                      if isJust old.postMonoLiveDecls && affected.affectedSet /= Set.singleton changedName then pure Nothing
+                      else
+                        let
+                          mbPostCheck = case old.postMonoLiveDecls of
+                            Nothing -> Just DemandCheck.emptyPostMonoCheck
+                            Just _ -> case Array.find (\(Tuple name _) -> name == changedName) affected.affResults of
+                              Just (Tuple _ res) ->
+                                DemandCheck.checkPostMonoPreservation changedName res.mod previousProof old mbOldEntryRoots projection
+                              Nothing -> Nothing
+                        in case mbPostCheck of
+                          Nothing -> pure Nothing
+                          Just postCheck ->
+                            finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curRawKeys newEligible deltaReads affected postCheck
 
 buildStructuralSetup :: StructuralInput -> String -> Maybe (Map String (Set String)) -> LiveCheckResult -> Aff StructuralSetup
 buildStructuralSetup input changedName mbOldEntryRoots { mbLiveMap, liveExtRefs } = do
@@ -405,11 +374,10 @@ buildStructuralSetup input changedName mbOldEntryRoots { mbLiveMap, liveExtRefs 
     filterLive name mod = case mbLiveMap of
       Nothing -> mod
       Just lm ->
-        let live = fromMaybe Set.empty (Map.lookup name lm)
-        in if input.usePurlog then
-          let ext = fromMaybe Set.empty (mbOldEntryRoots >>= Map.lookup name)
-          in TreeShake.filterModuleDeclsWithExports live ext mod
-        else TreeShake.filterModuleDecls live mod
+        let
+          live = fromMaybe Set.empty (Map.lookup name lm)
+          ext = fromMaybe Set.empty (mbOldEntryRoots >>= Map.lookup name)
+        in TreeShake.filterModuleDeclsWithExports live ext mod
     usageCleared = case input.mbMem of
       Just mem -> mem.sourceUsageCleared
       Nothing -> false
@@ -424,10 +392,9 @@ buildStructuralSetup input changedName mbOldEntryRoots { mbLiveMap, liveExtRefs 
       }
     updatedProjection = Projection.applyDelta projDelta input.projection
     preparedSourceHashes = case mbLiveMap, mbOldEntryRoots of
-      Just lm, Just er | input.usePurlog -> TreeShake.prunedSourceHashesWithExports lm er input.sourceHashes
-      Just lm, _ -> TreeShake.prunedSourceHashes lm input.sourceHashes
+      Just lm, Just er -> TreeShake.prunedSourceHashesWithExports lm er input.sourceHashes
       _, _ -> input.sourceHashes
-    encodedLiveDecls = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) mbLiveMap
+    encodedLiveDecls = map DemandCheck.encodeIdentMap mbLiveMap
   pure
     { changedName, mbOldEntryRoots, mbLiveMap, liveExtRefs, enrich, activeChanged
     , projDelta, updatedProjection, preparedSourceHashes, encodedLiveDecls
@@ -672,11 +639,15 @@ rewriteAffectedModules pool changedName old oldIndex oldPayloads newEligible = d
 
 finalizeStructuralRelease
   :: StructuralInput -> Ref.Ref (Set String) -> StructuralSetup -> SourcePool -> Map String String
-  -> Set String -> Array String -> InstantiationMap -> Set String -> AffectedOutcome -> Aff (Maybe PreparedCache)
-finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curRawKeys newEligible deltaReads affected = do
+  -> Set String -> Array String -> InstantiationMap -> Set String -> AffectedOutcome -> PostMonoCheckResult -> Aff (Maybe PreparedCache)
+finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curRawKeys newEligible deltaReads affected postCheck = do
   let
-    affPreparedMap = Map.fromFoldable (map (\(Tuple name res) -> Tuple name res.mod) affected.affResults)
+    affPreparedMap = Map.fromFoldable (map (\(Tuple name res) ->
+      Tuple name (if name == setup.changedName then postCheck.filterChanged res.mod else res.mod)) affected.affResults)
     affMissedMap = Map.fromFoldable (map (\(Tuple name res) -> Tuple name res.missed) affected.affResults)
+    changedPreparedMod = fromMaybe setup.activeChanged (Map.lookup setup.changedName affPreparedMap)
+    finalProjDelta = setup.projDelta { moduleHeader = Proof.compactHeader changedPreparedMod }
+    finalProjection = Projection.applyDelta finalProjDelta input.projection
     allNewReads = foldl (\acc (Tuple _ res) -> Set.union acc res.bodyReads) deltaReads affected.affResults
     combinedBodyReads = Set.union oldBodyReads allNewReads
     newlyAddedReads = Set.difference combinedBodyReads oldBodyReads
@@ -712,6 +683,8 @@ finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curR
             , rawSpecs = curRawKeys
             , missedSpecs = fromMaybe [] (Map.lookup setup.changedName affMissedMap)
             , liveExternalRefs = setup.liveExtRefs
+            , postMonoExternalRefs = postCheck.postExtRefs
+            , postMonoRootExtRefs = postCheck.postRootExtRefs
             }
         else
           let
@@ -740,12 +713,13 @@ finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curR
           own <- readOwn input.session.cacheRoot affected.updatedIndex oldPayloads name
           case actual, own of
             Just value, Just instantiations ->
-              if Map.isEmpty affected.updatedIndex then pure (Just value) else rewriteReusable instantiations value
+              if Map.isEmpty affected.updatedIndex then pure (Just (postCheck.filterReusable name value))
+              else map (postCheck.filterReusable name) <$> rewriteReusable instantiations value
             _, _ -> pure Nothing
       preparedModules = map (\header@(Module value) ->
         fromMaybe header (Map.lookup (unwrap value.name) affPreparedMap)) input.projection.modules
       updatedIndexEntries = map (\(Tuple name keys) -> { name, keys: Set.toUnfoldable keys }) (Map.toUnfoldable affected.updatedIndex :: Array _)
-      prepared = buildPreparedModules input.directives preparedModules setup.updatedProjection.metadata demands input.mainModule input.projection input.devMode setup.preparedSourceHashes
+      prepared = buildPreparedModules input.directives preparedModules finalProjection.metadata demands input.mainModule input.projection input.devMode setup.preparedSourceHashes
       proof = input.old
         { snapshot = input.current
         , sources = map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable input.sourceHashes :: Array _)
@@ -753,12 +727,14 @@ finalizeStructuralRelease input demands setup pool oldPayloads oldBodyReads curR
         , index = updatedIndexEntries
         , bodyReads = Set.toUnfoldable combinedBodyReads
         , liveDecls = setup.encodedLiveDecls
+        , postMonoLiveDecls = map DemandCheck.encodeIdentMap postCheck.mbPostLiveMap
+        , postMonoEntryRoots = map DemandCheck.encodeIdentMap postCheck.mbPostRootMap
         }
     pure $ Just
-      { prepared, devMode: input.devMode, sourceHashes: input.sourceHashes, sourceModules: setup.updatedProjection.modules, sourceInterfaces: setup.updatedProjection.interfaces
+      { prepared, devMode: input.devMode, sourceHashes: input.sourceHashes, sourceModules: finalProjection.modules, sourceInterfaces: finalProjection.interfaces
       , compactSourceDelta: Just setup.changedName
       , mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: combinedBodyReads, rawSpecs: Map.empty, missedSpecs: Map.empty }
       , reusable: Set.difference (Map.keys input.sourceHashes) affected.affectedSet
       , proof: Just proof, metadataDemandKeys: Just demands, metadataCoverage: input.coverage
-      , metadataProjection: Just setup.updatedProjection, projectionDirty: true, projectionDelta: Just setup.projDelta, updatedPayloads: affected.updatedPayloads, materialize: Just materialize, liveDecls: setup.mbLiveMap, entryRoots: setup.mbOldEntryRoots, postMonoLiveDecls: Nothing, postMonoEntryRoots: Nothing
+      , metadataProjection: Just finalProjection, projectionDirty: true, projectionDelta: Just finalProjDelta, updatedPayloads: affected.updatedPayloads, materialize: Just materialize, liveDecls: setup.mbLiveMap, entryRoots: setup.mbOldEntryRoots, postMonoLiveDecls: postCheck.mbPostLiveMap, postMonoEntryRoots: postCheck.mbPostRootMap
       }

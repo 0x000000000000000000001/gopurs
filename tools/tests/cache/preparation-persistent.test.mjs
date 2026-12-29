@@ -6,12 +6,14 @@ import {
   rmSync,
   writeFileSync,
   readFileSync,
+  readdirSync,
   copyFileSync,
   statSync,
   utimesSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -22,6 +24,7 @@ import * as Map from "../../../output/Data.Map/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as Set from "../../../output/Data.Set/index.js";
+import * as Applicative from "../../../output/Control.Applicative/index.js";
 import * as Aff from "../../../output/Effect.Aff/index.js";
 import * as LookupTable from "../../../output/Gopurs.Cache.LookupTable/index.js";
 import * as Capsule from "../../../output/Gopurs.Driver.Prepare.ProjectionCapsule/index.js";
@@ -35,6 +38,7 @@ import * as Projection from "../../../output/Gopurs.Driver.Prepare.Projection/in
 import * as Wire from "../../../output/Gopurs.Cache.Wire/index.js";
 import * as Manifest from "../../../output/Gopurs.Driver.Manifest/index.js";
 import { emitTypedCorefn } from "../../harness/test-mu.mjs";
+import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const run = (action) =>
@@ -161,7 +165,7 @@ test("first publication has identical proof, payloads and fragment order with on
     const envelope = JSON.parse(bytes.toString("utf8"));
     assert.equal(Wire.hash(envelope.payload), envelope.hash, "the complete proof envelope is valid");
     const proof = JSON.parse(envelope.payload);
-    assert.equal(proof.schema, 8);
+    assert.equal(proof.schema, 9);
     assert.deepEqual(
       proof.modules.map((mod) => mod.name),
       array(initial.sourceModules).map((mod) => mod.name),
@@ -685,7 +689,7 @@ test("projection fragments reject missing, repeated, reordered, and incompatible
   const path = join(directory, "proof.json");
   const original = readFileSync(path, "utf8");
   const proof = JSON.parse(JSON.parse(original).payload);
-  assert.equal(proof.schema, 8);
+  assert.equal(proof.schema, 9);
   assert.equal(proof.projection.length, 3);
   const first = join(directory, proof.projection[0] + ".json");
   const fragment = readFileSync(first, "utf8");
@@ -851,7 +855,7 @@ test("projection capsules are proof-anchored, retain exact metadata and survive 
   first.prepared.metadataDemands.value0(keysOf(["Leaf.value", "Known.absent"]))();
   await f.publish(first);
   const primed = readState(f);
-  assert.equal(primed.schema, 8);
+  assert.equal(primed.schema, 9);
   assert.equal(primed.capsule.length, primed.projection.length);
   assert.equal(new globalThis.Set(primed.capsule).size, primed.capsule.length);
   const complete = await f.full();
@@ -1228,3 +1232,282 @@ for (const devMode of [false, true])
     assert(recovered.materialize instanceof Just);
     await oracle(recovered, await f.full());
   });
+
+test("Release --main with post-mono Purlog pruning keeps structural entry edits (including back-edge callbacks) on compact preparation and falls back soundly", async (t) => {
+  const polyMod = `module Poly (ignore, applyCb) where
+ignore :: forall a. a -> Int
+ignore _ = 42
+applyCb :: forall a b. (a -> b) -> a -> b
+applyCb f x = f x
+`;
+  const unusedMod = `module Unused (deadExport) where
+deadExport :: Int
+deadExport = 999
+`;
+  const leafMod = `module Leaf (usedVal, unusedExport) where
+import Poly (ignore)
+usedVal :: Int
+usedVal = ignore 1
+unusedExport :: Int
+unusedExport = 7
+`;
+  const mainWith = (extra = "", body = "applyCb localCb usedVal") => `module Main where
+import Leaf (usedVal)
+import Poly (applyCb)
+localCb :: Int -> Int
+localCb n = n
+main :: Int
+main = ${body}
+${extra}`;
+  const f = setup(t, { Poly: polyMod, Unused: unusedMod, Leaf: leafMod, Main: mainWith() }, false);
+  const declDce = new Just({
+    mainModule: "Main",
+    planFfi: () => Applicative.pure(Aff.applicativeAff)([]),
+  });
+  const fullPruned = () =>
+    run(
+      Prepare.prepareModulesWithOptionsForProfile(false)(declDce)(Nothing.value)(f.output)(f.session.count)(2)(
+        new Just("Main"),
+      )(Map.empty),
+    );
+  const candidatePruned = (jobs = 2) =>
+    run(
+      Persistent.preparePersistentWithResidentForProfile(false)(declDce)(Nothing.value)(Nothing.value)(f.session)(jobs)(
+        new Just("Main"),
+      )(Map.empty),
+    );
+
+  f.compile({});
+  const initial = await fullPruned();
+  assert(initial.postMonoLiveDecls instanceof Just, "polymorphic --main build runs post-mono Purlog pruning");
+  assert(initial.postMonoEntryRoots instanceof Just);
+  await f.publish(initial, 2);
+
+  // Appending an unused exported top-level binding to Main must stay on the
+  // projected fast path and match full preparation byte-for-byte.
+  f.compile({ Main: mainWith("benchMarker :: Int\nbenchMarker = 1\n") });
+  const struct1 = await candidatePruned(2);
+  assert(struct1.materialize instanceof Just, "unused exported decl in --main stays on compact structural path");
+  assert(struct1.postMonoLiveDecls instanceof Just, "compact structural path preserves postMonoLiveDecls");
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(struct1.reusable).sort(), ["Leaf", "Poly", "Unused"]);
+  await oracle(struct1, await fullPruned());
+  await f.publish(struct1, 2);
+
+  // Back-to-back unused exported decl edit stays on the compact projected path.
+  f.compile({
+    Main: mainWith('benchMarker :: Int\nbenchMarker = 1\nbenchMarker2 :: String\nbenchMarker2 = "ok"\n'),
+  });
+  const struct2 = await candidatePruned(2);
+  assert(struct2.materialize instanceof Just, "second consecutive unused export stays on compact structural path");
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(struct2.reusable).sort(), ["Leaf", "Poly", "Unused"]);
+  await oracle(struct2, await fullPruned());
+  await f.publish(struct2, 2);
+
+  // Soundness: introducing a brand-new polymorphic specialization (Case 4B
+  // under post-mono pruning) must fall back to full preparation cleanly.
+  f.compile({
+    Main: `module Main where
+import Leaf (usedVal)
+import Poly (applyCb, ignore)
+localCb :: Int -> Int
+localCb n = n
+main :: Int
+main = applyCb localCb (ignore "new-spec")
+`,
+  });
+  const fallbackSpec = await candidatePruned(2);
+  assert(fallbackSpec.materialize instanceof Nothing, "new specialization under post-mono pruning falls back");
+  assert.deepEqual(
+    array(fallbackSpec.prepared.modules).map(wire),
+    array((await fullPruned()).prepared.modules).map(wire),
+  );
+  await f.publish(fallbackSpec, 2);
+
+  // Soundness: newly calling a previously-pruned external declaration must
+  // also fall back and match full preparation byte-for-byte.
+  f.compile({
+    Main: `module Main where
+import Leaf (unusedExport, usedVal)
+import Poly (applyCb)
+localCb :: Int -> Int
+localCb n = n
+main :: Int
+main = applyCb localCb unusedExport
+`,
+  });
+  const fallbackRevived = await candidatePruned(2);
+  assert(fallbackRevived.materialize instanceof Nothing, "reviving a pruned external decl falls back");
+  assert.deepEqual(
+    array(fallbackRevived.prepared.modules).map(wire),
+    array((await fullPruned()).prepared.modules).map(wire),
+  );
+});
+
+test("CLI --release --main early-cutoff preserves zero downstream re-optimization on compact path and full-prepare fallback with identical Go output and runtime", async (t) => {
+  const workspace = createWorkspace();
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  const srcRoot = join(workspace, "fixture-src");
+  mkdirSync(srcRoot, { recursive: true });
+  const mainSource = (extra = "") => `module Main where
+
+import Prelude
+import Effect (Effect)
+import Effect.Console (log)
+import PolyHelper (applyTwice, pickFirst)
+import UtilWorker (computeScore)
+
+localBump :: Int -> Int
+localBump n = n + 1
+
+main :: Effect Unit
+main = do
+  let a = computeScore 10
+  let b = applyTwice localBump a
+  let c = pickFirst b "ignored"
+  log (show c)
+${extra}`;
+  const polyHelper = `module PolyHelper (applyTwice, pickFirst, deadPoly) where
+
+applyTwice :: forall a. (a -> a) -> a -> a
+applyTwice f x = f (f x)
+
+pickFirst :: forall a b. a -> b -> a
+pickFirst x _ = x
+
+deadPoly :: forall a. a -> a
+deadPoly x = x
+`;
+  const utilWorker = `module UtilWorker (computeScore, unusedWorker) where
+
+import Prelude
+import PolyHelper (pickFirst)
+
+computeScore :: Int -> Int
+computeScore n = pickFirst (n * 3 + 5) 0
+
+unusedWorker :: Int -> Int
+unusedWorker x = x + 100
+`;
+  writeFileSync(join(srcRoot, "Main.purs"), mainSource());
+  const fixture = prepareFixture(root, workspace, join(srcRoot, "Main.purs"), 0, corePackages(root));
+  const dir = fixture.directory;
+  const output = join(dir, "output");
+  writeFileSync(join(dir, "src", "PolyHelper.purs"), polyHelper);
+  writeFileSync(join(dir, "src", "UtilWorker.purs"), utilWorker);
+
+  const env = {
+    ...process.env,
+    GOWORK: "off",
+    GOPURS_JS: "1",
+    GOPURS_DAEMON: "0",
+    GOPURS_BUILD_MANIFEST: "1",
+    GOPURS_GO_PACKAGES: "0",
+    GOPURS_PREPARE_JOBS: "2",
+    GOPURS_PBO_JOBS: "2",
+    GOPURS_EMIT_JOBS: "2",
+    GOPURS_VERBOSE: "1",
+    PATH: join(root, "node_modules/.bin") + delimiter + process.env.PATH,
+  };
+  for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_FORCE_BUILD", "GOPURS_COMPILER_SNAPSHOT", "PPROF"])
+    delete env[key];
+
+  const compiler = join(root, "bin/gopurs");
+  const runCompile = (extraArgs = [], extraEnv = {}) => {
+    const res = spawnSync(compiler, ["--release", "--main", "Main", ...extraArgs], {
+      cwd: dir,
+      env: { ...env, ...extraEnv },
+      encoding: "utf8",
+      timeout: 120000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    assert.ifError(res.error);
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    return res;
+  };
+  const hashGoTree = (outDir) => {
+    const files = {};
+    const visit = (cur, prefix = "") => {
+      for (const entry of readdirSync(cur, { withFileTypes: true })) {
+        if (entry.name.startsWith(".")) continue;
+        const p = join(cur, entry.name);
+        const rel = prefix + entry.name;
+        if (entry.isDirectory()) visit(p, rel + "/");
+        else if (rel.endsWith(".go") || rel.endsWith(".s")) {
+          files[rel] = createHash("sha256").update(readFileSync(p)).digest("hex");
+        }
+      }
+    };
+    visit(outDir);
+    return files;
+  };
+  const buildAndRunGo = (outDir, binName) => {
+    const bin = join(workspace, binName);
+    const b = spawnSync("go", ["build", "-trimpath", "-o", bin, "./Main/main/main.go"], {
+      cwd: outDir,
+      env,
+      encoding: "utf8",
+      timeout: 120000,
+    });
+    assert.ifError(b.error);
+    assert.equal(b.status, 0, `${b.stdout}\n${b.stderr}`);
+    const r = spawnSync(bin, [], { cwd: outDir, env, encoding: "utf8", timeout: 30000 });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    return r.stdout.trim();
+  };
+
+  // 1. Cold --release --main Main build (must exercise post-mono tree-shake).
+  emitTypedCorefn(root, dir, env, { fetch: true });
+  const cold = runCompile();
+  assert.match(cold.stderr, /post-mono tree-shake \(purlog\):/, "cold build exercises post-mono Purlog pruning");
+  const coldOut = buildAndRunGo(output, "app-cold");
+  assert.equal(coldOut, "37");
+
+  // 2. Append unused exported binding to Main.purs -> must hit compact projected
+  //    fast path with zero tree-shake/post-mono rerun and only 1 optimized module.
+  writeFileSync(join(dir, "src", "Main.purs"), mainSource("\nbenchMarker :: Int\nbenchMarker = 1\n"));
+  emitTypedCorefn(root, dir, env, { fetch: false });
+  const incCompact = runCompile();
+  assert.match(incCompact.stderr, /compact preparation: \d+ modules proven reusable/, "hits compact projected path");
+  assert.doesNotMatch(incCompact.stderr, /tree-shake \(purlog\):/, "skips full pre-mono tree-shake");
+  assert.doesNotMatch(incCompact.stderr, /post-mono tree-shake \(purlog\):/, "skips full post-mono tree-shake");
+  const compactStats = incCompact.stderr.match(
+    /module cache: optimized=(\d+), reused=(\d+), emitted=(\d+), restored=(\d+)/,
+  );
+  assert(compactStats, `expected module cache stats in stderr:\n${incCompact.stderr}`);
+  assert.equal(Number(compactStats[1]), 1, "only Main is re-optimized on compact structural path");
+  assert(Number(compactStats[2]) > 0, "all unchanged downstream modules are reused");
+  assert(
+    Number(compactStats[3]) <= 1,
+    "at most Main is re-emitted on compact structural path (0 with PBO early-cutoff)",
+  );
+  const compactGo = hashGoTree(output);
+  assert.equal(buildAndRunGo(output, "app-compact"), "37");
+
+  // 3. Delete preparation proof to force FULL prepare fallback on another
+  //    unused export edit -> unchanged downstream modules must STILL keep cache hits!
+  rmSync(join(output, ".gopurs-cache", "preparation-literals-v1", "proof.json"));
+  writeFileSync(
+    join(dir, "src", "Main.purs"),
+    mainSource("\nbenchMarker :: Int\nbenchMarker = 1\nbenchMarker2 :: Int\nbenchMarker2 = 2\n"),
+  );
+  emitTypedCorefn(root, dir, env, { fetch: false });
+  const incFallback = runCompile();
+  assert.match(incFallback.stderr, /post-mono tree-shake \(purlog\):/, "full prepare fallback ran");
+  const fallbackStats = incFallback.stderr.match(
+    /module cache: optimized=(\d+), reused=(\d+), emitted=(\d+), restored=(\d+)/,
+  );
+  assert(fallbackStats, `expected module cache stats in stderr:\n${incFallback.stderr}`);
+  assert.equal(Number(fallbackStats[1]), 1, "only Main is re-optimized even on full prepare fallback");
+  assert.equal(Number(fallbackStats[2]), Number(compactStats[2]), "all non-Main modules keep PBO cache hits");
+  assert(Number(fallbackStats[3]) <= 1, "at most Main is re-emitted even on full prepare fallback");
+  assert.equal(Number(fallbackStats[4]), Number(compactStats[4]), "all non-Main modules keep Go emit cache hits");
+  const fallbackGo = hashGoTree(output);
+  assert.equal(buildAndRunGo(output, "app-fallback"), "37");
+
+  // 4. Verify byte-identical Go output against a fresh --force build.
+  runCompile(["--force"]);
+  const freshGo = hashGoTree(output);
+  assert.deepEqual(fallbackGo, freshGo, "incremental fallback Go output is byte-identical to fresh --force build");
+  assert.deepEqual(compactGo, freshGo, "compact projected Go output is byte-identical to fresh --force build");
+});

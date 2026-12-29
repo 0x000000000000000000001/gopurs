@@ -48,7 +48,6 @@ import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
 type DeclDceConfig =
   { mainModule :: String
   , planFfi :: Array SourceModule -> Aff (Array FrozenFFI)
-  , usePurlog :: Boolean
   }
 
 type PreparedModules =
@@ -141,12 +140,11 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
         ffiTexts <- Array.catMaybes <$> traverse (\entry ->
           if entry.found then hush <$> attempt (FS.readTextFile UTF8 entry.file) else pure Nothing) frozen
         shaken <- Metrics.measureVerbose "tree-shake declarations" \_ ->
-          TreeShake.pruneModulesParallelWith dce.usePurlog (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
+          TreeShake.pruneModulesParallel (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
         let
-          engineLabel = if dce.usePurlog then "purlog" else "legacy-bfs"
           extCount = foldl (\n s -> n + Set.size s) 0 (Map.values shaken.entryRoots)
         liftEffect $ Metrics.logVerbose
-          ("[gopurs] tree-shake (" <> engineLabel <> "): kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls
+          ("[gopurs] tree-shake (purlog): kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls
             <> " declarations, exports " <> show shaken.keptExports <> "/" <> show shaken.totalExports
             <> " (extDemanded " <> show extCount <> ") for --main " <> dce.mainModule)
         pure
@@ -188,9 +186,9 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
       transitiveBodyReads <- liftEffect (Ref.read transitiveReads)
       let monoFull = monoBase { bodyReads = Set.union monoBase.bodyReads transitiveBodyReads }
       case declDce of
-        Just dce | dce.usePurlog && not (Map.isEmpty monoBase.instantiations) -> do
+        Just dce | not (Map.isEmpty monoBase.instantiations) -> do
           postShaken <- Metrics.measureVerbose "post-mono tree-shake" \_ ->
-            TreeShake.pruneModulesParallelWith true (runPreparationJobs jobs) dce.mainModule ffiTexts rewritten
+            TreeShake.pruneModulesParallel (runPreparationJobs jobs) dce.mainModule ffiTexts rewritten
           let postExtCount = foldl (\n s -> n + Set.size s) 0 (Map.values postShaken.entryRoots)
           liftEffect $ Metrics.logVerbose
             ("[gopurs] post-mono tree-shake (purlog): kept " <> show postShaken.keptDecls <> "/" <> show postShaken.totalDecls
@@ -224,15 +222,17 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
         && Map.keys hashes == Set.fromFoldable (map (\(Module m) -> unwrap m.name) sourceModules) -> pure hashes
       _ -> Map.fromFoldable <$> traverse (sourceFileHash input) (Array.fromFoldable sourceModules)
     let
-      usePurlogHash = case declDce of
-        Just dce -> dce.usePurlog
-        Nothing -> false
       preparedSourceHashes = case liveDecls, entryRoots of
-        Just live, Just roots | usePurlogHash -> TreeShake.prunedSourceHashesWithExports live roots rawSourceHashes
-        Just live, _ -> TreeShake.prunedSourceHashes live rawSourceHashes
+        Just live, Just roots -> TreeShake.prunedSourceHashesWithExports live roots rawSourceHashes
         _, _ -> rawSourceHashes
+      -- Project exportedGlobalTypes from pruned/narrowed activeModules when
+      -- declaration DCE is active so dead or unreferenced exports never churn
+      -- the shared metadata fingerprint across unrelated cached modules.
+      exportedTypesModules = case declDce of
+        Just _ -> Array.fromFoldable activeModules
+        Nothing -> sourceModules
     let prepared =
-          { directives, modules, metadata, exportedGlobalTypes: Just (buildExportedGlobalTypes sourceModules), metadataUnchanged: false, metadataDemands: Nothing, mainModules: selectMainModules mainModule sourceModules
+          { directives, modules, metadata, exportedGlobalTypes: Just (buildExportedGlobalTypes exportedTypesModules), metadataUnchanged: false, metadataDemands: Nothing, mainModules: selectMainModules mainModule sourceModules
           , sources, frozenFfi
           , devMode, sourceHashes: preparedSourceHashes
           }

@@ -7,6 +7,10 @@ module Gopurs.Analysis.PurlogDemand
   , extractModuleFacts
   , solveGopursDemand
   , solveLocalLiveDecls
+  , solveLocalLiveDeclsFromEntry
+  , externalRefsFromEntry
+  , moduleExternalRefs
+  , rootExternalRefsFromEntry
   , filterModuleDeclsWithExports
   ) where
 
@@ -53,6 +57,7 @@ import Purlog.Demand
 type ModuleFactEntry =
   { modName :: String
   , facts :: ModuleFacts
+  , declOnlyRefs :: Map String (Array DeclRef)
   , declNames :: Set String
   , reExportNames :: Set String
   , declCount :: Int
@@ -123,6 +128,7 @@ extractModuleFacts (Module m) =
         , foreignNames
         , declRefs: declRefsWithReExports
         }
+    , declOnlyRefs: built.refs
     , declNames
     , reExportNames
     , declCount: built.declCount
@@ -244,17 +250,16 @@ collectExprRefs selfMod localNames = goAcc
         foldl collectBinder (st { acc = acc' }) bs
 
 -- | Solve whole-program reachability and cross-module export demand using
--- | `Purlog.Demand.solveDemand`, then filter module declarations (and
--- | optionally narrow `exports` to externally demanded declarations).
+-- | `Purlog.Demand.solveDemand`, then filter module declarations and narrow
+-- | `exports` to externally demanded declarations.
 solveGopursDemand
-  :: Boolean
-  -> String
+  :: String
   -> Array String
   -> List (Module Ann)
   -> Array (Module Ann)
   -> Array ModuleFactEntry
   -> DemandPruneSummary
-solveGopursDemand narrowExports mainModule ffiTexts modules modArray entries =
+solveGopursDemand mainModule ffiTexts modules modArray entries =
   let
     entryByMod = Map.fromFoldable (map (\e -> Tuple e.modName e) entries)
     totalDecls = foldl (\n e -> n + e.declCount) 0 entries
@@ -290,8 +295,7 @@ solveGopursDemand narrowExports mainModule ffiTexts modules modArray entries =
         live = fromMaybe Set.empty (Map.lookup name liveByModule)
         ext = fromMaybe Set.empty (Map.lookup name entryRoots)
       in
-        if narrowExports then filterModuleDeclsWithExports live ext mod
-        else filterModuleDeclsKeepLiveExports live mod
+        filterModuleDeclsWithExports live ext mod
     prunedModules = map pruneOne modules
     keptDecls = foldl (\n s -> n + Set.size s) 0 (Map.values liveByModule)
     totalExports = foldl (\n (Module m) -> n + Array.length m.exports) 0 modules
@@ -311,9 +315,11 @@ solveGopursDemand narrowExports mainModule ffiTexts modules modArray entries =
 -- | from its cross-module `entryRoots`, matching `extractModuleFacts`'s
 -- | lexical shadowing and mutual-recursion semantics.
 solveLocalLiveDecls :: Set String -> Module Ann -> Set String
-solveLocalLiveDecls roots mod =
+solveLocalLiveDecls roots mod = solveLocalLiveDeclsFromEntry roots (extractModuleFacts mod)
+
+solveLocalLiveDeclsFromEntry :: Set String -> ModuleFactEntry -> Set String
+solveLocalLiveDeclsFromEntry roots entry =
   let
-    entry = extractModuleFacts mod
     localRoots = Array.mapMaybe
       (\nm -> if Set.member nm entry.declNames then Just { mod: entry.modName, ident: nm } else Nothing)
       (Set.toUnfoldable roots :: Array String)
@@ -335,6 +341,32 @@ solveLocalLiveDecls roots mod =
           (fromMaybe Set.empty (Map.lookup entry.modName demand.reachableDeclsByMod))
           entry.declNames
 
+-- | Collect sorted external "Mod.ident" references reachable from a set of
+-- | live declarations using pre-extracted module facts.
+externalRefsFromEntry :: Set String -> ModuleFactEntry -> Array String
+externalRefsFromEntry liveIdents entry =
+  Set.toUnfoldable $ foldl addIdent Set.empty (Set.toUnfoldable liveIdents :: Array String)
+  where
+  addIdent acc ident = case Map.lookup ident entry.declOnlyRefs of
+    Nothing -> acc
+    Just refs -> foldl
+      (\s ref -> if ref.mod /= entry.modName then Set.insert (ref.mod <> "." <> ref.ident) s else s)
+      acc
+      refs
+
+moduleExternalRefs :: Set String -> Module Ann -> Array String
+moduleExternalRefs liveIdents mod = externalRefsFromEntry liveIdents (extractModuleFacts mod)
+
+-- | Compute sorted external references reachable from each individual root
+-- | declaration in a single module, reusing one `extractModuleFacts` pass.
+rootExternalRefsFromEntry :: Set String -> ModuleFactEntry -> Array { name :: String, idents :: Array String }
+rootExternalRefsFromEntry roots entry =
+  map
+    (\root ->
+      let liveR = solveLocalLiveDeclsFromEntry (Set.singleton root) entry
+      in { name: root, idents: externalRefsFromEntry liveR entry })
+    (Set.toUnfoldable roots :: Array String)
+
 -- | Filter declarations to `live` and narrow `exports` to `extDemanded`
 -- | (preserving foreigns and untyped live bindings so PBO `untypedPrivateGlobals`
 -- | does not force unexpected inlining on untyped locals).
@@ -352,19 +384,6 @@ filterModuleDeclsWithExports live ext (Module m) =
         in Set.member nm ext
           || Map.member ident m.foreign
           || Set.member nm untypedNames)
-      m.exports
-  in
-    Module (m { decls = decls', exports = keptExports })
-
-filterModuleDeclsKeepLiveExports :: Set String -> Module Ann -> Module Ann
-filterModuleDeclsKeepLiveExports live (Module m) =
-  let
-    keepBind = case _ of
-      NonRec (Binding _ ident _) -> Set.member (unwrap ident) live
-      Rec bs -> Array.any (\(Binding _ ident _) -> Set.member (unwrap ident) live) bs
-    decls' = Array.filter keepBind m.decls
-    keptExports = Array.filter
-      (\ident -> Set.member (unwrap ident) live || Map.member ident m.foreign)
       m.exports
   in
     Module (m { decls = decls', exports = keptExports })
