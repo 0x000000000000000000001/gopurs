@@ -1,10 +1,15 @@
 module Gopurs.Driver.TreeShake
   ( TreeShakeResult
   , pruneModules
+  , pruneModulesWith
   , pruneModulesParallel
+  , pruneModulesParallelWith
   , filterModuleDecls
+  , filterModuleDeclsWithExports
   , prunedSourceHashes
+  , prunedSourceHashesWithExports
   , localLiveDecls
+  , localLiveDeclsWith
   , moduleExternalRefs
   ) where
 
@@ -25,6 +30,7 @@ import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff)
+import Gopurs.Analysis.PurlogDemand as PurlogDemand
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Ast.GoAst (sanitizeName)
 import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Literal(..), Module(..), Prop(..), Qualified(..), ReExport(..))
@@ -41,6 +47,8 @@ type TreeShakeResult =
   , entryRoots :: Map String (Set String)
   , totalDecls :: Int
   , keptDecls :: Int
+  , totalExports :: Int
+  , keptExports :: Int
   }
 
 type ModuleGraph =
@@ -84,25 +92,64 @@ reservedRoots =
 -- | monomorphization, PBO, and Go codegen. Handwritten FFI Go sources are
 -- | scanned for Get_/Call_ references so cross-language roots stay live.
 pruneModules :: String -> Array String -> List (Module Ann) -> TreeShakeResult
-pruneModules mainModule ffiTexts modules =
+pruneModules = pruneModulesWith true
+
+pruneModulesWith :: Boolean -> String -> Array String -> List (Module Ann) -> TreeShakeResult
+pruneModulesWith usePurlog mainModule ffiTexts modules =
   let
     modArray = Array.fromFoldable modules
-    modGraphs = map buildModuleGraph modArray
   in
-    finishPrune mainModule ffiTexts modules modArray modGraphs
+    if usePurlog then
+      let
+        entries = map PurlogDemand.extractModuleFacts modArray
+        res = PurlogDemand.solveGopursDemand true mainModule ffiTexts modules modArray entries
+      in
+        { modules: res.modules
+        , liveByModule: res.liveByModule
+        , entryRoots: res.entryRoots
+        , totalDecls: res.totalDecls
+        , keptDecls: res.keptDecls
+        , totalExports: res.totalExports
+        , keptExports: res.keptExports
+        }
+    else
+      let modGraphs = map buildModuleGraph modArray
+      in finishPrune mainModule ffiTexts modules modArray modGraphs
 
 -- | Parallel version that extracts per-module declaration dependency graphs
--- | across the preparation worker pool before running the compact BFS.
+-- | across the preparation worker pool before running the solver.
 pruneModulesParallel
   :: (forall a. Array (Unit -> a) -> Aff (Array a))
   -> String
   -> Array String
   -> List (Module Ann)
   -> Aff TreeShakeResult
-pruneModulesParallel runJobs mainModule ffiTexts modules = do
+pruneModulesParallel = pruneModulesParallelWith true
+
+pruneModulesParallelWith
+  :: Boolean
+  -> (forall a. Array (Unit -> a) -> Aff (Array a))
+  -> String
+  -> Array String
+  -> List (Module Ann)
+  -> Aff TreeShakeResult
+pruneModulesParallelWith usePurlog runJobs mainModule ffiTexts modules = do
   let modArray = Array.fromFoldable modules
-  modGraphs <- runJobs (map (\mod _ -> buildModuleGraph mod) modArray)
-  pure (finishPrune mainModule ffiTexts modules modArray modGraphs)
+  if usePurlog then do
+    entries <- runJobs (map (\mod _ -> PurlogDemand.extractModuleFacts mod) modArray)
+    let res = PurlogDemand.solveGopursDemand true mainModule ffiTexts modules modArray entries
+    pure
+      { modules: res.modules
+      , liveByModule: res.liveByModule
+      , entryRoots: res.entryRoots
+      , totalDecls: res.totalDecls
+      , keptDecls: res.keptDecls
+      , totalExports: res.totalExports
+      , keptExports: res.keptExports
+      }
+  else do
+    modGraphs <- runJobs (map (\mod _ -> buildModuleGraph mod) modArray)
+    pure (finishPrune mainModule ffiTexts modules modArray modGraphs)
 
 finishPrune :: String -> Array String -> List (Module Ann) -> Array (Module Ann) -> Array ModuleGraph -> TreeShakeResult
 finishPrune mainModule ffiTexts modules modArray modGraphs =
@@ -134,12 +181,16 @@ finishPrune mainModule ffiTexts modules modArray modGraphs =
         in filterModuleDecls kept mod)
       modules
     keptDecls = foldl (\n s -> n + Set.size s) 0 (Map.values liveByModule)
+    totalExports = foldl (\n (Module m) -> n + Array.length m.exports) 0 modules
+    keptExports = foldl (\n (Module m) -> n + Array.length m.exports) 0 prunedModules
   in
     { modules: prunedModules
     , liveByModule
     , entryRoots
     , totalDecls: indexed.totalDecls
     , keptDecls
+    , totalExports
+    , keptExports
     }
 
 addModIdent :: Map String (Set String) -> String -> String -> Map String (Set String)
@@ -168,6 +219,9 @@ filterModuleDecls kept (Module m) =
   in
     Module (m { decls = decls', exports = keptExports })
 
+filterModuleDeclsWithExports :: Set String -> Set String -> Module Ann -> Module Ann
+filterModuleDeclsWithExports = PurlogDemand.filterModuleDeclsWithExports
+
 -- | Mix the sorted kept declaration set into each module's dev sourceHash so
 -- | ModuleCache stays sound if a root edit makes previously-dead bindings live.
 prunedSourceHashes :: Map String (Set String) -> Map String String -> Map String String
@@ -179,6 +233,21 @@ prunedSourceHashes liveByModule rawHashes =
         names = Set.toUnfoldable kept :: Array String
       in
         Wire.hash (rawHash <> "\x00dce-v1\x00" <> String.joinWith "," names))
+    rawHashes
+
+-- | Mix both live declarations and externally demanded exports into each
+-- | module's sourceHash when Purlog export narrowing is active.
+prunedSourceHashesWithExports :: Map String (Set String) -> Map String (Set String) -> Map String String -> Map String String
+prunedSourceHashesWithExports liveByModule entryRoots rawHashes =
+  mapWithIndex
+    (\name rawHash ->
+      let
+        kept = fromMaybe Set.empty (Map.lookup name liveByModule)
+        ext = fromMaybe Set.empty (Map.lookup name entryRoots)
+        liveNames = Set.toUnfoldable kept :: Array String
+        extNames = Set.toUnfoldable ext :: Array String
+      in
+        Wire.hash (rawHash <> "\x00dce-purlog-v1\x00" <> String.joinWith "," liveNames <> "\x00" <> String.joinWith "," extNames))
     rawHashes
 
 -- | Extract a module's top-level declaration dependency graph in one pass.
@@ -357,17 +426,22 @@ bfsGraph idx = go
 -- | Compute the exact set of locally live declarations inside a single module
 -- | given its cross-module entry roots from a prior full pruneModules pass.
 localLiveDecls :: Set String -> Module Ann -> Set String
-localLiveDecls roots mod =
-  let
-    mg = buildModuleGraph mod
-    idx = { modules: Map.singleton mg.modName mg, totalDecls: mg.declCount }
-    seeds = foldl
-      (\acc ident -> if Map.member ident mg.refs then TCons mg.modName ident acc else acc)
-      TNil
-      (Set.toUnfoldable roots :: Array String)
-    { liveByModule } = bfsGraph idx Map.empty Map.empty Map.empty seeds
-  in
-    fromMaybe Set.empty (Map.lookup mg.modName liveByModule)
+localLiveDecls = localLiveDeclsWith false
+
+localLiveDeclsWith :: Boolean -> Set String -> Module Ann -> Set String
+localLiveDeclsWith usePurlog roots mod =
+  if usePurlog then PurlogDemand.solveLocalLiveDecls roots mod
+  else
+    let
+      mg = buildModuleGraph mod
+      idx = { modules: Map.singleton mg.modName mg, totalDecls: mg.declCount }
+      seeds = foldl
+        (\acc ident -> if Map.member ident mg.refs then TCons mg.modName ident acc else acc)
+        TNil
+        (Set.toUnfoldable roots :: Array String)
+      { liveByModule } = bfsGraph idx Map.empty Map.empty Map.empty seeds
+    in
+      fromMaybe Set.empty (Map.lookup mg.modName liveByModule)
 
 -- | Collect sorted external "Mod.ident" references reachable from the live
 -- | declarations of a single module.

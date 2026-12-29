@@ -34,6 +34,7 @@ type CompilerConfig =
   , goPackages :: Boolean
   , buildManifest :: Boolean
   , noPrune :: Boolean
+  , noPurlog :: Boolean
   , emitPprof :: Boolean
   , sources :: Array String
   , spagoMode :: Boolean
@@ -117,6 +118,7 @@ readConfigFromArgs argv = do
   goPackages <- MuHost.lookupEnv "GOPURS_GO_PACKAGES"
   buildManifest <- MuHost.lookupEnv "GOPURS_BUILD_MANIFEST"
   noPrune <- MuHost.lookupEnv "GOPURS_NO_PRUNE"
+  noPurlog <- MuHost.lookupEnv "GOPURS_NO_PURLOG"
   emitPprof <- MuHost.lookupEnv "GOPURS_EMIT_PPROF"
   verboseEnv <- MuHost.lookupEnv "GOPURS_VERBOSE"
   quietEnv <- MuHost.lookupEnv "GOPURS_QUIET"
@@ -150,6 +152,7 @@ readConfigFromArgs argv = do
     , goPackages: goPackages == Just "1"
     , buildManifest: buildManifest == Just "1"
     , noPrune: noPrune == Just "1"
+    , noPurlog: noPurlog == Just "1"
     , emitPprof: emitPprof == Just "1"
     , sources
     , spagoMode

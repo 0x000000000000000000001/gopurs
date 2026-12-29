@@ -25,6 +25,7 @@
             "node-process",
             "parallel",
             "prelude",
+            "purlog",
             "purwgsl-kernel",
             "strings",
             "tailrec"
@@ -90,6 +91,7 @@
             "prelude",
             "profunctor",
             "profunctor-lenses",
+            "purlog",
             "purwgsl-kernel",
             "record",
             "refs",
@@ -766,6 +768,9 @@
       },
       "mu": {
         "path": "../../mu-gopurs"
+      },
+      "purlog": {
+        "path": "../../purlog"
       },
       "purwgsl-kernel": {
         "git": "https://github.com/0x000000000000000000001/purwgsl.git",
@@ -1652,6 +1657,22 @@
         "record",
         "transformers",
         "tuples"
+      ]
+    },
+    "purlog": {
+      "type": "local",
+      "path": "../../purlog",
+      "dependencies": [
+        "arrays",
+        "foldable-traversable",
+        "integers",
+        "maybe",
+        "ordered-collections",
+        "partial",
+        "prelude",
+        "st",
+        "tuples",
+        "unsafe-coerce"
       ]
     },
     "purwgsl-kernel": {

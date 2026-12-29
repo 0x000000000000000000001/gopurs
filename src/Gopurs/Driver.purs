@@ -268,7 +268,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
       liftEffect (Ref.write Map.empty backends)
       liftEffect $ Metrics.logSummary ("[gopurs] cache miss: " <> session.reason)
       cached <- liftEffect (Ref.read cacheRef)
-      let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session }) config.mainModule else Nothing
+      let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session, usePurlog: not config.noPurlog }) config.mainModule else Nothing
       let
         loadMemoryFull :: MemoryTast -> Aff PreparedCache
         loadMemoryFull mem = do

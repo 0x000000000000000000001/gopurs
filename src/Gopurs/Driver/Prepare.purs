@@ -48,6 +48,7 @@ import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
 type DeclDceConfig =
   { mainModule :: String
   , planFfi :: Array SourceModule -> Aff (Array FrozenFFI)
+  , usePurlog :: Boolean
   }
 
 type PreparedModules =
@@ -91,6 +92,8 @@ type PreparedCache =
   , materialize :: Maybe (String -> Aff (Maybe (Module Ann)))
   , liveDecls :: Maybe (Map.Map String (Set String))
   , entryRoots :: Maybe (Map.Map String (Set String))
+  , postMonoLiveDecls :: Maybe (Map.Map String (Set String))
+  , postMonoEntryRoots :: Maybe (Map.Map String (Set String))
   }
 
 sourceFileHash :: String -> Module Ann -> Aff (Tuple String String)
@@ -131,23 +134,30 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
       modulesWithClasses = map addClassDataDeclarations sortedModules
     metadata <- Metrics.measureVerbose "source metadata" \_ -> sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
 
-    { activeModules, frozenFfi, liveDecls, entryRoots } <- case declDce of
-      Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, liveDecls: Nothing, entryRoots: Nothing }
+    { activeModules, frozenFfi, ffiTexts, liveDecls, entryRoots } <- case declDce of
+      Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, ffiTexts: [], liveDecls: Nothing, entryRoots: Nothing }
       Just dce -> do
         frozen <- Metrics.measureVerbose "freeze FFI" \_ -> dce.planFfi sources
         ffiTexts <- Array.catMaybes <$> traverse (\entry ->
           if entry.found then hush <$> attempt (FS.readTextFile UTF8 entry.file) else pure Nothing) frozen
         shaken <- Metrics.measureVerbose "tree-shake declarations" \_ ->
-          TreeShake.pruneModulesParallel (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
-        liftEffect $ Metrics.logVerbose ("[gopurs] tree-shake: kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls <> " declarations for --main " <> dce.mainModule)
+          TreeShake.pruneModulesParallelWith dce.usePurlog (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
+        let
+          engineLabel = if dce.usePurlog then "purlog" else "legacy-bfs"
+          extCount = foldl (\n s -> n + Set.size s) 0 (Map.values shaken.entryRoots)
+        liftEffect $ Metrics.logVerbose
+          ("[gopurs] tree-shake (" <> engineLabel <> "): kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls
+            <> " declarations, exports " <> show shaken.keptExports <> "/" <> show shaken.totalExports
+            <> " (extDemanded " <> show extCount <> ") for --main " <> dce.mainModule)
         pure
           { activeModules: map addClassDataDeclarations shaken.modules
           , frozenFfi: Just frozen
+          , ffiTexts
           , liveDecls: Just shaken.liveByModule
           , entryRoots: Just shaken.entryRoots
           }
 
-    Tuple mono modules <- if devMode then do
+    { mono, modules, postMonoLiveDecls, postMonoEntryRoots } <- if devMode then do
       -- Keep the same typed modules as the no-specialization path. Class
       -- layouts remain available, without consulting other definitions for
       -- specialization or generating new bindings. PBO normalizes the generic IR.
@@ -157,8 +167,12 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
         else do
           let activeArray = Array.fromFoldable activeModules
           List.fromFoldable <$> runPreparationJobs jobs (map (\mod _ -> invalidateSourceUsageModule mod) activeArray)
-      pure (Tuple { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty, rawSpecs: Map.empty, missedSpecs: Map.empty }
-        invalidated)
+      pure
+        { mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty, rawSpecs: Map.empty, missedSpecs: Map.empty }
+        , modules: invalidated
+        , postMonoLiveDecls: Nothing
+        , postMonoEntryRoots: Nothing
+        }
     else do
       -- The final per-module rewrite joins the same preparation pool as the
       -- transitive rounds, using ordered results over immutable snapshots.
@@ -172,7 +186,29 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
         (LookupTable.completeOrFail metadata.globalTypes)
         activeModules
       transitiveBodyReads <- liftEffect (Ref.read transitiveReads)
-      pure (Tuple (monoBase { bodyReads = Set.union monoBase.bodyReads transitiveBodyReads }) rewritten)
+      let monoFull = monoBase { bodyReads = Set.union monoBase.bodyReads transitiveBodyReads }
+      case declDce of
+        Just dce | dce.usePurlog && not (Map.isEmpty monoBase.instantiations) -> do
+          postShaken <- Metrics.measureVerbose "post-mono tree-shake" \_ ->
+            TreeShake.pruneModulesParallelWith true (runPreparationJobs jobs) dce.mainModule ffiTexts rewritten
+          let postExtCount = foldl (\n s -> n + Set.size s) 0 (Map.values postShaken.entryRoots)
+          liftEffect $ Metrics.logVerbose
+            ("[gopurs] post-mono tree-shake (purlog): kept " <> show postShaken.keptDecls <> "/" <> show postShaken.totalDecls
+              <> " declarations, exports " <> show postShaken.keptExports <> "/" <> show postShaken.totalExports
+              <> " (extDemanded " <> show postExtCount <> ") for --main " <> dce.mainModule)
+          pure
+            { mono: monoFull
+            , modules: postShaken.modules
+            , postMonoLiveDecls: Just postShaken.liveByModule
+            , postMonoEntryRoots: Just postShaken.entryRoots
+            }
+        _ ->
+          pure
+            { mono: monoFull
+            , modules: rewritten
+            , postMonoLiveDecls: Nothing
+            , postMonoEntryRoots: Nothing
+            }
     -- Entry selection is also source-based. Generated bindings do not export
     -- additional mains; an explicit request keeps its original CLI semantics.
     dump <- liftEffect (MuHost.lookupEnv "GOPURS_DUMP_PREPARED")
@@ -187,15 +223,20 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
       Just hashes | Map.size hashes == Array.length sourceModules
         && Map.keys hashes == Set.fromFoldable (map (\(Module m) -> unwrap m.name) sourceModules) -> pure hashes
       _ -> Map.fromFoldable <$> traverse (sourceFileHash input) (Array.fromFoldable sourceModules)
-    let preparedSourceHashes = case liveDecls of
-          Just live -> TreeShake.prunedSourceHashes live rawSourceHashes
-          Nothing -> rawSourceHashes
+    let
+      usePurlogHash = case declDce of
+        Just dce -> dce.usePurlog
+        Nothing -> false
+      preparedSourceHashes = case liveDecls, entryRoots of
+        Just live, Just roots | usePurlogHash -> TreeShake.prunedSourceHashesWithExports live roots rawSourceHashes
+        Just live, _ -> TreeShake.prunedSourceHashes live rawSourceHashes
+        _, _ -> rawSourceHashes
     let prepared =
           { directives, modules, metadata, exportedGlobalTypes: Just (buildExportedGlobalTypes sourceModules), metadataUnchanged: false, metadataDemands: Nothing, mainModules: selectMainModules mainModule sourceModules
           , sources, frozenFfi
           , devMode, sourceHashes: preparedSourceHashes
           }
-    pure { prepared, devMode, sourceHashes: rawSourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, projectionDirty: false, projectionDelta: Nothing, updatedPayloads: Map.empty, materialize: Nothing, liveDecls, entryRoots }
+    pure { prepared, devMode, sourceHashes: rawSourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, projectionDirty: false, projectionDelta: Nothing, updatedPayloads: Map.empty, materialize: Nothing, liveDecls, entryRoots, postMonoLiveDecls, postMonoEntryRoots }
 
 -- Metadata comes from source declarations and typed higher-order uses,
 -- independently of specialization. It never depends on transformed mono bodies.

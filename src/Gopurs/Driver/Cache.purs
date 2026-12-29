@@ -85,7 +85,10 @@ beginRequest config = (request "begin")
       <> (if config.devMode then [ { name: "optimization-profile", value: "dev-v6" } ] else [])
       <> (if config.emitPprof then [ { name: "emit-pprof", value: "1" } ] else [])
       <> (if config.explicitMain && not config.noPrune then case config.mainModule of
-            Just name -> [ { name: "prune-main", value: name }, { name: "prune-decls", value: "v1" } ]
+            Just name ->
+              [ { name: "prune-main", value: name }
+              , { name: "prune-decls", value: if config.noPurlog then "v1" else "purlog-v1" }
+              ]
             Nothing -> []
           else [])
   }

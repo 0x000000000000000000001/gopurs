@@ -46,6 +46,8 @@ type State =
   , capsule :: Maybe (Array String)
   , liveDecls :: Maybe (Array LiveDeclsEntry)
   , entryRoots :: Maybe (Array LiveDeclsEntry)
+  , postMonoLiveDecls :: Maybe (Array LiveDeclsEntry)
+  , postMonoEntryRoots :: Maybe (Array LiveDeclsEntry)
   }
 
 -- Source locations are diagnostic, never specialization inputs. Keep types,

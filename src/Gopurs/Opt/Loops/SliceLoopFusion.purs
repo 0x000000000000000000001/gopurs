@@ -187,7 +187,7 @@ type PointwiseLoop =
 matchSimplePointwiseLoop :: GoExpr -> GoExpr -> Maybe PointwiseLoop
 matchSimplePointwiseLoop assignStmt loopStmt = case assignStmt, loopStmt of
   GoAssign valsVar sliceExpr, GoForRange hdr [ GoAssign elemVar (GoPrefixOp "&" (GoIndex (GoVar valsVar2) (GoVar idxVar))), GoMutate lhs rhs ]
-    | isSimpleIdent valsVar && isSimpleIdent elemVar && valsVar2 == valsVar
+    | valsVar2 == valsVar && isSimpleIdent valsVar2 && isSimpleIdent elemVar
     , isPureSliceSource sliceExpr
     , parseIndexOnlyRange hdr == Just { idxVar, rangeVar: valsVar }
     , Just fieldPath <- String.stripPrefix (Pattern (elemVar <> ".")) lhs

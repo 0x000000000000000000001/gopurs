@@ -22,6 +22,7 @@ fi
 if [[ -n "$PURWGSL_KERNEL_DIR" && -d "$PURWGSL_KERNEL_DIR" ]]; then
   PURWGSL_KERNEL_DIR="$(cd "$PURWGSL_KERNEL_DIR" && pwd)"
 fi
+PURLOG_DIR="${GOPURS_PURLOG_DIR:-$(cd "$ROOT/../../purlog" && pwd)}"
 LIB_ROOT="${GOPURS_LIBRARY_ROOT:-$(cd "$ROOT/.." && pwd)}"
 SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
 GOCACHE="${GOCACHE:-/tmp/mu-gocache}"
@@ -101,6 +102,10 @@ prepare_stage_ws() {
     if [[ -d "$PURWGSL_KERNEL_DIR" ]]; then
       echo "    purwgsl-kernel:"
       echo "      path: \"$PURWGSL_KERNEL_DIR\""
+    fi
+    if [[ -d "$PURLOG_DIR" && -f "$PURLOG_DIR/spago.yaml" ]]; then
+      echo "    purlog:"
+      echo "      path: \"$PURLOG_DIR\""
     fi
     for d in "$LIB_ROOT"/gopurs-*; do
       if [[ -d "$d" && -f "$d/spago.yaml" ]]; then

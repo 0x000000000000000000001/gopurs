@@ -120,17 +120,49 @@ function resolvePurwgslKernel(root, { required = hasDependency(root, "purwgsl-ke
   throw new Error("Missing purwgsl-kernel package; check out purwgsl or set GOPURS_PURWGSL_KERNEL_DIR");
 }
 
+function resolvePurlog(root, { required = hasDependency(root, "purlog") } = {}) {
+  const configured = process.env.GOPURS_PURLOG_DIR;
+  if (configured) {
+    const directory = resolve(configured);
+    if (!existsSync(join(directory, "spago.yaml"))) {
+      throw new Error(`GOPURS_PURLOG_DIR does not contain spago.yaml: ${directory}`);
+    }
+    return directory;
+  }
+  try {
+    const lock = readJson(join(root, "spago.lock"));
+    const entry = lock.packages?.["purlog"];
+    if (entry?.type === "local" && entry.path) {
+      const local = resolve(root, entry.path);
+      if (existsSync(join(local, "spago.yaml"))) return local;
+    }
+    if (entry?.type === "git" && entry.rev) {
+      const base = join(root, ".spago/p/purlog", entry.rev);
+      const fetched = entry.subdir ? join(base, entry.subdir) : base;
+      if (existsSync(join(fetched, "spago.yaml"))) return fetched;
+    }
+  } catch {
+    // Fall through to sibling discovery or error below.
+  }
+  const sibling = resolve(root, "../../purlog");
+  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
+  if (!required) return null;
+  throw new Error("Missing purlog package; check out purlog or set GOPURS_PURLOG_DIR");
+}
+
 // Keep the JavaScript dependencies from the source manifest, replacing only
-// PBO, mu, and purwgsl-kernel. Native library overrides belong to the separate TAST workspace.
+// PBO, mu, purlog, and purwgsl-kernel. Native library overrides belong to the separate TAST workspace.
 export function nodeWorkspaceConfig(root) {
   const lines = readFileSync(join(root, "spago.yaml"), "utf8").split(/\r?\n/);
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
   const muDir = resolveMu(root);
+  const purlogDir = resolvePurlog(root);
   const purwgslKernelDir = resolvePurwgslKernel(root);
   const override = [
     `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
     ...(muDir ? [`    mu:\n      path: ${JSON.stringify(muDir)}`] : []),
+    ...(purlogDir ? [`    purlog:\n      path: ${JSON.stringify(purlogDir)}`] : []),
     ...(purwgslKernelDir ? [`    purwgsl-kernel:\n      path: ${JSON.stringify(purwgslKernelDir)}`] : []),
   ].join("\n");
   const result = [];
@@ -138,7 +170,7 @@ export function nodeWorkspaceConfig(root) {
   let hasExtraPackages = false;
   for (const line of lines.slice(start)) {
     if (/^ {0,4}\S/.test(line)) skipOverride = false;
-    if (/^    (?:backend-optimizer|mu|purwgsl-kernel):/.test(line)) skipOverride = true;
+    if (/^    (?:backend-optimizer|mu|purlog|purwgsl-kernel):/.test(line)) skipOverride = true;
     if (skipOverride) continue;
     result.push(line);
     if (/^  extraPackages:\s*$/.test(line)) {
@@ -195,10 +227,12 @@ export function prepareNativeGoLibraries(root, workspace, { libraryRoot = proces
 export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
+  const purlogDir = resolvePurlog(root);
   const purwgslKernelDir = resolvePurwgslKernel(root);
   const packages = new Map([
     ["backend-optimizer", optimizer],
     ...(muDir ? [["mu", muDir]] : []),
+    ...(purlogDir ? [["purlog", purlogDir]] : []),
     ...(purwgslKernelDir ? [["purwgsl-kernel", purwgslKernelDir]] : []),
   ]);
   const family = "gopurs-";

@@ -111,6 +111,15 @@ else
   fi
 fi
 
+if [[ -n "${GOPURS_PURLOG_DIR:-}" ]]; then
+  PURLOG_DIR="$GOPURS_PURLOG_DIR"
+else
+  PURLOG_DIR="$(resolve_locked_pkg purlog)"
+  if [[ -z "$PURLOG_DIR" ]]; then
+    PURLOG_DIR="$HTDOCS/purlog"
+  fi
+fi
+
 if [[ ! -f "$PBO_DIR/spago.yaml" ]]; then
   echo "Error: backend-optimizer checkout not found: $PBO_DIR" >&2
   exit 1
@@ -121,6 +130,10 @@ if [[ ! -f "$MU_DIR/spago.yaml" ]]; then
 fi
 if [[ ! -f "$PURWGSL_KERNEL_DIR/spago.yaml" ]]; then
   echo "Error: purwgsl-kernel checkout not found: $PURWGSL_KERNEL_DIR" >&2
+  exit 1
+fi
+if [[ ! -f "$PURLOG_DIR/spago.yaml" ]]; then
+  echo "Error: purlog checkout not found: $PURLOG_DIR" >&2
   exit 1
 fi
 
@@ -176,10 +189,16 @@ purust_lib_count=0
   echo "      path: \"$MU_DIR\""
   echo "    purwgsl-kernel:"
   echo "      path: \"$PURWGSL_KERNEL_DIR\""
+  echo "    purlog:"
+  echo "      path: \"$PURLOG_DIR\""
   for d in "$LIB_ROOT"/purust-*; do
     if [[ -d "$d" && -f "$d/spago.yaml" ]]; then
       base="$(basename "$d")"
       pkg="${base#purust-}"
+      declared="$(awk '/^[[:space:]]*name:[[:space:]]*/ { gsub(/^["'\'']|["'\'']$/, "", $2); print $2; exit }' "$d/spago.yaml")"
+      if [[ "$declared" != "$pkg" && "$declared" != "$base" ]]; then
+        continue
+      fi
       echo "    $pkg:"
       echo "      path: \"$d\""
       purust_lib_count=$((purust_lib_count + 1))
@@ -200,6 +219,7 @@ echo "  purust: ${PURUST_CMD[*]}"
 echo "  pbo:    $PBO_DIR"
 echo "  mu:     $MU_DIR"
 echo "  kernel: $PURWGSL_KERNEL_DIR"
+echo "  purlog: $PURLOG_DIR"
 echo "  libs:   $LIB_ROOT ($purust_lib_count purust-* packages)"
 flags=(--rust-only --output "$WORK/output" --main Main)
 if [[ -n "$PROFILE_FLAG" ]]; then

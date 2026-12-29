@@ -23,6 +23,7 @@ package:
     - tailrec
     - backend-optimizer
     - mu
+    - purlog
     - purwgsl-kernel
   test:
     main: Test.Main
@@ -36,6 +37,8 @@ workspace:
       ref: b3244b25810a4cb96c377eae5949c5d946c5518f
     mu:
       path: "../../mu-gopurs"
+    purlog:
+      path: "../../purlog"
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: 5df6ab010cf6c30a1fdb92a458ba3acff48090d0
