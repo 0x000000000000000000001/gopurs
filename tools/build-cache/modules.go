@@ -125,6 +125,14 @@ func freezeModuleCache(stage string, state buildSession, force bool, result *Ses
 					files["reads.json"] = data
 				}
 			}
+			if valid && memo.PostPbo != nil {
+				data, err := s.readObject(memo.PostPbo.Object)
+				if err != nil {
+					valid = false
+				} else {
+					files["postpbo.json"] = data
+				}
+			}
 			body := false
 			if len(memo.Sources) != 0 {
 				for _, source := range memo.Sources {
@@ -458,7 +466,7 @@ func freezeLazyModuleCacheWithSHA(stage string, state buildSession, manifest *Ma
 		if valid[i] {
 			// These objects remain in the authoritative private manifest. The
 			// typed candidate index consumes only keys and numbered parts.
-			memo.Reads, memo.Sources = nil, nil
+			memo.Reads, memo.PostPbo, memo.Sources = nil, nil, nil
 			retained = append(retained, memo)
 		}
 	}

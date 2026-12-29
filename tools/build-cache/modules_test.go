@@ -388,3 +388,75 @@ func TestWorkerCodecUpgradePreservesOwnedOutputs(t *testing.T) {
 		})
 	}
 }
+
+func TestPostPboArtifactPersistenceAndLazyRead(t *testing.T) {
+	spec, result, state := driverFixture(t)
+	spec.Options = append(spec.Options, Setting{"module-lazy", "1"})
+	state.Spec.Options = append(state.Spec.Options, Setting{"module-lazy", "1"})
+	var err error
+	state.Snapshot, err = snapshot(state.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := planSession(result.Stage, &state, []SourceModule{{Name: "Main"}}, &result); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(result.Output, "gopurs_runtime/runtime.go"), "package gopurs_runtime\n")
+	put(t, filepath.Join(result.Output, "purescript/Main.go"), "package purescript\n")
+	memo := ModuleMemo{
+		Name: "Main", Prepared: Key("prepared"), OptimizerEnvironment: Key("optimizer"),
+		EmitterEnvironment: Key("emitter"), CallerDemands: Key("callers"),
+		Metadata: Key("metadata"), FFIDigest: Key("ffi"), Parts: []Artifact{},
+	}
+	data, _ := json.Marshal(memo)
+	directory := filepath.Join(result.Stage, "modules/Main")
+	put(t, filepath.Join(directory, "memo.json"), string(data))
+	for _, name := range []string{"0.json", "1.json", "2.json", "3.json"} {
+		put(t, filepath.Join(directory, name), `["unit"]`)
+	}
+	const postPboWire = `["int","1"]`
+	put(t, filepath.Join(directory, "postpbo.json"), postPboWire)
+	if err := publishSession(result.Stage, state, SessionRequest{ModuleCache: true}, &result); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(spec.Output, "Main/corefn.json"), "changed TAST")
+	var next SessionResponse
+	if err := beginSession(spec, false, &next); err != nil {
+		t.Fatal(err)
+	}
+	nextStateBytes, err := os.ReadFile(filepath.Join(next.Stage, "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nextState buildSession
+	if err := strictJSON(nextStateBytes, &nextState); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := readPriorParts(next.Stage, nextState, []string{"Main"}, []string{"postpbo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parts) != 1 || parts[0].Name != "Main" || parts[0].Part != "postpbo" || parts[0].Text != postPboWire {
+		t.Fatalf("unexpected lazy postpbo part: %+v", parts)
+	}
+	// Reject an unknown post-pbo codec version cleanly.
+	f := newFixture(t)
+	put(t, filepath.Join(f.root, "stage/part.json"), `["unit"]`)
+	mod := StagedModule{
+		Name: "Main", Prepared: Key("prepared"), OptimizerEnvironment: Key("optimizer"),
+		EmitterEnvironment: Key("emitter"), CallerDemands: Key("callers"),
+		PostPbo: &StagedArtifact{Codec: "gopurs/post-pbo-v2", Source: "stage/part.json"},
+	}
+	for _, codec := range moduleCodecs {
+		mod.Parts = append(mod.Parts, StagedArtifact{Codec: codec, Source: "stage/part.json"})
+	}
+	f.req.Modules = []StagedModule{mod}
+	snap, err := execute(f.req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.req.Operation, f.req.ExpectedKey = "publish", snap.Snapshot.Key
+	if _, err := execute(f.req); err == nil {
+		t.Fatal("unknown post-pbo codec version was accepted")
+	}
+}

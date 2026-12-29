@@ -4,6 +4,7 @@ module Gopurs.Cache.Modules.Emission
   , Memo
   , ModuleCache
   , CachedBackend
+  , PostPboEmitSpec
   , keysFor
   , prior
   , readPart
@@ -21,6 +22,7 @@ module Gopurs.Cache.Modules.Emission
   , emit
   , emitWithWorkerSnapshot
   , emitWithWorkerSnapshotAsync
+  , emitWithPostPboAsync
   ) where
 
 import Prelude
@@ -46,6 +48,7 @@ import Effect.Aff (Aff, attempt, throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
+import Gopurs.Analysis.PurlogDemand as PurlogDemand
 import Gopurs.Ast.GoAst (GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Cache.BindingCapsule as BindingCapsule
@@ -118,6 +121,15 @@ type ModuleCache =
 -- Versioned backend-v2 envelope: keep one durable object for the body and the
 -- reads which justify reuse when the conservative prepared prefix has changed.
 type CachedBackend = { body :: BackendModule, reads :: Maybe Observation.Reads }
+
+type PostPboEmitSpec =
+  { emitCoreFn :: Module Ann
+  , emitBackend :: BackendModule
+  , postPboKey :: String
+  , postPboInfo :: PurlogDemand.CachedPostPboInfo
+  , forceReemit :: Boolean
+  , pruneFallback :: Module Ann -> BackendModule -> { coreFnMod :: Module Ann, backendMod :: BackendModule }
+  }
 
 type EmitResult = { functions :: ModuleFunctions, workers :: String, deferred :: Boolean }
 
@@ -317,7 +329,7 @@ emit
   :: ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String }
 emit cache ffi metadata environment optimizedCached coreFnModule backend = do
-  result <- emitWithWorkers Nothing Nothing cache ffi metadata environment optimizedCached coreFnModule backend
+  result <- emitWithWorkers Nothing Nothing Nothing cache ffi metadata environment optimizedCached coreFnModule backend
   pure { functions: result.functions, workers: result.workers }
 
 -- The resolver captures the worker table before this emission batch. It must
@@ -326,14 +338,22 @@ emitWithWorkerSnapshot
   :: (BackendModule -> Aff ModuleFunctions)
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff EmitResult
-emitWithWorkerSnapshot resolve = emitWithWorkers Nothing (Just resolve)
+emitWithWorkerSnapshot resolve = emitWithWorkers Nothing (Just resolve) Nothing
 
 emitWithWorkerSnapshotAsync
   :: Maybe (Aff Unit -> Aff Unit)
   -> (BackendModule -> Aff ModuleFunctions)
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff EmitResult
-emitWithWorkerSnapshotAsync scheduleWrite resolve = emitWithWorkers scheduleWrite (Just resolve)
+emitWithWorkerSnapshotAsync scheduleWrite resolve = emitWithWorkers scheduleWrite (Just resolve) Nothing
+
+emitWithPostPboAsync
+  :: Maybe (Aff Unit -> Aff Unit)
+  -> (BackendModule -> Aff ModuleFunctions)
+  -> Maybe PostPboEmitSpec
+  -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
+  -> Module Ann -> BackendModule -> Aff EmitResult
+emitWithPostPboAsync scheduleWrite resolve = emitWithWorkers scheduleWrite (Just resolve)
 
 -- Fast-path reuse for header-safe cached modules under lazy contributions:
 -- avoids `CodeGen.workerOwners` AST traversal and `withDagEmitter` scheduling
@@ -374,13 +394,17 @@ tryReuseHeaderSafeFast cache backend =
 emitWithWorkers
   :: Maybe (Aff Unit -> Aff Unit)
   -> Maybe (BackendModule -> Aff ModuleFunctions)
+  -> Maybe PostPboEmitSpec
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff EmitResult
-emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached coreFnModule backend = do
+emitWithWorkers scheduleWrite resolver mbPostPbo cache ffi metadata _ optimizedCached coreFnModule backend = do
   let
     name = unwrap backend.name
     directory = target cache name
     ffiDigest = ffiDigestFor cache.ffiDigests name
+    forceReemit = case mbPostPbo of
+      Just spec -> spec.forceReemit
+      Nothing -> false
   keys <- keysFor cache name
   cleanW <- liftEffect (Ref.read cache.cleanWorkers)
   isDynamicStub <- liftEffect (Set.member name <$> Ref.read cache.stubbedDynamic)
@@ -394,12 +418,12 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
             Just old, Just meta -> old.metadata == Just meta
             _, _ -> false)
       && (if isDynamicStub then allChangedClean else Array.all ownerClean (Set.toUnfoldable (CodeGen.workerOwners backend) :: Array String))
-  if optimizedCached && preparedMatches cache name keys && (Set.member name cache.headerSafe || workersProvenClean) then
+  if not forceReemit && optimizedCached && preparedMatches cache name keys && (Set.member name cache.headerSafe || workersProvenClean) then
     emitCleanCachedReuse resolver cache name directory keys ffiDigest backend
   else if not optimizedCached && not (Map.member name cache.candidates) && isJust scheduleWrite then
-    emitColdWithAsyncWrite scheduleWrite resolver cache ffi metadata name keys ffiDigest coreFnModule backend
+    emitColdWithAsyncWrite scheduleWrite resolver mbPostPbo cache ffi metadata name keys ffiDigest coreFnModule backend
   else
-    emitCheckedModule resolver cache ffi metadata name directory keys ffiDigest optimizedCached isDynamicStub coreFnModule backend
+    emitCheckedModule resolver mbPostPbo cache ffi metadata name directory keys ffiDigest optimizedCached isDynamicStub coreFnModule backend
 
 emitCleanCachedReuse
   :: Maybe (BackendModule -> Aff ModuleFunctions)
@@ -425,6 +449,7 @@ emitCleanCachedReuse resolver cache name directory keys ffiDigest backend = do
         FS.mkdir directory
         for_ [ 0, 1, 2, 3 ] \i -> linkOrCopy (prior cache name <> show i <> ".json") (directory <> show i <> ".json")
         void $ attempt (linkOrCopy (prior cache name <> "reads.json") (directory <> "reads.json"))
+        void $ attempt (linkOrCopy (prior cache name <> "postpbo.json") (directory <> "postpbo.json"))
         let goName = String.replaceAll (Pattern ".") (Replacement "_") name
         linkOrCopy (prior cache name <> "module.go") (cache.session.output <> "/purescript/" <> goName <> ".go")
         unless (Map.isEmpty backend.foreign) $
@@ -478,10 +503,11 @@ prepareModuleForEmission resolver cache metadata modBackend available inputWorke
 
 computeEmitterEnvironment
   :: ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Array String
-  -> String -> Map String (Maybe FunctionInfo) -> Set String -> Aff { emitterEnvironment :: String, cacheMeta :: String }
-computeEmitterEnvironment cache ffi metadata name digests proof workers demandKeys = do
+  -> String -> String -> Map String (Maybe FunctionInfo) -> Set String -> Aff { emitterEnvironment :: String, cacheMeta :: String }
+computeEmitterEnvironment cache ffi metadata name digests proof postPboKey workers demandKeys = do
   cacheMeta <- cache.metadata
   let
+    fullProof = if postPboKey == "" then proof else proof <> "/postpbo-v1/" <> postPboKey
     demandedTypes =
       Map.fromFoldable (Array.mapMaybe (\k -> Tuple k <$> LookupTable.lookup k metadata.globalTypes) (Array.fromFoldable demandKeys))
   emitterEnvironment <- liftEffect do
@@ -489,33 +515,44 @@ computeEmitterEnvironment cache ffi metadata name digests proof workers demandKe
     demandedKey <- Wire.hashV2 demandedTypes
     Wire.hashV2
       { context: cache.session.context, metadata: cacheMeta, workers: workerKey, demandedTypes: demandedKey, backend: digests
-      , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: proof
+      , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: fullProof
       }
   pure { emitterEnvironment, cacheMeta }
 
 -- Cold miss with async cache writer: emit Go and return worker signatures
 -- immediately to unlock dependent DAG modules, while deferring GW2 cache
--- serialization (reads.json, 0..3.json, emitterEnvironment, memo.json) to
--- the background worker pool drained before BuildCache.publish.
+-- serialization (reads.json, 0..3.json, postpbo.json, emitterEnvironment,
+-- memo.json) to the background worker pool drained before BuildCache.publish.
 emitColdWithAsyncWrite
   :: Maybe (Aff Unit -> Aff Unit)
   -> Maybe (BackendModule -> Aff ModuleFunctions)
+  -> Maybe PostPboEmitSpec
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Keys -> String
   -> Module Ann -> BackendModule -> Aff EmitResult
-emitColdWithAsyncWrite scheduleWrite resolver cache ffi metadata name keys ffiDigest coreFnModule backend = do
+emitColdWithAsyncWrite scheduleWrite resolver mbPostPbo cache ffi metadata name keys ffiDigest coreFnModule backend = do
   mbObs <- liftEffect do
     observations <- Ref.read cache.reads
     Ref.modify_ (Map.delete name) cache.reads
     pure (Map.lookup name observations)
+  let
+    emitCoreFn = case mbPostPbo of
+      Just spec -> spec.emitCoreFn
+      Nothing -> coreFnModule
+    emitBackend = case mbPostPbo of
+      Just spec -> spec.emitBackend
+      Nothing -> backend
+    postPboKey = case mbPostPbo of
+      Just spec -> spec.postPboKey
+      Nothing -> ""
   available <- case resolver of
-    Just resolve -> resolve backend
+    Just resolve -> resolve emitBackend
     Nothing -> pure metadata.globalFunctions
   let
-    inputWorkers = CodeGen.workerInputs available backend
-    inputDemands = CodeGen.globalTypeDemands backend
+    inputWorkers = CodeGen.workerInputs available emitBackend
+    inputDemands = CodeGen.globalTypeDemands emitBackend
   { preparedModule, combinedDemands, contained } <-
-    prepareModuleForEmission resolver cache metadata backend available inputWorkers inputDemands
-  functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule backend preparedModule
+    prepareModuleForEmission resolver cache metadata emitBackend available inputWorkers inputDemands
+  functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata emitCoreFn emitBackend preparedModule
   liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
   for_ scheduleWrite \enqueueWrite -> enqueueWrite do
     let
@@ -531,11 +568,14 @@ emitColdWithAsyncWrite scheduleWrite resolver cache ffi metadata name keys ffiDi
       (Array.mapWithIndex Tuple parts)
     workersText <- liftEffect (Wire.writeV2 functions)
     writeStagedModuleFile cache name "3.json" workersText
+    for_ mbPostPbo \spec -> do
+      postPboText <- liftEffect (Wire.writeV2 spec.postPboInfo)
+      writeStagedModuleFile cache name "postpbo.json" postPboText
     let
       envProof = if contained then "input-workers-contained-v2" else "prepared-workers-v2"
       envWorkers = if contained then inputWorkers else preparedModule.workers
       envDemands = if contained then inputDemands else combinedDemands
-    { emitterEnvironment, cacheMeta } <- computeEmitterEnvironment cache ffi metadata name digests envProof envWorkers envDemands
+    { emitterEnvironment, cacheMeta } <- computeEmitterEnvironment cache ffi metadata name digests envProof postPboKey envWorkers envDemands
     let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
     writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
   pure { functions, workers: "", deferred: false }
@@ -599,9 +639,10 @@ restoreEmittedModule cache name directory fullBackend result = do
 
 emitCheckedModule
   :: Maybe (BackendModule -> Aff ModuleFunctions)
+  -> Maybe PostPboEmitSpec
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> String -> Keys -> String
   -> Boolean -> Boolean -> Module Ann -> BackendModule -> Aff EmitResult
-emitCheckedModule resolver cache ffi metadata name directory keys ffiDigest optimizedCached isDynamicStub coreFnModule backend = do
+emitCheckedModule resolver mbPostPbo cache ffi metadata name directory keys ffiDigest optimizedCached isDynamicStub coreFnModule backend = do
   -- If this was a dynamic header stub whose upstream changed worker signatures,
   -- materialize its real BackendModule from 0.json before running CodeGen.
   fullBackend <-
@@ -611,9 +652,20 @@ emitCheckedModule resolver cache ffi metadata name directory keys ffiDigest opti
         Just saved -> pure (saved.body { implementations = backend.implementations, directives = backend.directives })
         Nothing -> throwError (error ("incremental cache: missing cached body for dynamic stub: " <> name))
     else pure backend
+  let
+    prunedPair = case mbPostPbo of
+      Just spec ->
+        if isDynamicStub then spec.pruneFallback coreFnModule fullBackend
+        else { coreFnMod: spec.emitCoreFn, backendMod: spec.emitBackend }
+      Nothing -> { coreFnMod: coreFnModule, backendMod: fullBackend }
+    emitCoreFn = prunedPair.coreFnMod
+    emitBackend = prunedPair.backendMod
+    postPboKey = case mbPostPbo of
+      Just spec -> spec.postPboKey
+      Nothing -> ""
   digests <- stagePboParts cache name directory optimizedCached fullBackend
   available <- case resolver of
-    Just resolve -> resolve fullBackend
+    Just resolve -> resolve emitBackend
     Nothing -> pure metadata.globalFunctions
   let
     cached environmentKey = case Map.lookup name cache.candidates of
@@ -621,34 +673,37 @@ emitCheckedModule resolver cache ffi metadata name directory keys ffiDigest opti
         Just part -> map (\functions -> { functions, workers: part.object.sha256 }) <$> readWorkers cache name
         Nothing -> pure Nothing
       _ -> pure Nothing
-    inputWorkers = CodeGen.workerInputs available fullBackend
-    inputDemands = CodeGen.globalTypeDemands fullBackend
+    inputWorkers = CodeGen.workerInputs available emitBackend
+    inputDemands = CodeGen.globalTypeDemands emitBackend
   -- A key in this domain is committed only after checking containment below.
   -- Equal backend/metadata/compiler inputs reproduce the same transformations;
   -- all their imported signatures are then covered by this conservative view.
   -- PrepareModule's transformations do not consume imported worker signatures.
   { emitterEnvironment: inputEnvironment } <-
-    computeEmitterEnvironment cache ffi metadata name digests "input-workers-contained-v2" inputWorkers inputDemands
+    computeEmitterEnvironment cache ffi metadata name digests "input-workers-contained-v2" postPboKey inputWorkers inputDemands
   early <- cached inputEnvironment
   Tuple emitterEnvironment result <- case early of
     Just previous -> Tuple inputEnvironment <$> restoreEmittedModule cache name directory fullBackend previous
     Nothing -> do
       { preparedModule, combinedDemands, contained } <-
-        prepareModuleForEmission resolver cache metadata fullBackend available inputWorkers inputDemands
+        prepareModuleForEmission resolver cache metadata emitBackend available inputWorkers inputDemands
       environmentKey <-
         if contained then pure inputEnvironment
-        else _.emitterEnvironment <$> computeEmitterEnvironment cache ffi metadata name digests "prepared-workers-v2" preparedModule.workers combinedDemands
+        else _.emitterEnvironment <$> computeEmitterEnvironment cache ffi metadata name digests "prepared-workers-v2" postPboKey preparedModule.workers combinedDemands
       -- A transformation may introduce an external reference. In that case the
       -- existing post-transformation proof remains available, after preparation.
       late <- if contained then pure Nothing else cached environmentKey
       emitted <- case late of
         Just previous -> restoreEmittedModule cache name directory fullBackend previous
         Nothing -> do
-          functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule fullBackend preparedModule
+          functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata emitCoreFn emitBackend preparedModule
           text <- liftEffect (Wire.writeV2 functions)
           writeStagedModuleFile cache name "3.json" text
           pure { functions, workers: Wire.hash text }
       pure (Tuple environmentKey emitted)
+  for_ mbPostPbo \spec -> do
+    postPboText <- liftEffect (Wire.writeV2 spec.postPboInfo)
+    writeStagedModuleFile cache name "postpbo.json" postPboText
   cacheMeta <- cache.metadata
   let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
   writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))

@@ -143,6 +143,7 @@ func cloneManifest(src *Manifest) *Manifest {
 			}
 			m.Reads = cloneArtifactPtr(mod.Reads)
 			m.Capsule = cloneArtifactPtr(mod.Capsule)
+			m.PostPbo = cloneArtifactPtr(mod.PostPbo)
 			if mod.Sources != nil {
 				m.Sources = append([]ModuleSource(nil), mod.Sources...)
 			}

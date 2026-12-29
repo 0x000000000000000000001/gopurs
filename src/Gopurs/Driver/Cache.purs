@@ -89,6 +89,9 @@ beginRequest config = (request "begin")
               [ { name: "prune-main", value: name }
               , { name: "prune-decls", value: "purlog-v1" }
               ]
+              <> (if not config.devMode && not config.noPostPboDemand then
+                    [ { name: "post-pbo-demand", value: "purlog-v1" } ]
+                  else [])
             Nothing -> []
           else [])
   }

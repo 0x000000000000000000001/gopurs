@@ -260,6 +260,12 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 			} else if info, err := os.Lstat(capsulePath); err == nil && info.Mode().IsRegular() {
 				mod.Capsule = &StagedArtifact{Codec: bindingCapsuleCodec, Source: capsulePath}
 			}
+			postPboPath := filepath.Join(directory, "postpbo.json")
+			if postPboData, okP := readMemStagedFile(stage, relPrefix+"postpbo.json"); okP {
+				mod.PostPbo = &StagedArtifact{Codec: modulePostPboCodec, Source: postPboPath, data: postPboData}
+			} else if info, err := os.Lstat(postPboPath); err == nil && info.Mode().IsRegular() {
+				mod.PostPbo = &StagedArtifact{Codec: modulePostPboCodec, Source: postPboPath}
+			}
 			if usesGoPackages(state.Spec) {
 				name := strings.ReplaceAll(source.Name, ".", "_")
 				mod.Sources = append(mod.Sources, StagedModuleSource{"module", filepath.Join(stage, "output", "purescript", name+".go")})

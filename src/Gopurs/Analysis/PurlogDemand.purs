@@ -4,6 +4,9 @@
 module Gopurs.Analysis.PurlogDemand
   ( ModuleFactEntry
   , DemandPruneSummary
+  , CachedPostPboInfo
+  , PostPboModuleInput
+  , postPboCacheSchema
   , extractModuleFacts
   , solveGopursDemand
   , solveLocalLiveDecls
@@ -12,6 +15,14 @@ module Gopurs.Analysis.PurlogDemand
   , moduleExternalRefs
   , rootExternalRefsFromEntry
   , filterModuleDeclsWithExports
+  , extractPostPboModuleInput
+  , postPboModuleInputFromCached
+  , cachedPostPboInfoFor
+  , solvePostPboDemand
+  , pruneBackendModule
+  , findWokenCachedModules
+  , formatPostPboDemandSummary
+  , postPboStateHash
   ) where
 
 import Prelude
@@ -30,7 +41,10 @@ import Data.String as String
 import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
 import Gopurs.Ast.GoAst (sanitizeName)
+import Gopurs.Cache.Wire as Wire
+import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn
   ( Ann(..)
   , Bind(..)
@@ -46,8 +60,10 @@ import PureScript.Backend.Optimizer.CoreFn
   , Qualified(..)
   , ReExport(..)
   )
+import PureScript.Backend.Optimizer.PostPboDemand as PPD
 import Purlog.Demand
   ( DeclRef
+  , DemandResult
   , DemandStats
   , ModuleFacts
   , defaultPolicy
@@ -73,6 +89,26 @@ type DemandPruneSummary =
   , keptExports :: Int
   , stats :: DemandStats
   }
+
+type CachedPostPboInfo =
+  { schema :: Int
+  , exports :: Array String
+  , foreignNames :: Array String
+  , declRefs :: Map String (Array DeclRef)
+  , declNames :: Set String
+  , postPboWhole :: Boolean
+  , postPboLiveDecls :: Set String
+  , postPboExtDecls :: Set String
+  }
+
+type PostPboModuleInput =
+  { modName :: String
+  , facts :: ModuleFacts
+  , declNames :: Set String
+  }
+
+postPboCacheSchema :: Int
+postPboCacheSchema = 1
 
 reservedRoots :: Array DeclRef
 reservedRoots =
@@ -449,26 +485,128 @@ extractFfiGoTokens text =
 
 resolveFfiTokens :: Set String -> Array (Module Ann) -> Array DeclRef
 resolveFfiTokens ffiTokens modArray =
+  resolveFfiTokensFromNames ffiTokens (map extractModNames modArray)
+  where
+  extractModNames (Module m) =
+    { modName: unwrap m.name
+    , declNames: foldl collectDeclNames Set.empty m.decls
+    }
+
+resolveFfiTokensFromNames :: forall r. Set String -> Array { modName :: String, declNames :: Set String | r } -> Array DeclRef
+resolveFfiTokensFromNames ffiTokens entries =
   let
     tokenArr = Set.toUnfoldable ffiTokens :: Array String
-    resolveMod acc (Module m) =
+    resolveMod acc entry =
       let
-        modName = unwrap m.name
+        modName = entry.modName
         prefix = String.replaceAll (Pattern ".") (Replacement "_") modName <> "_"
       in
         if not (Array.any (\tok -> isJust (String.stripPrefix (Pattern prefix) tok)) tokenArr) then acc
         else
-          let
-            checkIdent a ident =
-              let
-                name = unwrap ident
-                goKey = prefix <> sanitizeName name
-              in
-                if Set.member goKey ffiTokens then { mod: modName, ident: name } : a else a
-            collect a = case _ of
-              NonRec (Binding _ ident _) -> checkIdent a ident
-              Rec bs -> foldl (\x (Binding _ ident _) -> checkIdent x ident) a bs
-          in
-            foldl collect acc m.decls
+          foldl
+            (\a name ->
+              let goKey = prefix <> sanitizeName name
+              in if Set.member goKey ffiTokens then { mod: modName, ident: name } : a else a)
+            acc
+            (Set.toUnfoldable entry.declNames :: Array String)
   in
-    Array.fromFoldable (foldl resolveMod Nil modArray)
+    Array.fromFoldable (foldl resolveMod Nil entries)
+
+-- | Extract exact unpruned post-PBO declaration facts from an optimized
+-- | `BackendModule` (delegating AST reference extraction to shared PBO
+-- | `PostPboDemand.extractBackendDeclRefs` and merging re-export edges).
+extractPostPboModuleInput :: Module Ann -> BackendModule -> PostPboModuleInput
+extractPostPboModuleInput (Module m) backendMod =
+  let
+    selfMod = unwrap backendMod.name
+    rawRefs = PPD.extractBackendDeclRefs backendMod
+    reExports = foldl
+      (\acc (ReExport origMod ident) -> Map.insert (unwrap ident) (unwrap origMod) acc)
+      Map.empty
+      m.reExports
+    declRefsWithReExports = foldl
+      (\acc (Tuple ident origMod) ->
+        let edge = { mod: origMod, ident }
+        in Map.alter (\prev -> Just (Array.snoc (fromMaybe [] prev) edge)) ident acc)
+      rawRefs
+      (Map.toUnfoldable reExports :: Array (Tuple String String))
+    foreignNames = map unwrap (Array.fromFoldable (Map.keys backendMod.foreign))
+    declNames = Set.union (Map.keys rawRefs) (Map.keys reExports)
+  in
+    { modName: selfMod
+    , facts:
+        { name: selfMod
+        , exports: map unwrap m.exports
+        , foreignNames
+        , declRefs: declRefsWithReExports
+        }
+    , declNames
+    }
+
+postPboModuleInputFromCached :: String -> CachedPostPboInfo -> PostPboModuleInput
+postPboModuleInputFromCached name info =
+  { modName: name
+  , facts:
+      { name
+      , exports: info.exports
+      , foreignNames: info.foreignNames
+      , declRefs: info.declRefs
+      }
+  , declNames: info.declNames
+  }
+
+cachedPostPboInfoFor :: DemandResult -> PostPboModuleInput -> CachedPostPboInfo
+cachedPostPboInfoFor demand input =
+  let
+    st = PPD.cachedPostPboStateFor demand input.modName
+  in
+    { schema: postPboCacheSchema
+    , exports: input.facts.exports
+    , foreignNames: input.facts.foreignNames
+    , declRefs: input.facts.declRefs
+    , declNames: input.declNames
+    , postPboWhole: st.postPboWhole
+    , postPboLiveDecls: st.postPboLiveDecls
+    , postPboExtDecls: st.postPboExtDecls
+    }
+
+-- | Solve whole-program Post-PBO declaration reachability and cross-module
+-- | export demand using the exact same Go root policy (`reservedRoots` +
+-- | scanned FFI `Get_`/`Call_` roots) via shared `PostPboDemand`.
+solvePostPboDemand :: String -> Array String -> Array PostPboModuleInput -> DemandResult
+solvePostPboDemand mainModule ffiTexts entries =
+  let
+    entryByMod = Map.fromFoldable (map (\e -> Tuple e.modName e) entries)
+    hasKnown r = case Map.lookup r.mod entryByMod of
+      Just e -> Set.member r.ident e.declNames || Array.elem r.ident e.facts.foreignNames
+      Nothing -> false
+    ffiTokens = Set.fromFoldable (Array.concatMap extractFfiGoTokens ffiTexts)
+    ffiRoots =
+      if Set.isEmpty ffiTokens then []
+      else resolveFfiTokensFromNames ffiTokens entries
+    knownReserved = Array.filter hasKnown reservedRoots
+    policy = (defaultPolicy mainModule)
+      { extraRootDecls = knownReserved <> ffiRoots
+      }
+  in
+    PPD.solvePostPboDemand policy (map _.facts entries)
+
+pruneBackendModule
+  :: DemandResult
+  -> Module Ann
+  -> BackendModule
+  -> { coreFnMod :: Module Ann, backendMod :: BackendModule }
+pruneBackendModule = PPD.pruneBackendModule
+
+findWokenCachedModules
+  :: forall r
+   . DemandResult
+  -> Map String { postPboWhole :: Boolean, postPboLiveDecls :: Set String, postPboExtDecls :: Set String | r }
+  -> Array String
+findWokenCachedModules = PPD.findWokenCachedModules
+
+formatPostPboDemandSummary :: DemandResult -> String
+formatPostPboDemandSummary = PPD.formatPostPboDemandSummary "gopurs"
+
+postPboStateHash :: DemandResult -> String -> Effect String
+postPboStateHash demand modName = Wire.hashV2 (PPD.cachedPostPboStateFor demand modName)

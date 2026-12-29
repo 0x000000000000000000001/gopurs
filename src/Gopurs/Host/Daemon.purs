@@ -607,7 +607,7 @@ warmProfileKey cfg =
     , if cfg.goPackages then "pkg" else "mono"
     , fromMaybe "" cfg.mainModule
     , if cfg.explicitMain then "em1" else "em0"
-    , if cfg.noPrune then "np1" else "np0"
+    , (if cfg.noPrune then "np1" else "np0") <> (if cfg.noPostPboDemand then "npp1" else "npp0")
     , if cfg.emitPprof then "pp1" else "pp0"
     , if cfg.noGpu then "ng1" else "ng0"
     , show cfg.rewriteLimit
@@ -624,7 +624,7 @@ buildKey cwd absOut envEntries cfg =
       , if cfg.devMode then "dev" else "rel"
       , if cfg.goPackages then "pkg" else "mono"
       , if cfg.buildManifest then "bm1" else "bm0"
-      , if cfg.noPrune then "np1" else "np0"
+      , (if cfg.noPrune then "np1" else "np0") <> (if cfg.noPostPboDemand then "npp1" else "npp0")
       , if cfg.emitPprof then "pp1" else "pp0"
       , if cfg.noGpu then "ng1" else "ng0"
       , if cfg.spagoMode then "sp1" else "sp0"

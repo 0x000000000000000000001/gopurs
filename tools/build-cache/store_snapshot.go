@@ -759,7 +759,7 @@ func (s store) stageWithData(req Request, snap Snapshot, previous *Manifest) (Ma
 		mod := req.Modules[i]
 		if mod.Inherited {
 			prior, ok := inherited[mod.Name]
-			if !ok || len(mod.Parts) != 0 || mod.Reads != nil || mod.Capsule != nil || len(mod.Sources) != 0 {
+			if !ok || len(mod.Parts) != 0 || mod.Reads != nil || mod.Capsule != nil || mod.PostPbo != nil || len(mod.Sources) != 0 {
 				return fmt.Errorf("invalid inherited module: %s", mod.Name)
 			}
 			for _, part := range artifacts(Manifest{Modules: []ModuleMemo{prior}}) {
@@ -814,6 +814,13 @@ func (s store) stageWithData(req Request, snap Snapshot, previous *Manifest) (Ma
 				return err
 			}
 			memo.Reads = &a
+		}
+		if mod.PostPbo != nil {
+			a, err := s.stageArtifact(req.Spec.Workspace, *mod.PostPbo, validated, packer)
+			if err != nil {
+				return err
+			}
+			memo.PostPbo = &a
 		}
 		m.Modules[i] = memo
 		return nil

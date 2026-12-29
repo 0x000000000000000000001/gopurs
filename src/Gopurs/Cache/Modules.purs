@@ -17,6 +17,8 @@ module Gopurs.Cache.Modules
   , warmImplementationInputs
   , readCachedBinding
   , readImplementationsSync
+  , readImplementations
+  , readHeaderDirectives
   ) where
 
 import Prelude
@@ -54,9 +56,14 @@ import Gopurs.Cache.Modules.Emission
   , Memo
   , ModuleCache
   , Part
+  , PostPboEmitSpec
   , emit
   , emitWithWorkerSnapshot
   , emitWithWorkerSnapshotAsync
+  , emitWithPostPboAsync
+  , prior
+  , readBodyEntry
+  , readPart
   , readWorkerContribution
   , resolveWorkerSnapshot
   , tryReuseHeaderSafeFast

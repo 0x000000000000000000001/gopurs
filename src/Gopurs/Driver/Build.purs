@@ -19,11 +19,13 @@ import Effect.Aff.AVar as Avar
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Gopurs.Codegen.CodeGen as CodeGen
+import Gopurs.Codegen.ExprContext (ModuleFunctions)
 import Gopurs.Driver.Config (CompilerConfig)
 import Gopurs.Driver.Cache (FrozenFFI, Session, ReusedMemo)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Cache.Modules as ModuleCache
 import Gopurs.Cache.Wire as Wire
+import Gopurs.Driver.PostPbo as PostPbo
 import Gopurs.Driver.Prepare (PreparedModules)
 import Gopurs.Codegen.Emission (EmissionEntry, withDagEmitter)
 import Gopurs.Host.Metrics as Metrics
@@ -173,43 +175,38 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
             }
       }
 
-  withDagEmitter config.emission emitOne \enqueue -> do
-    let
-      changedList = Set.toUnfoldable cache.changedPrepared :: Array String
-      cachedDeps coreFnModule backendMod =
-        let
-          name = unwrap backendMod.name
-          base = entryDeps coreFnModule backendMod
-        in
-          if Set.member name cache.headerSafe || Array.null changedList then base
-          else
-            let
-              myRank = case Map.lookup name moduleRanks of
-                Just r -> r
-                Nothing -> 0
-              upstreamChanged = Array.mapMaybe
-                (\c -> if rankAllowed myRank c then Just (ModuleName c) else Nothing)
-                changedList
-            in
-              Set.union base (Set.fromFoldable upstreamChanged)
-      enqueueCached coreFnModule backendMod = do
-        fastReused <- ModuleCache.tryReuseHeaderSafeFast cache backendMod
-        if fastReused then
-          liftEffect (Ref.modify_ (Map.insert (unwrap backendMod.name) Nothing) workerOwnersRef)
+    changedList = Set.toUnfoldable cache.changedPrepared :: Array String
+    cachedDeps coreFnModule backendMod =
+      let
+        name = unwrap backendMod.name
+        base = entryDeps coreFnModule backendMod
+      in
+        if Set.member name cache.headerSafe || Array.null changedList then base
         else
-          enqueue
-            { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
-    case reusable of
-      Just previousBackends -> do
-        liftEffect $ Metrics.logSummary $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"
-        Metrics.measureVerbose "cached module producer" \_ ->
-          for_ (Array.zip (Array.fromFoldable prepared.modules) previousBackends) \(Tuple coreFnModule backendMod) -> enqueueCached coreFnModule backendMod
-      Nothing -> Metrics.measureVerbose "PBO producer" \_ ->
-        runBuilder (if config.devMode then Dev else Release) config.optimizerJobs cache restoredHeaders prepareFresh
-          { onSkipModule: \_ mod view -> checkedLookup mod (ModuleCache.lookupBackendWithReads cache mod view)
-          , onReads: \_ mod reads -> ModuleCache.captureReads cache mod reads
-          }
-          (\_ -> enqueueCached) (buildOptions enqueue) prepared.modules
+          let
+            myRank = case Map.lookup name moduleRanks of
+              Just r -> r
+              Nothing -> 0
+            upstreamChanged = Array.mapMaybe
+              (\c -> if rankAllowed myRank c then Just (ModuleName c) else Nothing)
+              changedList
+          in
+            Set.union base (Set.fromFoldable upstreamChanged)
+    postPboMain =
+      if not config.devMode && config.explicitMain && not config.noPrune && not config.noPostPboDemand then
+        config.mainModule
+      else Nothing
+
+  case postPboMain of
+    Just mainModule ->
+      PostPbo.runPostPboBuild mainModule
+        { config, cache, prepared, ffi, scheduleWrite, moduleRanks, reusable, restoredHeaders
+        , prepareFresh, materializeFresh, checkedLookup, attemptsRef, codegenRef, emissionMillisRef
+        , workerOwnersRef, runBuilder, entryDeps, cachedDeps
+        }
+    Nothing ->
+      runStandardBuild config cache prepared reusable restoredHeaders prepareFresh checkedLookup
+        workerOwnersRef emitOne cachedDeps buildOptions
 
   attempts <- liftEffect (Ref.read attemptsRef)
   codegen <- liftEffect (Ref.read codegenRef)
@@ -230,6 +227,41 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
   liftEffect $ Metrics.logVerbose $ "[gopurs] binding capsules: loaded=" <> show (Map.size (Map.mapMaybe identity capsules))
     <> ", attempted=" <> show (Map.size capsules) <> ", hits=" <> show capsuleHits <> ", created=" <> show capsuleCreated
   liftEffect (Array.fromFoldable <<< Map.values <$> Ref.read cache.reused)
+
+runStandardBuild
+  :: CompilerConfig
+  -> ModuleCache.ModuleCache
+  -> PreparedModules
+  -> Maybe (Array BackendModule)
+  -> Map.Map String BackendModule
+  -> (Module Ann -> Aff (Module Ann))
+  -> (Module Ann -> Aff (Maybe BackendModule) -> Aff (Maybe BackendModule))
+  -> Ref.Ref (Map.Map String (Maybe ModuleFunctions))
+  -> (OptimizedModule -> Aff Unit)
+  -> (Module Ann -> BackendModule -> Set.Set ModuleName)
+  -> ((EmissionEntry OptimizedModule -> Aff Unit) -> BuildOptions Aff)
+  -> Aff Unit
+runStandardBuild config cache prepared reusable restoredHeaders prepareFresh checkedLookup workerOwnersRef emitOne cachedDeps buildOptions =
+  withDagEmitter config.emission emitOne \enqueue -> do
+    let
+      enqueueCached coreFnModule backendMod = do
+        fastReused <- ModuleCache.tryReuseHeaderSafeFast cache backendMod
+        if fastReused then
+          liftEffect (Ref.modify_ (Map.insert (unwrap backendMod.name) Nothing) workerOwnersRef)
+        else
+          enqueue
+            { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
+    case reusable of
+      Just previousBackends -> do
+        liftEffect $ Metrics.logSummary $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"
+        Metrics.measureVerbose "cached module producer" \_ ->
+          for_ (Array.zip (Array.fromFoldable prepared.modules) previousBackends) \(Tuple coreFnModule backendMod) -> enqueueCached coreFnModule backendMod
+      Nothing -> Metrics.measureVerbose "PBO producer" \_ ->
+        runBuilder (if config.devMode then Dev else Release) config.optimizerJobs cache restoredHeaders prepareFresh
+          { onSkipModule: \_ mod view -> checkedLookup mod (ModuleCache.lookupBackendWithReads cache mod view)
+          , onReads: \_ mod reads -> ModuleCache.captureReads cache mod reads
+          }
+          (\_ -> enqueueCached) (buildOptions enqueue) prepared.modules
 
 runBuilder :: OptimizationProfile -> Int -> ModuleCache.ModuleCache -> Map.Map String BackendModule -> (Module Ann -> Aff (Module Ann)) -> BuildObservation Aff -> (BuildEnv -> Module Ann -> BackendModule -> Aff Unit) -> BuildOptions Aff -> List (Module Ann) -> Aff Unit
 runBuilder profile jobs cache restoredHeaders prepareFresh observer onReuse options modules

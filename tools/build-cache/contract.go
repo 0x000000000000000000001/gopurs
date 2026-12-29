@@ -122,6 +122,7 @@ type ModuleMemo struct {
 	Parts                []Artifact     `json:"parts"`
 	Reads                *Artifact      `json:"reads,omitempty"`
 	Capsule              *Artifact      `json:"capsule,omitempty"`
+	PostPbo              *Artifact      `json:"postPbo,omitempty"`
 	Sources              []ModuleSource `json:"sources,omitempty"`
 }
 
@@ -137,6 +138,7 @@ type StagedModule struct {
 	Parts                []StagedArtifact     `json:"parts"`
 	Reads                *StagedArtifact      `json:"reads,omitempty"`
 	Capsule              *StagedArtifact      `json:"capsule,omitempty"`
+	PostPbo              *StagedArtifact      `json:"postPbo,omitempty"`
 	Sources              []StagedModuleSource `json:"sources,omitempty"`
 }
 
@@ -188,6 +190,7 @@ var goPackagePattern = regexp.MustCompile(`^p_(root|[0-9a-f]{32})$`)
 var moduleCodecs = []string{"pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v5"}
 
 const moduleReadsCodec = "gopurs/reads-owners-v1"
+const modulePostPboCodec = "gopurs/post-pbo-v1"
 
 func validModule(name string) bool {
 	if name == "" || strings.ContainsAny(name, "/\\\x00") {
@@ -311,6 +314,9 @@ func validateManifest(m Manifest) error {
 		}
 		if mod.Reads != nil && (mod.Reads.Codec != moduleReadsCodec || !validObject(mod.Reads.Object)) {
 			return fmt.Errorf("module-reads-codec")
+		}
+		if mod.PostPbo != nil && (mod.PostPbo.Codec != modulePostPboCodec || !validObject(mod.PostPbo.Object)) {
+			return fmt.Errorf("module-post-pbo-codec")
 		}
 		if len(mod.Sources) > 2 {
 			return fmt.Errorf("module-source-inventory")

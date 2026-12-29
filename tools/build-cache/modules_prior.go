@@ -97,6 +97,11 @@ func materializePrior(stage string, state buildSession, owners, parts []string) 
 					continue
 				}
 				object = memo.Reads.Object
+			case "postpbo":
+				if memo.PostPbo == nil {
+					continue
+				}
+				object = memo.PostPbo.Object
 			case "module", "ffi":
 				ext = ".go"
 				for i := range memo.Sources {
@@ -187,6 +192,14 @@ func readPriorParts(stage string, state buildSession, owners, parts []string) ([
 			return nil, fmt.Errorf("unknown prior module: %s", owner)
 		}
 		for _, part := range parts {
+			if part == "postpbo" {
+				if memo.PostPbo == nil {
+					continue
+				}
+				objects = append(objects, memo.PostPbo.Object)
+				result = append(result, FrozenPart{Name: owner, Part: part})
+				continue
+			}
 			if part != "2" && part != "3" {
 				return nil, fmt.Errorf("invalid header part: %s", part)
 			}

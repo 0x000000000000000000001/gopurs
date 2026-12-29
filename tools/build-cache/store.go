@@ -722,6 +722,9 @@ func artifacts(m Manifest) []Artifact {
 		if mod.Reads != nil {
 			parts = append(parts, *mod.Reads)
 		}
+		if mod.PostPbo != nil {
+			parts = append(parts, *mod.PostPbo)
+		}
 		for _, source := range mod.Sources {
 			parts = append(parts, Artifact{Codec: source.Codec, Object: source.Object})
 		}

@@ -6,7 +6,7 @@
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "b3244b25810a4cb96c377eae5949c5d946c5518f"
+    "rev": "3d87ede649fe43be50626bcc68b52cd01aeea059"
   },
   "rustHost": {
     "purust": {
