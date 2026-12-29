@@ -20,6 +20,10 @@
   <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Just Go</strong>
 </p>
 
+<p align="center">
+  <strong><a href="https://0x000000000000000000001.github.io/purescript.github.io/playground/?target=go">Try <code>gopurs</code> in the interactive browser Playground &rarr;</a></strong>
+</p>
+
 ---
 
 `gopurs` is an **autonomous native binary** (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)) embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
@@ -33,7 +37,7 @@ Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
 ## Try it and delete it (no global install)
 
-Install in a temporary folder without touching `~/.local/bin` or your `PATH`:
+Just want to inspect the generated Go first? [Try `gopurs` live in your browser](https://0x000000000000000000001.github.io/purescript.github.io/playground/?target=go) (zero install, runs locally in a Web Worker). Or install in a temporary folder without touching `~/.local/bin` or your `PATH`:
 
 ```bash
 mkdir -p /tmp/gopurs-try && cd /tmp/gopurs-try
@@ -83,6 +87,8 @@ gopurs --dev --daemon --main Main -o app  # Fast dev build + opt-in background d
 gopurs --dev --watch --main Main -o app   # Fast dev build + foreground watcher (auto-rebuilds on save)
 ```
 
+> **Note on `--dev`:** `--dev` trades runtime speed for fast compilation (skipping monomorphization, cross-module inlining, and Go compiler optimizations via `-gcflags="all=-N -l"`), so **slower runtime performance is expected**. Omit `--dev` (release is the default) for production and runtime benchmarks.
+
 Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
 
 <details>
@@ -125,7 +131,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Runtime
 
-**Far faster** than `purs` JS, and **on par with hand-written C (`-O3`)**.
+**Far faster** than `purs` JS, and **on par with hand-written C (`-O3`)** (measured in default release mode; `--dev` disables optimizations for fast iteration, so slower runtime is expected there).
 
 ![Runtime comparison: gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime.svg?v=bbc9f5d4)
 
