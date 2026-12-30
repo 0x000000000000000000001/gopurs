@@ -5,28 +5,6 @@ import (
 	sync "sync"
 )
 
-func Get_Main_test1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_test1(x_0_box.FloatVal()))
-	})
-}
-
-func Get_Main_test2() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_test2(x_0_box.FloatVal(), y_1_box.FloatVal()))
-	})
-}
-
-var cache_Main_test3 gopurs_runtime.Value = gopurs_runtime.Float(6.0)
-
-func Get_Main_test3() gopurs_runtime.Value {
-	return cache_Main_test3
-}
-
-func Get_Main_test4() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_test4)
-}
-
 var cache_Main_test5 gopurs_runtime.Value
 var once_Main_test5 sync.Once
 
@@ -60,18 +38,6 @@ func Get_Main_test5() gopurs_runtime.Value {
 	return cache_Main_test5
 }
 
-var cache_Main_test7 gopurs_runtime.Value = gopurs_runtime.Float(1.0)
-
-func Get_Main_test7() gopurs_runtime.Value {
-	return cache_Main_test7
-}
-
-func Get_Main_test8() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_test8(x_0_box.FloatVal()))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -94,10 +60,10 @@ func Get_Main_main() gopurs_runtime.Value {
 		{
 			var _dollar_clause0_8_loop float64 = 100.0
 			_ = _dollar_clause0_8_loop
-		go__go_7_8_3:
+		go__go_7_8_2:
 			for {
 				if false {
-					continue go__go_7_8_3
+					continue go__go_7_8_2
 				}
 				var _dollar_clause0_8 float64 = _dollar_clause0_8_loop
 				_ = _dollar_clause0_8
@@ -110,7 +76,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				}
 				{
 					_dollar_clause0_8_loop = ((_dollar_clause0_8) + ((100.0) / (_dollar_clause0_8))) / (2.0)
-					continue go__go_7_8_3
+					continue go__go_7_8_2
 				}
 			end_branch_9:
 				__loop_res_10 = __t9
@@ -124,40 +90,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_12 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_12)
 	})
-}
-
-func Call_Main_test1(x_0 float64) float64 {
-	return (x_0) + (1.0)
-}
-
-func Call_Main_test2(x_0 float64, y_1 float64) float64 {
-	return ((x_0) + (1.0)) + ((y_1) + (1.0))
-}
-
-func Call_Main_test4(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Float(3.0)
-}
-
-func Call_Main_test8(x_0 float64) float64 {
-	{
-		var _dollar_clause0_2_loop float64 = x_0
-		_ = _dollar_clause0_2_loop
-	go__go_1_0_2:
-		for {
-			if false {
-				continue go__go_1_0_2
-			}
-			var _dollar_clause0_2 float64 = _dollar_clause0_2_loop
-			_ = _dollar_clause0_2
-			{
-				if (((x_0) - (0.1)) < ((_dollar_clause0_2) * (_dollar_clause0_2))) && (((_dollar_clause0_2) * (_dollar_clause0_2)) < ((x_0) + (0.1))) {
-					return _dollar_clause0_2
-				}
-			}
-			{
-				_dollar_clause0_2_loop = ((_dollar_clause0_2) + ((x_0) / (_dollar_clause0_2))) / (2.0)
-				continue go__go_1_0_2
-			}
-		}
-	}
 }

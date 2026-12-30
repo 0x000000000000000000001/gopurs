@@ -4,27 +4,25 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_doIt() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
+func Exec_Main_set() bool {
+	__ffi_effect_arg_1 := "Testing..."
+	_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+	return true
 }
 
 func Get_Main_set() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__ffi_effect_arg_1 := "Testing..."
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
-		return gopurs_runtime.Bool(true)
+		return gopurs_runtime.Bool(Exec_Main_set())
 	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		b_0_0 := gopurs_runtime.Apply(Get_Main_set(), gopurs_runtime.Value{})
+		b_0_0 := Exec_Main_set()
 		_ = b_0_0
 		var __t3 gopurs_runtime.Value
 		{
-			if (b_0_0.IntVal) != (0) {
+			if b_0_0 {
 				__ffi_effect_arg_2 := "Done"
 				__t3 = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
 				goto end_branch_3

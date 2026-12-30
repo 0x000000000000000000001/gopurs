@@ -80,25 +80,7 @@ func Get_Main_M6() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Fun1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
-func Get_Main_Fun2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
 func Get_Main_Fun3() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
-func Get_Main_T() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return value0
 	})
@@ -234,69 +216,18 @@ func Get_Main_derived_Functor_98() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_derived_Functor_98)
 }
 
-var cache_Main_derived_Functor_74 gopurs_runtime.Value
-var once_Main_derived_Functor_74 sync.Once
-
-func Get_Main_derived_Functor_74() gopurs_runtime.Value {
-	once_Main_derived_Functor_74.Do(func() {
-		cache_Main_derived_Functor_74 = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_dollar_f_0 gopurs_runtime.Value, _dollar_m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func2(func(_dollar_arg0_2 gopurs_runtime.Value, _dollar_arg1_3 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Apply(_dollar_f_0, gopurs_runtime.Apply2(_dollar_m_1, gopurs_runtime.Int(_dollar_arg0_2.IntVal), gopurs_runtime.Int(_dollar_arg1_3.IntVal)))
-			})
-		})}))}
-	})
-	return cache_Main_derived_Functor_74
-}
-
-var cache_Main_derived_Functor_86 gopurs_runtime.Value
-var once_Main_derived_Functor_86 sync.Once
-
-func Get_Main_derived_Functor_86() gopurs_runtime.Value {
-	once_Main_derived_Functor_86.Do(func() {
-		cache_Main_derived_Functor_86 = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_dollar_f_0 gopurs_runtime.Value, _dollar_m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func2(func(_dollar_arg0_2 gopurs_runtime.Value, _dollar_arg1_3 gopurs_runtime.Value) gopurs_runtime.Value {
-				arrayIntrinsic_arg_0 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), _dollar_f_0)
-				_ = arrayIntrinsic_arg_0
-				arrayIntrinsic_arg_1 := gopurs_runtime.Apply2(_dollar_m_1, gopurs_runtime.Int(_dollar_arg0_2.IntVal), gopurs_runtime.Int(_dollar_arg1_3.IntVal))
-				_ = arrayIntrinsic_arg_1
-				return gopurs_runtime.Array(func() []gopurs_runtime.Value {
-					arr_val_arrayMap4 := arrayIntrinsic_arg_1
-					_ = arr_val_arrayMap4
-					arrayIntrinsic_callback_2 := arrayIntrinsic_arg_0
-					arr_go_arrayMap4 := gopurs_runtime.ArrayValues(arr_val_arrayMap4)
-					_ = arr_go_arrayMap4
-					res_go_arrayMap4 := make([]gopurs_runtime.Value, len(arr_go_arrayMap4))
-					for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-						res_go_arrayMap4[i_arrayMap4] = gopurs_runtime.Apply(arrayIntrinsic_callback_2, v_arrayMap4)
-					}
-					return res_go_arrayMap4
-				}())
-			})
-		})}))}
-	})
-	return cache_Main_derived_Functor_86
-}
-
-var cache_Main_functorT gopurs_runtime.Value
-var once_Main_functorT sync.Once
-
-func Get_Main_functorT() gopurs_runtime.Value {
-	once_Main_functorT.Do(func() {
-		cache_Main_functorT = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_dollar_f_0 gopurs_runtime.Value, _dollar_m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func2(func(_dollar_rdict_0_0_2 gopurs_runtime.Value, _dollar_arg0_3 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Apply(_dollar_f_0, gopurs_runtime.Apply2(_dollar_m_1, _dollar_rdict_0_0_2, _dollar_arg0_3))
-			})
-		})}))}
-	})
-	return cache_Main_functorT
-}
-
 var cache_Main_m0L gopurs_runtime.Value
 var once_Main_m0L sync.Once
 
 func Get_Main_m0L() gopurs_runtime.Value {
 	once_Main_m0L.Do(func() {
-		cache_Main_m0L = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer((&Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(0)), gopurs_runtime.ArrayValues(gopurs_runtime.IntArray([]int64{int64(1), int64(2)}))}))}
+		cache_Main_m0L = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer((&Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(0)), func(_ca_src []int64) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Int(_ca_v)
+			}
+			return _ca_out
+		}([]int64{int64(1), int64(2)})}))}
 	})
 	return cache_Main_m0L
 }
@@ -306,29 +237,15 @@ var once_Main_m0R sync.Once
 
 func Get_Main_m0R() gopurs_runtime.Value {
 	once_Main_m0R.Do(func() {
-		cache_Main_m0R = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer((&Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("0", 1), gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"1", "2"}))}))}
+		cache_Main_m0R = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer((&Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("0", 1), func(_ca_src []string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Str(_ca_v)
+			}
+			return _ca_out
+		}([]string{"1", "2"})}))}
 	})
 	return cache_Main_m0R
-}
-
-var cache_Main_m1L gopurs_runtime.Value
-var once_Main_m1L sync.Once
-
-func Get_Main_m1L() gopurs_runtime.Value {
-	once_Main_m1L.Do(func() {
-		cache_Main_m1L = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
-	})
-	return cache_Main_m1L
-}
-
-var cache_Main_m1R gopurs_runtime.Value
-var once_Main_m1R sync.Once
-
-func Get_Main_m1R() gopurs_runtime.Value {
-	once_Main_m1R.Do(func() {
-		cache_Main_m1R = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
-	})
-	return cache_Main_m1R
 }
 
 var cache_Main_m2L gopurs_runtime.Value
@@ -361,16 +278,6 @@ func Get_Main_recordValueL() gopurs_runtime.Value {
 	return cache_Main_recordValueL
 }
 
-var cache_Main_m3L gopurs_runtime.Value
-var once_Main_m3L sync.Once
-
-func Get_Main_m3L() gopurs_runtime.Value {
-	once_Main_m3L.Do(func() {
-		cache_Main_m3L = gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer((&Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value]{1, Get_Main_recordValueL()}))}
-	})
-	return cache_Main_m3L
-}
-
 var cache_Main_recordValueR gopurs_runtime.Value
 var once_Main_recordValueR sync.Once
 
@@ -379,16 +286,6 @@ func Get_Main_recordValueR() gopurs_runtime.Value {
 		cache_Main_recordValueR = gopurs_runtime.RecordDictInterned([]string{"a", "arrayIgnore", "empty", "fIgnore", "fa", "ignore", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.StrWithCodeUnits("71", 2), gopurs_runtime.IntArray([]int64{int64(92), int64(93)}), gopurs_runtime.RecordDict0(), gopurs_runtime.IntArray([]int64{int64(94)}), gopurs_runtime.StringArray([]string{"73"}), gopurs_runtime.Int(int64(91)), gopurs_runtime.BoxStructPtrSlice([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(1)), gopurs_runtime.StringArray([]string{"1"})}), (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(2)), gopurs_runtime.StringArray([]string{"2"})})}, 2339352186), gopurs_runtime.StringArray([]string{"72"})})
 	})
 	return cache_Main_recordValueR
-}
-
-var cache_Main_m3R gopurs_runtime.Value
-var once_Main_m3R sync.Once
-
-func Get_Main_m3R() gopurs_runtime.Value {
-	once_Main_m3R.Do(func() {
-		cache_Main_m3R = gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer((&Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value]{1, Get_Main_recordValueR()}))}
-	})
-	return cache_Main_m3R
 }
 
 var cache_Main_m4L gopurs_runtime.Value
@@ -416,7 +313,13 @@ var once_Main_m5L sync.Once
 
 func Get_Main_m5L() gopurs_runtime.Value {
 	once_Main_m5L.Do(func() {
-		cache_Main_m5L = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer((&Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0), gopurs_runtime.Int(int64(1)), []int64{int64(2), int64(3)}, gopurs_runtime.ArrayValues(gopurs_runtime.IntArray([]int64{int64(3), int64(4)})), gopurs_runtime.IntArray([]int64{int64(5), int64(6)}), gopurs_runtime.IntArray([]int64{int64(7), int64(8)}), Get_Main_recordValueL(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValueL())}))}
+		cache_Main_m5L = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer((&Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0), gopurs_runtime.Int(int64(1)), []int64{int64(2), int64(3)}, func(_ca_src []int64) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Int(_ca_v)
+			}
+			return _ca_out
+		}([]int64{int64(3), int64(4)}), gopurs_runtime.IntArray([]int64{int64(5), int64(6)}), gopurs_runtime.IntArray([]int64{int64(7), int64(8)}), Get_Main_recordValueL(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValueL())}))}
 	})
 	return cache_Main_m5L
 }
@@ -426,7 +329,13 @@ var once_Main_m5R sync.Once
 
 func Get_Main_m5R() gopurs_runtime.Value {
 	once_Main_m5R.Do(func() {
-		cache_Main_m5R = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer((&Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0), gopurs_runtime.StrWithCodeUnits("1", 1), []int64{int64(2), int64(3)}, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"3", "4"})), gopurs_runtime.StringArray([]string{"5", "6"}), gopurs_runtime.IntArray([]int64{int64(7), int64(8)}), Get_Main_recordValueR(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValueR())}))}
+		cache_Main_m5R = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer((&Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0), gopurs_runtime.StrWithCodeUnits("1", 1), []int64{int64(2), int64(3)}, func(_ca_src []string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Str(_ca_v)
+			}
+			return _ca_out
+		}([]string{"3", "4"}), gopurs_runtime.StringArray([]string{"5", "6"}), gopurs_runtime.IntArray([]int64{int64(7), int64(8)}), Get_Main_recordValueR(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValueR())}))}
 	})
 	return cache_Main_m5R
 }
@@ -436,35 +345,25 @@ var once_Main_m6L sync.Once
 
 func Get_Main_m6L() gopurs_runtime.Value {
 	once_Main_m6L.Do(func() {
-		cache_Main_m6L = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() [][][]gopurs_runtime.Value {
-			arr := gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-				arr := [][][]int64{[][]int64{[]int64{int64(1), int64(2)}}}
-				boxed := make([]gopurs_runtime.Value, len(arr))
-				for i, v := range arr {
-					boxed[i] = func() gopurs_runtime.Value {
-						arr := v
-						boxed := make([]gopurs_runtime.Value, len(arr))
-						for i, v := range arr {
-							boxed[i] = gopurs_runtime.IntArray(v)
-						}
-						return gopurs_runtime.Array(boxed)
-					}()
-				}
-				return gopurs_runtime.Array(boxed)
-			}())
-			unboxed := make([][][]gopurs_runtime.Value, len(arr))
-			for i, v := range arr {
-				unboxed[i] = func() [][]gopurs_runtime.Value {
-					arr := gopurs_runtime.ArrayValues(v)
-					unboxed := make([][]gopurs_runtime.Value, len(arr))
-					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.ArrayValues(v)
+		cache_Main_m6L = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(_ca_src [][][]int64) [][][]gopurs_runtime.Value {
+			_ca_out := make([][][]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = func(_ca_src [][]int64) [][]gopurs_runtime.Value {
+					_ca_out := make([][]gopurs_runtime.Value, len(_ca_src))
+					for _ca_i, _ca_v := range _ca_src {
+						_ca_out[_ca_i] = func(_ca_src []int64) []gopurs_runtime.Value {
+							_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+							for _ca_i, _ca_v := range _ca_src {
+								_ca_out[_ca_i] = gopurs_runtime.Int(_ca_v)
+							}
+							return _ca_out
+						}(_ca_v)
 					}
-					return unboxed
-				}()
+					return _ca_out
+				}(_ca_v)
 			}
-			return unboxed
-		}()}))}
+			return _ca_out
+		}([][][]int64{[][]int64{[]int64{int64(1), int64(2)}}})}))}
 	})
 	return cache_Main_m6L
 }
@@ -474,35 +373,25 @@ var once_Main_m6R sync.Once
 
 func Get_Main_m6R() gopurs_runtime.Value {
 	once_Main_m6R.Do(func() {
-		cache_Main_m6R = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() [][][]gopurs_runtime.Value {
-			arr := gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-				arr := [][][]string{[][]string{[]string{"1", "2"}}}
-				boxed := make([]gopurs_runtime.Value, len(arr))
-				for i, v := range arr {
-					boxed[i] = func() gopurs_runtime.Value {
-						arr := v
-						boxed := make([]gopurs_runtime.Value, len(arr))
-						for i, v := range arr {
-							boxed[i] = gopurs_runtime.StringArray(v)
-						}
-						return gopurs_runtime.Array(boxed)
-					}()
-				}
-				return gopurs_runtime.Array(boxed)
-			}())
-			unboxed := make([][][]gopurs_runtime.Value, len(arr))
-			for i, v := range arr {
-				unboxed[i] = func() [][]gopurs_runtime.Value {
-					arr := gopurs_runtime.ArrayValues(v)
-					unboxed := make([][]gopurs_runtime.Value, len(arr))
-					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.ArrayValues(v)
+		cache_Main_m6R = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(_ca_src [][][]string) [][][]gopurs_runtime.Value {
+			_ca_out := make([][][]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = func(_ca_src [][]string) [][]gopurs_runtime.Value {
+					_ca_out := make([][]gopurs_runtime.Value, len(_ca_src))
+					for _ca_i, _ca_v := range _ca_src {
+						_ca_out[_ca_i] = func(_ca_src []string) []gopurs_runtime.Value {
+							_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+							for _ca_i, _ca_v := range _ca_src {
+								_ca_out[_ca_i] = gopurs_runtime.Str(_ca_v)
+							}
+							return _ca_out
+						}(_ca_v)
 					}
-					return unboxed
-				}()
+					return _ca_out
+				}(_ca_v)
 			}
-			return unboxed
-		}()}))}
+			return _ca_out
+		}([][][]string{[][]string{[]string{"1", "2"}}})}))}
 	})
 	return cache_Main_m6R
 }
@@ -551,50 +440,48 @@ func Get_Main_f2Test() gopurs_runtime.Value {
 			arrayIntrinsic_arg_3 := [][]int64{[]int64{int64(3)}}
 			_ = arrayIntrinsic_arg_3
 			return gopurs_runtime.Apply2(Get_Test_Assert_assert_prime_(), gopurs_runtime.StrWithCodeUnits("map - Fun2", 10), gopurs_runtime.Bool((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), func() gopurs_runtime.Value {
-				arr := func() [][]string {
-					arr := gopurs_runtime.ArrayValues(gopurs_runtime.Array(func() []gopurs_runtime.Value {
-						arr_val_arrayMap2 := arrayIntrinsic_arg_1
-						_ = arr_val_arrayMap2
-						arrayIntrinsic_callback_2 := arrayIntrinsic_arg_0
-						arr_go_arrayMap2 := arr_val_arrayMap2
-						_ = arr_go_arrayMap2
-						res_go_arrayMap2 := make([]gopurs_runtime.Value, len(arr_go_arrayMap2))
-						for i_arrayMap2, v_arrayMap2 := range arr_go_arrayMap2 {
-							res_go_arrayMap2[i_arrayMap2] = gopurs_runtime.Apply(arrayIntrinsic_callback_2, gopurs_runtime.IntArray(v_arrayMap2))
-						}
-						return res_go_arrayMap2
-					}()))
-					unboxed := make([][]string, len(arr))
-					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.BorrowStringArray(v)
+				arr := func(_ca_src []gopurs_runtime.Value) [][]string {
+					_ca_out := make([][]string, len(_ca_src))
+					for _ca_i, _ca_v := range _ca_src {
+						_ca_out[_ca_i] = gopurs_runtime.BorrowStringArray(_ca_v)
 					}
-					return unboxed
-				}()
+					return _ca_out
+				}(func() []gopurs_runtime.Value {
+					arr_val_arrayMap2 := arrayIntrinsic_arg_1
+					_ = arr_val_arrayMap2
+					arrayIntrinsic_callback_2 := arrayIntrinsic_arg_0
+					arr_go_arrayMap2 := arr_val_arrayMap2
+					_ = arr_go_arrayMap2
+					res_go_arrayMap2 := make([]gopurs_runtime.Value, len(arr_go_arrayMap2))
+					for i_arrayMap2, v_arrayMap2 := range arr_go_arrayMap2 {
+						res_go_arrayMap2[i_arrayMap2] = gopurs_runtime.Apply(arrayIntrinsic_callback_2, gopurs_runtime.IntArray(v_arrayMap2))
+					}
+					return res_go_arrayMap2
+				}())
 				boxed := make([]gopurs_runtime.Value, len(arr))
 				for i, v := range arr {
 					boxed[i] = gopurs_runtime.StringArray(v)
 				}
 				return gopurs_runtime.Array(boxed)
 			}(), func() gopurs_runtime.Value {
-				arr := func() [][]string {
-					arr := gopurs_runtime.ArrayValues(gopurs_runtime.Array(func() []gopurs_runtime.Value {
-						arr_val_arrayMap2 := arrayIntrinsic_arg_3
-						_ = arr_val_arrayMap2
-						arrayIntrinsic_callback_4 := arrayIntrinsic_arg_2
-						arr_go_arrayMap2 := arr_val_arrayMap2
-						_ = arr_go_arrayMap2
-						res_go_arrayMap2 := make([]gopurs_runtime.Value, len(arr_go_arrayMap2))
-						for i_arrayMap2, v_arrayMap2 := range arr_go_arrayMap2 {
-							res_go_arrayMap2[i_arrayMap2] = gopurs_runtime.Apply(arrayIntrinsic_callback_4, gopurs_runtime.IntArray(v_arrayMap2))
-						}
-						return res_go_arrayMap2
-					}()))
-					unboxed := make([][]string, len(arr))
-					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.BorrowStringArray(v)
+				arr := func(_ca_src []gopurs_runtime.Value) [][]string {
+					_ca_out := make([][]string, len(_ca_src))
+					for _ca_i, _ca_v := range _ca_src {
+						_ca_out[_ca_i] = gopurs_runtime.BorrowStringArray(_ca_v)
 					}
-					return unboxed
-				}()
+					return _ca_out
+				}(func() []gopurs_runtime.Value {
+					arr_val_arrayMap2 := arrayIntrinsic_arg_3
+					_ = arr_val_arrayMap2
+					arrayIntrinsic_callback_4 := arrayIntrinsic_arg_2
+					arr_go_arrayMap2 := arr_val_arrayMap2
+					_ = arr_go_arrayMap2
+					res_go_arrayMap2 := make([]gopurs_runtime.Value, len(arr_go_arrayMap2))
+					for i_arrayMap2, v_arrayMap2 := range arr_go_arrayMap2 {
+						res_go_arrayMap2[i_arrayMap2] = gopurs_runtime.Apply(arrayIntrinsic_callback_4, gopurs_runtime.IntArray(v_arrayMap2))
+					}
+					return res_go_arrayMap2
+				}())
 				boxed := make([]gopurs_runtime.Value, len(arr))
 				for i, v := range arr {
 					boxed[i] = gopurs_runtime.StringArray(v)
@@ -1006,30 +893,11 @@ func Call_Main_functorM(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 				_ = arrayIntrinsic_arg_24
 				arrayIntrinsic_arg_25 := (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_2.UnsafePtr).V0
 				_ = arrayIntrinsic_arg_25
-				return gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() [][][]gopurs_runtime.Value {
-					arr := gopurs_runtime.ArrayValues(gopurs_runtime.Array(func() []gopurs_runtime.Value {
-						arr_val_arrayMap4 := arrayIntrinsic_arg_25
-						_ = arr_val_arrayMap4
-						arrayIntrinsic_callback_26 := arrayIntrinsic_arg_24
-						arr_go_arrayMap4 := arr_val_arrayMap4
-						_ = arr_go_arrayMap4
-						res_go_arrayMap4 := make([]gopurs_runtime.Value, len(arr_go_arrayMap4))
-						for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-							res_go_arrayMap4[i_arrayMap4] = gopurs_runtime.Apply(arrayIntrinsic_callback_26, func() gopurs_runtime.Value {
-								arr := v_arrayMap4
-								boxed := make([]gopurs_runtime.Value, len(arr))
-								for i, v := range arr {
-									boxed[i] = gopurs_runtime.Array(v)
-								}
-								return gopurs_runtime.Array(boxed)
-							}())
-						}
-						return res_go_arrayMap4
-					}()))
-					unboxed := make([][][]gopurs_runtime.Value, len(arr))
-					for i, v := range arr {
-						unboxed[i] = func() [][]gopurs_runtime.Value {
-							arr := gopurs_runtime.ArrayValues(v)
+				return gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(_ca_src []gopurs_runtime.Value) [][][]gopurs_runtime.Value {
+					_ca_out := make([][][]gopurs_runtime.Value, len(_ca_src))
+					for _ca_i, _ca_v := range _ca_src {
+						_ca_out[_ca_i] = func() [][]gopurs_runtime.Value {
+							arr := gopurs_runtime.ArrayValues(_ca_v)
 							unboxed := make([][]gopurs_runtime.Value, len(arr))
 							for i, v := range arr {
 								unboxed[i] = gopurs_runtime.ArrayValues(v)
@@ -1037,8 +905,26 @@ func Call_Main_functorM(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 							return unboxed
 						}()
 					}
-					return unboxed
-				}()}))}
+					return _ca_out
+				}(func() []gopurs_runtime.Value {
+					arr_val_arrayMap4 := arrayIntrinsic_arg_25
+					_ = arr_val_arrayMap4
+					arrayIntrinsic_callback_26 := arrayIntrinsic_arg_24
+					arr_go_arrayMap4 := arr_val_arrayMap4
+					_ = arr_go_arrayMap4
+					res_go_arrayMap4 := make([]gopurs_runtime.Value, len(arr_go_arrayMap4))
+					for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
+						res_go_arrayMap4[i_arrayMap4] = gopurs_runtime.Apply(arrayIntrinsic_callback_26, func() gopurs_runtime.Value {
+							arr := v_arrayMap4
+							boxed := make([]gopurs_runtime.Value, len(arr))
+							for i, v := range arr {
+								boxed[i] = gopurs_runtime.Array(v)
+							}
+							return gopurs_runtime.Array(boxed)
+						}())
+					}
+					return res_go_arrayMap4
+				}())}))}
 			}
 		}
 		{

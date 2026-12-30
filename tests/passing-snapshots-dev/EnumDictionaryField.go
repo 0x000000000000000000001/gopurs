@@ -50,41 +50,6 @@ func Get_Main_protectedString() gopurs_runtime.Value {
 	return cache_Main_protectedString
 }
 
-func Call_Main_derived_Eq_13___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
-	{
-		var __t_tag_0 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_0
-		if uint32(__t_tag_0) == 4067170750 {
-			var __t_tag_1 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_1
-			return (uint32(__t_tag_1) == 4067170750)
-		}
-	}
-	{
-		var __t_tag_2 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_2
-		var __t_and_4 bool = false
-		if uint32(__t_tag_2) == 1097047119 {
-			var __t_tag_3 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_3
-			__t_and_4 = (uint32(__t_tag_3) == 1097047119)
-		}
-		return __t_and_4
-	}
-}
-
-var cache_Main_derived_Eq_13 gopurs_runtime.Value
-var once_Main_derived_Eq_13 sync.Once
-
-func Get_Main_derived_Eq_13() gopurs_runtime.Value {
-	once_Main_derived_Eq_13.Do(func() {
-		cache_Main_derived_Eq_13 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_derived_Eq_13___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_derived_Eq_13
-}
-
 func Get_Main_isSafe() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_isSafe)
 }

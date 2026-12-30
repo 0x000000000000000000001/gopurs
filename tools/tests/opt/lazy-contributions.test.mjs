@@ -615,12 +615,29 @@ test("uncertain dependency rows retain restored predecessors and future-import f
         modules.map((mod, index) => ({ name: mod.name, moduleCount: modules.length, moduleIndex: index })),
       );
       assert.equal(restored.stats.dispatched + restored.stats.fallbackDispatched, 2);
-      assert.ok(restored.stats.fallbackDispatched > 0, "the future import must not block canonical progress");
+      assert.equal(
+        restored.stats.dispatched,
+        2,
+        "pre-finalized restored headers unblock canonical scheduling without fallback stalls",
+      );
       assert.equal(restored.availability.First[0].Provider, true);
       assert.equal(restored.availability.First[0].Future, false);
       assert.equal(restored.availability.Last[0].CachedGap, true);
       assert.ok(!restored.loaded.includes("Future"));
     }
+    const cyclicModules = modules.map((mod) =>
+      mod.name === "Future" ? { ...mod, imports: [new C.Import(ann, "Last")] } : mod,
+    );
+    const withoutFutureCache = Object.fromEntries(["Provider", "CachedGap"].map((name) => [name, base.result[name]]));
+    const uncachedFuture = await build(cyclicModules, "lazy", withoutFutureCache, {
+      restoredHeaders: withoutFutureCache,
+      jobs: 1,
+    });
+    assert.deepEqual(uncachedFuture.code, full.code);
+    assert.ok(
+      uncachedFuture.stats.fallbackDispatched > 0,
+      "an uncached future import cycle still uses fallback progress",
+    );
     const historical = await build(modules, "lazy", cached);
     const emptyHeaders = await build(modules, "lazy", cached, { restoredHeaders: {} });
     assert.deepEqual(emptyHeaders.code, historical.code);

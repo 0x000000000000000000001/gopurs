@@ -6,30 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_unified() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_unified)
-}
-
-var cache_Main_inst_SingleInstanceFundep_14 gopurs_runtime.Value
-var once_Main_inst_SingleInstanceFundep_14 sync.Once
-
-func Get_Main_inst_SingleInstanceFundep_14() gopurs_runtime.Value {
-	once_Main_inst_SingleInstanceFundep_14.Do(func() {
-		cache_Main_inst_SingleInstanceFundep_14 = gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer((&Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]{1, uint32(513803634)}))}
-	})
-	return cache_Main_inst_SingleInstanceFundep_14
-}
-
-var cache_Main_test gopurs_runtime.Value
-var once_Main_test sync.Once
-
-func Get_Main_test() gopurs_runtime.Value {
-	once_Main_test.Do(func() {
-		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil}
-	})
-	return cache_Main_test
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -57,8 +33,4 @@ func init() {
 			panic("Key not found in dictionary Constructor_Main_SingleInstanceFundep: " + key)
 		}
 	}
-}
-
-func Call_Main_unified(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordGet(dict_0, "unified")
 }

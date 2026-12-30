@@ -4,12 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_getValue() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		_unused18_0_0 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})

@@ -74,7 +74,13 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _unused34_5_5
 		_unused45_6_6 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(gopurs_runtime.RecordGet(Call_Data_Array_span(gopurs_runtime.Func(func(_unused42_6 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
-		}), gopurs_runtime.ArrayValues(gopurs_runtime.IntArray(Call_Data_Array_go__range(int64(1), int64(10000))))), "init"))))), gopurs_runtime.Value{})
+		}), func(_ca_src []int64) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Int(_ca_v)
+			}
+			return _ca_out
+		}(Call_Data_Array_go__range(int64(1), int64(10000)))), "init"))))), gopurs_runtime.Value{})
 		_ = _unused45_6_6
 		_unused58_7_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(func() gopurs_runtime.Value {
 			tailRecPure_state_8 := int64(0)

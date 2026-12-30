@@ -162,7 +162,8 @@ const moduleOf = (bindings) => ({
 });
 const generate = (bindings) => CodeGen.translateWithFunctions(metadata)(moduleOf(bindings)).code;
 function worker(code, name) {
-  const a = code.indexOf(`func Call_VariableNames_${name}(`);
+  let a = code.indexOf(`func Exec_VariableNames_${name}(`);
+  if (a < 0) a = code.indexOf(`func Call_VariableNames_${name}(`);
   assert.ok(a >= 0, name);
   const b = code.indexOf("\nfunc ", a + 1);
   return code.slice(a, b < 0 ? undefined : b);

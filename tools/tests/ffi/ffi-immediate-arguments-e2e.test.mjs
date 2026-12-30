@@ -211,7 +211,10 @@ test("cached FFI arguments preserve repeated effects, captures, structured value
         );
         const callers = Object.fromEntries(
           ["literalInt", "literalText", "changing", "changingWithContinuation", "nested"].map((name) => {
-            let body = emittedFunction(source, `Get_Main_${name}`) + emittedFunction(source, `Call_Main_${name}`);
+            let body =
+              emittedFunction(source, `Get_Main_${name}`) +
+              emittedFunction(source, `Call_Main_${name}`) +
+              emittedFunction(source, `Exec_Main_${name}`);
             for (const match of body.matchAll(/\b(Cap[12]_Main_\d+)\b/g)) {
               body += "\n" + emittedFunction(source, match[1]);
             }

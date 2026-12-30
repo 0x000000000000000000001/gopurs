@@ -740,14 +740,9 @@ recordCallbackCall translate context@{ codegenStateRef, modNameStr } fn args =
     }
 
 expectedReturnRecord :: ExprContext -> Maybe GoType
-expectedReturnRecord { metadata, modNameStr, mbExpectedGoType, mbExpectedExprType } =
+expectedReturnRecord { mbExpectedGoType } =
   case mbExpectedGoType of
     Just rt@(TypeRecord fs) | not (Array.null fs) && isConcreteCallbackType rt -> Just rt
-    Nothing -> case mbExpectedExprType of
-      Just et -> case goTypeOf metadata modNameStr et of
-        rt@(TypeRecord fs) | not (Array.null fs) && isConcreteCallbackType rt -> Just rt
-        _ -> Nothing
-      Nothing -> Nothing
     _ -> Nothing
 
 isConcreteCallbackType :: GoType -> Boolean

@@ -334,8 +334,16 @@ test("AdtMicroOpts collapses flat-Maybe branches on Array.index and STArray.peek
     /struct\{V0 int64; V1 bool\}/,
     "both Array.index and STArray.peek flat Maybe structs must be eliminated",
   );
-  assert.match(code, /mb__v := \(arrArg\)\[idxArg\]/, "Array.index just branch must bind element directly");
-  assert.match(code, /__stPkRes_1__v := sl\[i\]/, "STArray.peek just branch must bind slice element directly");
+  assert.match(
+    code,
+    /(?:mb__v := \(arrArg\)\[idxArg\]|return \(\(arrArg\)\[idxArg\]\) \+ \(7\))/,
+    "Array.index just branch must read element directly without Maybe struct",
+  );
+  assert.match(
+    code,
+    /(?:__stPkRes_1__v := sl\[i\]|return sl\[i\])/,
+    "STArray.peek just branch must read slice element directly without Maybe struct",
+  );
 });
 
 test("AdtMicroOpts skips collapse when Maybe struct is used after branch or escapes whole", () => {

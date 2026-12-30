@@ -10,9 +10,16 @@ func Get_Main_length() gopurs_runtime.Value {
 	})
 }
 
+//go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(Call_Main_length(gopurs_runtime.ArrayValues(gopurs_runtime.IntArray(Call_Data_Array_go__range(int64(1), int64(10000)))))))
+		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(Call_Main_length(func(_ca_src []int64) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Int(_ca_v)
+			}
+			return _ca_out
+		}(Call_Data_Array_go__range(int64(1), int64(10000))))))
 		_unused6_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _unused6_1_1
 		__ffi_effect_arg_3 := "Done"

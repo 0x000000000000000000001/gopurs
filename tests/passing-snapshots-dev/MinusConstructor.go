@@ -2,47 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
-
-//go:noinline
-func Get_Main_Tuple() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, value0, value1}))}
-		})
-	})
-}
-
-var cache_Main_test1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("", 0)
-
-func Get_Main_test1() gopurs_runtime.Value {
-	return cache_Main_test1
-}
-
-var cache_Main_test2 gopurs_runtime.Value = gopurs_runtime.Int(int64(3))
-
-func Get_Main_test2() gopurs_runtime.Value {
-	return cache_Main_test2
-}
-
-func Get_Main_test3() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_test3(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](_dollar_clause0_0_box)))
-	})
-}
-
-var cache_Main_test4 gopurs_runtime.Value = gopurs_runtime.Int(int64(7))
-
-func Get_Main_test4() gopurs_runtime.Value {
-	return cache_Main_test4
-}
-
-var cache_Main_test5 gopurs_runtime.Value = gopurs_runtime.Int(int64(8))
-
-func Get_Main_test5() gopurs_runtime.Value {
-	return cache_Main_test5
-}
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -66,8 +26,4 @@ type Constructor_Main_Tuple[T_a any, T_b any] struct {
 	Rc uint32
 	V0 T_a
 	V1 T_b
-}
-
-func Call_Main_test3(_dollar_clause0_0 *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) int64 {
-	return (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((_dollar_clause0_0).V0.UnsafePtr).V0.IntVal
 }

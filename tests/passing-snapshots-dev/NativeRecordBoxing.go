@@ -42,47 +42,117 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_5 := refRd_st_5.Val
 		refRd_st_5.Mu.Unlock()
 		original_4_4 := refRd_val_5
-		_unused19_5_6 := gopurs_runtime.Apply(Call_Main_check("original", "5:alpha", Call_Main_consumeEntry(consume_2_1, original_4_4)), gopurs_runtime.Value{})
+		__inlEff_label_0_7 := "original"
+		__inlEff_expected_1_8 := "5:alpha"
+		__inlEff_actual_2_9 := Call_Main_consumeEntry(consume_2_1, original_4_4)
+		__local_var_3_10 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_9), gopurs_runtime.Str(__inlEff_expected_1_8)))
+		_unused4_4_11 := gopurs_runtime.Apply(__local_var_3_10, gopurs_runtime.Value{})
+		_ = _unused4_4_11
+		__ffi_effect_arg_13 := gopurs_runtime.ConcatString3(__inlEff_label_0_7, ": ", __inlEff_actual_2_9)
+		_unused19_5_6 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
 		_ = _unused19_5_6
-		changedCount_6_7 := gopurs_runtime.RecordUpdate1(original_4_4, "count", gopurs_runtime.Int(int64(-7)))
-		countRef_7_8 := gopurs_runtime.NewEffectRef(changedCount_6_7)
-		_unused30_8_9 := gopurs_runtime.Apply(Call_Main_check("count updated", "-7:alpha", Call_Main_consumeEntry(consume_2_1, changedCount_6_7)), gopurs_runtime.Value{})
-		_ = _unused30_8_9
-		_unused34_9_10 := gopurs_runtime.Apply(Call_Main_check("original after count update", "5:alpha", Call_Main_consumeEntry(consume_2_1, original_4_4)), gopurs_runtime.Value{})
-		_ = _unused34_9_10
-		changedLabel_10_11 := gopurs_runtime.RecordUpdate1(changedCount_6_7, "label", gopurs_runtime.StrWithCodeUnits("beta", 4))
-		labelRef_11_12 := gopurs_runtime.NewEffectRef(changedLabel_10_11)
-		_unused45_12_13 := gopurs_runtime.Apply(Call_Main_check("label updated", "-7:beta", Call_Main_consumeEntry(consume_2_1, changedLabel_10_11)), gopurs_runtime.Value{})
-		_ = _unused45_12_13
-		_unused49_13_14 := gopurs_runtime.Apply(Call_Main_check("count version after label update", "-7:alpha", Call_Main_consumeEntry(consume_2_1, changedCount_6_7)), gopurs_runtime.Value{})
-		_ = _unused49_13_14
-		_unused57_14_15 := gopurs_runtime.Apply(Call_Main_check("both fields updated", "0:", Call_Main_consumeEntry(consume_2_1, gopurs_runtime.RecordUpdate2(changedLabel_10_11, "count", gopurs_runtime.Int(int64(0)), "label", gopurs_runtime.StrWithCodeUnits("", 0)))), gopurs_runtime.Value{})
-		_ = _unused57_14_15
-		_unused61_15_16 := gopurs_runtime.Apply(Call_Main_check("label version after both updates", "-7:beta", Call_Main_consumeEntry(consume_2_1, changedLabel_10_11)), gopurs_runtime.Value{})
-		_ = _unused61_15_16
-		refRd_st_18 := gopurs_runtime.AsEffectRef(originalRef_3_3)
-		refRd_st_18.Mu.Lock()
-		refRd_val_18 := refRd_st_18.Val
-		refRd_st_18.Mu.Unlock()
-		savedOriginal_16_17 := refRd_val_18
-		refRd_st_20 := gopurs_runtime.AsEffectRef(countRef_7_8)
-		refRd_st_20.Mu.Lock()
-		refRd_val_20 := refRd_st_20.Val
-		refRd_st_20.Mu.Unlock()
-		savedCount_17_19 := refRd_val_20
-		refRd_st_22 := gopurs_runtime.AsEffectRef(labelRef_11_12)
-		refRd_st_22.Mu.Lock()
-		refRd_val_22 := refRd_st_22.Val
-		refRd_st_22.Mu.Unlock()
-		savedLabel_18_21 := refRd_val_22
-		_unused77_19_23 := gopurs_runtime.Apply(Call_Main_check("retained original", "5:alpha", Call_Main_consumeEntry(consume_2_1, savedOriginal_16_17)), gopurs_runtime.Value{})
-		_ = _unused77_19_23
-		_unused81_20_24 := gopurs_runtime.Apply(Call_Main_check("retained count version", "-7:alpha", Call_Main_consumeEntry(consume_2_1, savedCount_17_19)), gopurs_runtime.Value{})
-		_ = _unused81_20_24
-		_unused85_21_25 := gopurs_runtime.Apply(Call_Main_check("retained label version", "-7:beta", Call_Main_consumeEntry(consume_2_1, savedLabel_18_21)), gopurs_runtime.Value{})
-		_ = _unused85_21_25
-		__ffi_effect_arg_27 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
+		changedCount_6_14 := gopurs_runtime.RecordUpdate1(original_4_4, "count", gopurs_runtime.Int(int64(-7)))
+		countRef_7_15 := gopurs_runtime.NewEffectRef(changedCount_6_14)
+		__inlEff_label_0_17 := "count updated"
+		__inlEff_expected_1_18 := "-7:alpha"
+		__inlEff_actual_2_19 := Call_Main_consumeEntry(consume_2_1, changedCount_6_14)
+		__local_var_3_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_19), gopurs_runtime.Str(__inlEff_expected_1_18)))
+		_unused4_4_21 := gopurs_runtime.Apply(__local_var_3_20, gopurs_runtime.Value{})
+		_ = _unused4_4_21
+		__ffi_effect_arg_23 := gopurs_runtime.ConcatString3(__inlEff_label_0_17, ": ", __inlEff_actual_2_19)
+		_unused30_8_16 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_23)
+		_ = _unused30_8_16
+		__inlEff_label_0_25 := "original after count update"
+		__inlEff_expected_1_26 := "5:alpha"
+		__inlEff_actual_2_27 := Call_Main_consumeEntry(consume_2_1, original_4_4)
+		__local_var_3_28 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_27), gopurs_runtime.Str(__inlEff_expected_1_26)))
+		_unused4_4_29 := gopurs_runtime.Apply(__local_var_3_28, gopurs_runtime.Value{})
+		_ = _unused4_4_29
+		__ffi_effect_arg_31 := gopurs_runtime.ConcatString3(__inlEff_label_0_25, ": ", __inlEff_actual_2_27)
+		_unused34_9_24 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_31)
+		_ = _unused34_9_24
+		changedLabel_10_32 := gopurs_runtime.RecordUpdate1(changedCount_6_14, "label", gopurs_runtime.StrWithCodeUnits("beta", 4))
+		labelRef_11_33 := gopurs_runtime.NewEffectRef(changedLabel_10_32)
+		__inlEff_label_0_35 := "label updated"
+		__inlEff_expected_1_36 := "-7:beta"
+		__inlEff_actual_2_37 := Call_Main_consumeEntry(consume_2_1, changedLabel_10_32)
+		__local_var_3_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_37), gopurs_runtime.Str(__inlEff_expected_1_36)))
+		_unused4_4_39 := gopurs_runtime.Apply(__local_var_3_38, gopurs_runtime.Value{})
+		_ = _unused4_4_39
+		__ffi_effect_arg_41 := gopurs_runtime.ConcatString3(__inlEff_label_0_35, ": ", __inlEff_actual_2_37)
+		_unused45_12_34 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_41)
+		_ = _unused45_12_34
+		__inlEff_label_0_43 := "count version after label update"
+		__inlEff_expected_1_44 := "-7:alpha"
+		__inlEff_actual_2_45 := Call_Main_consumeEntry(consume_2_1, changedCount_6_14)
+		__local_var_3_46 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_45), gopurs_runtime.Str(__inlEff_expected_1_44)))
+		_unused4_4_47 := gopurs_runtime.Apply(__local_var_3_46, gopurs_runtime.Value{})
+		_ = _unused4_4_47
+		__ffi_effect_arg_49 := gopurs_runtime.ConcatString3(__inlEff_label_0_43, ": ", __inlEff_actual_2_45)
+		_unused49_13_42 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_49)
+		_ = _unused49_13_42
+		__inlEff_label_0_51 := "both fields updated"
+		__inlEff_expected_1_52 := "0:"
+		__inlEff_actual_2_53 := Call_Main_consumeEntry(consume_2_1, gopurs_runtime.RecordUpdate2(changedLabel_10_32, "count", gopurs_runtime.Int(int64(0)), "label", gopurs_runtime.StrWithCodeUnits("", 0)))
+		__local_var_3_54 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_53), gopurs_runtime.Str(__inlEff_expected_1_52)))
+		_unused4_4_55 := gopurs_runtime.Apply(__local_var_3_54, gopurs_runtime.Value{})
+		_ = _unused4_4_55
+		__ffi_effect_arg_57 := gopurs_runtime.ConcatString3(__inlEff_label_0_51, ": ", __inlEff_actual_2_53)
+		_unused57_14_50 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_57)
+		_ = _unused57_14_50
+		__inlEff_label_0_59 := "label version after both updates"
+		__inlEff_expected_1_60 := "-7:beta"
+		__inlEff_actual_2_61 := Call_Main_consumeEntry(consume_2_1, changedLabel_10_32)
+		__local_var_3_62 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_61), gopurs_runtime.Str(__inlEff_expected_1_60)))
+		_unused4_4_63 := gopurs_runtime.Apply(__local_var_3_62, gopurs_runtime.Value{})
+		_ = _unused4_4_63
+		__ffi_effect_arg_65 := gopurs_runtime.ConcatString3(__inlEff_label_0_59, ": ", __inlEff_actual_2_61)
+		_unused61_15_58 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_65)
+		_ = _unused61_15_58
+		refRd_st_67 := gopurs_runtime.AsEffectRef(originalRef_3_3)
+		refRd_st_67.Mu.Lock()
+		refRd_val_67 := refRd_st_67.Val
+		refRd_st_67.Mu.Unlock()
+		savedOriginal_16_66 := refRd_val_67
+		refRd_st_69 := gopurs_runtime.AsEffectRef(countRef_7_15)
+		refRd_st_69.Mu.Lock()
+		refRd_val_69 := refRd_st_69.Val
+		refRd_st_69.Mu.Unlock()
+		savedCount_17_68 := refRd_val_69
+		refRd_st_71 := gopurs_runtime.AsEffectRef(labelRef_11_33)
+		refRd_st_71.Mu.Lock()
+		refRd_val_71 := refRd_st_71.Val
+		refRd_st_71.Mu.Unlock()
+		savedLabel_18_70 := refRd_val_71
+		__inlEff_label_0_73 := "retained original"
+		__inlEff_expected_1_74 := "5:alpha"
+		__inlEff_actual_2_75 := Call_Main_consumeEntry(consume_2_1, savedOriginal_16_66)
+		__local_var_3_76 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_75), gopurs_runtime.Str(__inlEff_expected_1_74)))
+		_unused4_4_77 := gopurs_runtime.Apply(__local_var_3_76, gopurs_runtime.Value{})
+		_ = _unused4_4_77
+		__ffi_effect_arg_79 := gopurs_runtime.ConcatString3(__inlEff_label_0_73, ": ", __inlEff_actual_2_75)
+		_unused77_19_72 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_79)
+		_ = _unused77_19_72
+		__inlEff_label_0_81 := "retained count version"
+		__inlEff_expected_1_82 := "-7:alpha"
+		__inlEff_actual_2_83 := Call_Main_consumeEntry(consume_2_1, savedCount_17_68)
+		__local_var_3_84 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_83), gopurs_runtime.Str(__inlEff_expected_1_82)))
+		_unused4_4_85 := gopurs_runtime.Apply(__local_var_3_84, gopurs_runtime.Value{})
+		_ = _unused4_4_85
+		__ffi_effect_arg_87 := gopurs_runtime.ConcatString3(__inlEff_label_0_81, ": ", __inlEff_actual_2_83)
+		_unused81_20_80 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_87)
+		_ = _unused81_20_80
+		__inlEff_label_0_89 := "retained label version"
+		__inlEff_expected_1_90 := "-7:beta"
+		__inlEff_actual_2_91 := Call_Main_consumeEntry(consume_2_1, savedLabel_18_70)
+		__local_var_3_92 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(__inlEff_actual_2_91), gopurs_runtime.Str(__inlEff_expected_1_90)))
+		_unused4_4_93 := gopurs_runtime.Apply(__local_var_3_92, gopurs_runtime.Value{})
+		_ = _unused4_4_93
+		__ffi_effect_arg_95 := gopurs_runtime.ConcatString3(__inlEff_label_0_89, ": ", __inlEff_actual_2_91)
+		_unused85_21_88 := Effect_Console_Log_runEffectWorker(__ffi_effect_arg_95)
+		_ = _unused85_21_88
+		__ffi_effect_arg_97 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_97)
 	})
 }
 
@@ -120,12 +190,16 @@ func Call_Main_describeEntry(entry_0 gopurs_runtime.Value) string {
 	}(entry_0).StrVal())
 }
 
+func Exec_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_runtime.Value {
+	__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(actual_2), gopurs_runtime.Str(expected_1)))
+	_unused4_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
+	_ = _unused4_4_1
+	__ffi_effect_arg_3 := gopurs_runtime.ConcatString3(label_0, ": ", actual_2)
+	return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+}
+
 func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(actual_2), gopurs_runtime.Str(expected_1)))
-		_unused4_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		_ = _unused4_4_1
-		__ffi_effect_arg_3 := gopurs_runtime.ConcatString3(label_0, ": ", actual_2)
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		return Exec_Main_check(label_0, expected_1, actual_2)
 	})
 }

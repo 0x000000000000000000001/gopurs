@@ -12,18 +12,6 @@ func Get_Main_singleton() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_X() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_X(x_0_box.StrVal()))
-	})
-}
-
-func Get_Main_MyArray() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Array(Call_Main_MyArray(gopurs_runtime.ArrayValues(x_0_box)))
-	})
-}
-
 func Get_Main_showMyArray() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_showMyArray)
 }
@@ -40,16 +28,6 @@ func Get_Main_singletonArray() gopurs_runtime.Value {
 	return cache_Main_singletonArray
 }
 
-var cache_Main_showX gopurs_runtime.Value
-var once_Main_showX sync.Once
-
-func Get_Main_showX() gopurs_runtime.Value {
-	once_Main_showX.Do(func() {
-		cache_Main_showX = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}
-	})
-	return cache_Main_showX
-}
-
 var cache_Main_showY gopurs_runtime.Value
 var once_Main_showY sync.Once
 
@@ -62,16 +40,6 @@ func Get_Main_showY() gopurs_runtime.Value {
 
 func Get_Main_singletonY() gopurs_runtime.Value {
 	return Get_Main_singletonArray()
-}
-
-var cache_Main_functorMyArray gopurs_runtime.Value
-var once_Main_functorMyArray sync.Once
-
-func Get_Main_functorMyArray() gopurs_runtime.Value {
-	once_Main_functorMyArray.Do(func() {
-		cache_Main_functorMyArray = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Data_Functor_functorArray()))}
-	})
-	return cache_Main_functorMyArray
 }
 
 //go:noinline
@@ -131,14 +99,6 @@ func init() {
 
 func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Call_Main_X(x_0 string) string {
-	return x_0
-}
-
-func Call_Main_MyArray(x_0 []gopurs_runtime.Value) []gopurs_runtime.Value {
-	return x_0
 }
 
 func Call_Main_showMyArray(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {

@@ -4,12 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_sum() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(dict_0_0_box gopurs_runtime.Value, x_1_box gopurs_runtime.Value, y_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_sum(gopurs_runtime.CoerceToStruct[Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]](dict_0_0_box), x_1_box, y_2_box)
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(3.0))
@@ -20,8 +14,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_4 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
-}
-
-func Call_Main_sum(dict_0_0 *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value], x_1 gopurs_runtime.Value, y_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(dict_0_0.V0, x_1, y_2)
 }

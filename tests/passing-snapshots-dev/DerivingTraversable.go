@@ -176,46 +176,20 @@ func Get_Main_derived_Traversable_43() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_derived_Traversable_43)
 }
 
-func Get_Main_traverseStr() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_traverseStr(gopurs_runtime.CoerceToStruct[Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]](dict_0_0_box))
-	})
-}
-
-func Get_Main_sequenceStr() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_sequenceStr(gopurs_runtime.CoerceToStruct[Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]](dict_0_0_box))
-	})
-}
-
-var cache_Main_m0 gopurs_runtime.Value
-var once_Main_m0 sync.Once
-
-func Get_Main_m0() gopurs_runtime.Value {
-	once_Main_m0.Do(func() {
-		cache_Main_m0 = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}
-	})
-	return cache_Main_m0
-}
-
 var cache_Main_m1 gopurs_runtime.Value
 var once_Main_m1 sync.Once
 
 func Get_Main_m1() gopurs_runtime.Value {
 	once_Main_m1.Do(func() {
-		cache_Main_m1 = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("a", 1), gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"b", "c"}))}))}
+		cache_Main_m1 = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("a", 1), func(_ca_src []string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Str(_ca_v)
+			}
+			return _ca_out
+		}([]string{"b", "c"})}))}
 	})
 	return cache_Main_m1
-}
-
-var cache_Main_m2 gopurs_runtime.Value
-var once_Main_m2 sync.Once
-
-func Get_Main_m2() gopurs_runtime.Value {
-	once_Main_m2.Do(func() {
-		cache_Main_m2 = gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer((&Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
-	})
-	return cache_Main_m2
 }
 
 var cache_Main_m3 gopurs_runtime.Value
@@ -238,16 +212,6 @@ func Get_Main_recordValue() gopurs_runtime.Value {
 	return cache_Main_recordValue
 }
 
-var cache_Main_m4 gopurs_runtime.Value
-var once_Main_m4 sync.Once
-
-func Get_Main_m4() gopurs_runtime.Value {
-	once_Main_m4.Do(func() {
-		cache_Main_m4 = gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, Get_Main_recordValue()}))}
-	})
-	return cache_Main_m4
-}
-
 var cache_Main_m5 gopurs_runtime.Value
 var once_Main_m5 sync.Once
 
@@ -263,7 +227,13 @@ var once_Main_m6 sync.Once
 
 func Get_Main_m6() gopurs_runtime.Value {
 	once_Main_m6.Do(func() {
-		cache_Main_m6 = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1), gopurs_runtime.StrWithCodeUnits("a", 1), []int64{}, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"b"})), gopurs_runtime.StringArray([]string{"c"}), gopurs_runtime.IntArray([]int64{}), Get_Main_recordValue(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValue())}))}
+		cache_Main_m6 = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1), gopurs_runtime.StrWithCodeUnits("a", 1), []int64{}, func(_ca_src []string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.Str(_ca_v)
+			}
+			return _ca_out
+		}([]string{"b"}), gopurs_runtime.StringArray([]string{"c"}), gopurs_runtime.IntArray([]int64{}), Get_Main_recordValue(), gopurs_runtime.RecordDict1("nested", Get_Main_recordValue())}))}
 	})
 	return cache_Main_m6
 }
@@ -285,41 +255,20 @@ func Get_Main_m7() gopurs_runtime.Value {
 	return cache_Main_m7
 }
 
-var cache_Main_m0_prime_ gopurs_runtime.Value
-var once_Main_m0_prime_ sync.Once
-
-func Get_Main_m0_prime_() gopurs_runtime.Value {
-	once_Main_m0_prime_.Do(func() {
-		cache_Main_m0_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}
-	})
-	return cache_Main_m0_prime_
-}
-
 var cache_Main_m1_prime_ gopurs_runtime.Value
 var once_Main_m1_prime_ sync.Once
 
 func Get_Main_m1_prime_() gopurs_runtime.Value {
 	once_Main_m1_prime_.Do(func() {
-		cache_Main_m1_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StringArray([]string{"a"}), gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-			arr := [][]string{[]string{"b"}, []string{"c"}}
-			boxed := make([]gopurs_runtime.Value, len(arr))
-			for i, v := range arr {
-				boxed[i] = gopurs_runtime.StringArray(v)
+		cache_Main_m1_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StringArray([]string{"a"}), func(_ca_src [][]string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.StringArray(_ca_v)
 			}
-			return gopurs_runtime.Array(boxed)
-		}())}))}
+			return _ca_out
+		}([][]string{[]string{"b"}, []string{"c"}})}))}
 	})
 	return cache_Main_m1_prime_
-}
-
-var cache_Main_m2_prime_ gopurs_runtime.Value
-var once_Main_m2_prime_ sync.Once
-
-func Get_Main_m2_prime_() gopurs_runtime.Value {
-	once_Main_m2_prime_.Do(func() {
-		cache_Main_m2_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer((&Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
-	})
-	return cache_Main_m2_prime_
 }
 
 var cache_Main_m3_prime_ gopurs_runtime.Value
@@ -363,16 +312,6 @@ func Get_Main_recordValue_prime_() gopurs_runtime.Value {
 	return cache_Main_recordValue_prime_
 }
 
-var cache_Main_m4_prime_ gopurs_runtime.Value
-var once_Main_m4_prime_ sync.Once
-
-func Get_Main_m4_prime_() gopurs_runtime.Value {
-	once_Main_m4_prime_.Do(func() {
-		cache_Main_m4_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, Get_Main_recordValue_prime_()}))}
-	})
-	return cache_Main_m4_prime_
-}
-
 var cache_Main_m5_prime_ gopurs_runtime.Value
 var once_Main_m5_prime_ sync.Once
 
@@ -388,14 +327,13 @@ var once_Main_m6_prime_ sync.Once
 
 func Get_Main_m6_prime_() gopurs_runtime.Value {
 	once_Main_m6_prime_.Do(func() {
-		cache_Main_m6_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1), gopurs_runtime.StringArray([]string{"a"}), []int64{}, gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-			arr := [][]string{[]string{"b"}}
-			boxed := make([]gopurs_runtime.Value, len(arr))
-			for i, v := range arr {
-				boxed[i] = gopurs_runtime.StringArray(v)
+		cache_Main_m6_prime_ = gopurs_runtime.Value{Type: 9, IntVal: 2066233029, UnsafePtr: unsafe.Pointer((&Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1), gopurs_runtime.StringArray([]string{"a"}), []int64{}, func(_ca_src [][]string) []gopurs_runtime.Value {
+			_ca_out := make([]gopurs_runtime.Value, len(_ca_src))
+			for _ca_i, _ca_v := range _ca_src {
+				_ca_out[_ca_i] = gopurs_runtime.StringArray(_ca_v)
 			}
-			return gopurs_runtime.Array(boxed)
-		}()), func() gopurs_runtime.Value {
+			return _ca_out
+		}([][]string{[]string{"b"}}), func() gopurs_runtime.Value {
 			arr := [][]string{[]string{"c"}}
 			boxed := make([]gopurs_runtime.Value, len(arr))
 			for i, v := range arr {
@@ -1137,12 +1075,4 @@ func Call_Main_derived_Traversable_43(dict_0_0 gopurs_runtime.Value) gopurs_runt
 			}
 		})
 	})}))}
-}
-
-func Call_Main_traverseStr(dict_0_0 *Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Call_Data_Traversable_traverse(dict_0_0), gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Control_Applicative_applicativeArray()))}, Call_Control_Applicative_pure(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Control_Applicative_applicativeArray())))
-}
-
-func Call_Main_sequenceStr(dict_0_0 *Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Call_Data_Traversable_sequence(dict_0_0), gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Control_Applicative_applicativeArray()))})
 }

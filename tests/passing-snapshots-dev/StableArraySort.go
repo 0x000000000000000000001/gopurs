@@ -26,37 +26,50 @@ func Get_Main_sortEntries() gopurs_runtime.Value {
 	return cache_Main_sortEntries
 }
 
-var cache_Main_defaultContext gopurs_runtime.Value
-var once_Main_defaultContext sync.Once
-
-func Get_Main_defaultContext() gopurs_runtime.Value {
-	once_Main_defaultContext.Do(func() {
-		cache_Main_defaultContext = gopurs_runtime.RecordDict4("bound", "depth", "options", "tcoIdent", gopurs_runtime.Int(int64(0)), gopurs_runtime.Int(int64(0)), gopurs_runtime.RecordDict1("isTail", gopurs_runtime.Bool(false)), gopurs_runtime.Bool(false))
-	})
-	return cache_Main_defaultContext
-}
-
-func Get_Main_updateContext() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_updateContext(value_0_box.IntVal)
-	})
-}
-
-func Get_Main_check() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(name_0_box gopurs_runtime.Value, condition_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_check(name_0_box.StrVal(), (condition_1_box.IntVal) != (0))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		input_0_0 := gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5)))
-		_ = input_0_0
-		var __t5 string
+		var __t4 string
 		{
-			arrayEq_arg_3 := func() []string {
-				arr_val_arrayMap4 := gopurs_runtime.Apply(Get_Main_sortEntries(), input_0_0)
+			arrayEq_arg_2 := func() []string {
+				arr_val_arrayMap3 := gopurs_runtime.Apply(Get_Main_sortEntries(), gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5))))
+				_ = arr_val_arrayMap3
+				arr_go_arrayMap3 := gopurs_runtime.ArrayValues(arr_val_arrayMap3)
+				_ = arr_go_arrayMap3
+				res_go_arrayMap3 := make([]string, len(arr_go_arrayMap3))
+				for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
+					_ = v_arrayMap3
+					res_go_arrayMap3[i_arrayMap3] = gopurs_runtime.RecordGet(v_arrayMap3, "name").StrVal()
+				}
+				return res_go_arrayMap3
+			}()
+			_ = arrayEq_arg_2
+			arrayEq_arg_3 := []string{"first", "new", "old"}
+			_ = arrayEq_arg_3
+			if func() bool {
+				arrayEq_leftValue := arrayEq_arg_2
+				arrayEq_rightValue := arrayEq_arg_3
+				arrayEq_left_4 := arrayEq_leftValue
+				_ = arrayEq_left_4
+				arrayEq_right_4 := arrayEq_rightValue
+				_ = arrayEq_right_4
+				return slices.Equal(arrayEq_left_4, arrayEq_right_4)
+				return true
+			}() {
+				__t4 = "stable duplicate keys"
+				goto end_branch_4
+			}
+		}
+		{
+			__t4 = "Fail: stable duplicate keys"
+		}
+	end_branch_4:
+		__ffi_effect_arg_5 := __t4
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
+		var __t10 string
+		{
+			arrayEq_arg_8 := func() []string {
+				arr_val_arrayMap4 := gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5)))
 				_ = arr_val_arrayMap4
 				arr_go_arrayMap4 := gopurs_runtime.ArrayValues(arr_val_arrayMap4)
 				_ = arr_go_arrayMap4
@@ -67,88 +80,32 @@ func Get_Main_main() gopurs_runtime.Value {
 				}
 				return res_go_arrayMap4
 			}()
-			_ = arrayEq_arg_3
-			arrayEq_arg_4 := []string{"first", "new", "old"}
-			_ = arrayEq_arg_4
-			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_3
-				arrayEq_rightValue := arrayEq_arg_4
-				arrayEq_left_5 := arrayEq_leftValue
-				_ = arrayEq_left_5
-				arrayEq_right_5 := arrayEq_rightValue
-				_ = arrayEq_right_5
-				return slices.Equal(arrayEq_left_5, arrayEq_right_5)
-				return true
-			}() {
-				__t5 = "stable duplicate keys"
-				goto end_branch_5
-			}
-		}
-		{
-			__t5 = "Fail: stable duplicate keys"
-		}
-	end_branch_5:
-		__ffi_effect_arg_6 := __t5
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
-		var __t11 string
-		{
-			arrayEq_arg_9 := func() []string {
-				arr_val_arrayMap5 := input_0_0
-				_ = arr_val_arrayMap5
-				arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
-				_ = arr_go_arrayMap5
-				res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
-				for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-					_ = v_arrayMap5
-					res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.RecordGet(v_arrayMap5, "name").StrVal()
-				}
-				return res_go_arrayMap5
-			}()
+			_ = arrayEq_arg_8
+			arrayEq_arg_9 := []string{"new", "old", "first"}
 			_ = arrayEq_arg_9
-			arrayEq_arg_10 := []string{"new", "old", "first"}
-			_ = arrayEq_arg_10
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_9
-				arrayEq_rightValue := arrayEq_arg_10
-				arrayEq_left_11 := arrayEq_leftValue
-				_ = arrayEq_left_11
-				arrayEq_right_11 := arrayEq_rightValue
-				_ = arrayEq_right_11
-				return slices.Equal(arrayEq_left_11, arrayEq_right_11)
+				arrayEq_leftValue := arrayEq_arg_8
+				arrayEq_rightValue := arrayEq_arg_9
+				arrayEq_left_10 := arrayEq_leftValue
+				_ = arrayEq_left_10
+				arrayEq_right_10 := arrayEq_rightValue
+				_ = arrayEq_right_10
+				return slices.Equal(arrayEq_left_10, arrayEq_right_10)
 				return true
 			}() {
-				__t11 = "persistent input"
-				goto end_branch_11
+				__t10 = "persistent input"
+				goto end_branch_10
 			}
 		}
 		{
-			__t11 = "Fail: persistent input"
+			__t10 = "Fail: persistent input"
 		}
-	end_branch_11:
-		__ffi_effect_arg_12 := __t11
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_12)
-		__ffi_effect_arg_14 := "constant record updates"
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
-		__ffi_effect_arg_16 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
+	end_branch_10:
+		__ffi_effect_arg_11 := __t10
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
+		__ffi_effect_arg_13 := "constant record updates"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
+		__ffi_effect_arg_15 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
 	})
-}
-
-func Call_Main_updateContext(value_0 int64) gopurs_runtime.Value {
-	return gopurs_runtime.RecordUpdate3(Get_Main_defaultContext(), "tcoIdent", gopurs_runtime.Bool(true), "options", gopurs_runtime.RecordDict1("isTail", gopurs_runtime.Bool(true)), "bound", gopurs_runtime.Int(value_0))
-}
-
-func Call_Main_check(name_0 string, condition_1 bool) gopurs_runtime.Value {
-	var __t0 string
-	{
-		if condition_1 {
-			__t0 = name_0
-			goto end_branch_0
-		}
-	}
-	{
-		__t0 = gopurs_runtime.ConcatString("Fail: ", name_0)
-	}
-end_branch_0:
-	return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t0))
 }

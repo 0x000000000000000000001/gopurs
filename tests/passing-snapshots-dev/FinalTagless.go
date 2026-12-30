@@ -2,47 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
-	unsafe "unsafe"
 )
-
-func Get_Main_num() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_num(gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_add(gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_Id() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
-var cache_Main_exprId gopurs_runtime.Value
-var once_Main_exprId sync.Once
-
-func Get_Main_exprId() gopurs_runtime.Value {
-	once_Main_exprId.Do(func() {
-		cache_Main_exprId = gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer((&Constructor_Main_E[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_arg0_0 gopurs_runtime.Value, _arg2_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float((_arg0_0.FloatVal()) + (_arg2_1.FloatVal()))
-		}), Get_Main_Id()}))}
-	})
-	return cache_Main_exprId
-}
-
-func Get_Main_runId() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_runId)
-}
-
-func Get_Main_three() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_three)
-}
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -68,20 +28,4 @@ type Constructor_Main_E[T_e any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f0045
 func init() {
 	gopurs_runtime.RegisterValueDict(1955825563, "Constructor_Main_E", "add", "num")
-}
-
-func Call_Main_num(dict_0 *Constructor_Main_E[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V1
-}
-
-func Call_Main_add(dict_0 *Constructor_Main_E[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
-}
-
-func Call_Main_runId(_arg2_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return _arg2_0
-}
-
-func Call_Main_three(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dict_0_0, "add"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "num"), gopurs_runtime.Float(1.0)), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "num"), gopurs_runtime.Float(2.0)))
 }

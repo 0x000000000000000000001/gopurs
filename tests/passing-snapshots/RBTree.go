@@ -67,12 +67,6 @@ func Get_Main_buildTree() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_max() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_max(x_0_box.IntVal, y_1_box.IntVal))
-	})
-}
-
 func Get_Main_depth() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_depth(gopurs_runtime.CoerceToStruct[Constructor_Main_T](_dollar_clause0_0_box)))
@@ -2772,17 +2766,6 @@ buildTree:
 			_dollar_clause1_1_loop = Call_Main_insert___gopurs_rslab(_dollar_clause0_0, _dollar_clause1_1, &__rslab_h_0)
 			continue buildTree
 		}
-	}
-}
-
-func Call_Main_max(x_0 int64, y_1 int64) int64 {
-	{
-		if (x_0) > (y_1) {
-			return x_0
-		}
-	}
-	{
-		return y_1
 	}
 }
 

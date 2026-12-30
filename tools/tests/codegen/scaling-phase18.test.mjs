@@ -138,6 +138,16 @@ func Data_Float32_FloorToInt(x float32) int { return int(int32(math.Floor(float6
 `;
 
 const phase18Source = `-- @dependencies: arrays console effect foldable-traversable integers maybe numbers prelude st strings
+-- @inline Main.stLoopsCheck never
+-- @inline Main.parSTMap never
+-- @inline Main.unsafeThawSTMap never
+-- @inline Main.f32NonFma never
+-- @inline Main.parF32Map never
+-- @inline Main.fjIntTree never
+-- @inline Main.fjRecTree never
+-- @inline Main.buildBinTree never
+-- @inline Main.zipBinTree never
+-- @inline Main.sumBinTree never
 module Main where
 
 import Prelude

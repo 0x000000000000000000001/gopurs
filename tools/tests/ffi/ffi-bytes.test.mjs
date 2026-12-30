@@ -516,7 +516,9 @@ func LogLine(s string) {
 
   writeFileSync(
     join(workspace, "src/Main.purs"),
-    `module Main (main, polyId, roundTripBuffer, roundTripUint8) where
+    `-- @inline Main.roundTripBuffer never
+-- @inline Main.roundTripUint8 never
+module Main (main, polyId, roundTripBuffer, roundTripUint8) where
 
 import Data.ArrayBuffer.Types (ArrayBuffer, Uint8Array)
 import Effect (Effect, bindEffect, pureEffect)

@@ -9,7 +9,7 @@ import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty (fromArray)
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (foldl)
+import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Newtype (unwrap)
@@ -30,7 +30,7 @@ import Gopurs.Codegen.EffectExprs as EffectExprs
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (DirectEffectInfo, LocalEqTarget(..), ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), sanitizeName)
-import Gopurs.Ast.GoSymbol (GoReference(..), generated)
+import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Intrinsics.MapOps as MapOps
@@ -47,6 +47,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..)
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
+import PureScript.Backend.Optimizer.Semantics (EvalRef(..), InlineAccessor(..), InlineDirective(..), InlineDirectiveMap)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
 
 type TcoBindingGroup =
@@ -356,13 +357,18 @@ scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
 -- `Exec_` directly with zero closure allocation or runtime `Apply`.
 computeDirectEffects
   :: CodegenMetadata
+  -> InlineDirectiveMap
   -> String
   -> String
   -> ModuleFunctions
   -> Array TcoBindingGroup
   -> { local :: Map.Map String DirectEffectInfo, global :: Map.Map String FunctionInfo }
-computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
+computeDirectEffects metadata directives modNameOrig modNameStr moduleFunctions groups =
   let
+    hasInlineNever name =
+      case Map.lookup (EvalExtern (Qualified (Just (ModuleName modNameOrig)) (Ident name))) directives of
+        Just dirs -> any (_ == InlineNever) (Map.delete (InlineProp "$gopurs$devOpaque") dirs)
+        Nothing -> false
     entries = Array.concatMap
       (\group ->
         let
@@ -390,7 +396,7 @@ computeDirectEffects metadata modNameOrig modNameStr moduleFunctions groups =
                             execName = "Exec_" <> modNameStr <> "_" <> ident
                             ref = SymbolReference (generated modNameStr execName)
                             inlineBody =
-                              if not group.recursive && DirectEffects.isSmallLeafEffectBody body then
+                              if not group.recursive && not (hasInlineNever name) && DirectEffects.isSmallLeafEffectBody body then
                                 Just { params: args, paramTypes: fArgs, body }
                               else Nothing
                             localInfo =
@@ -496,7 +502,7 @@ declarations translate metadata backendModule codegenStateRef modNameStr moduleF
         Nothing -> Nothing
       )
       (Array.concatMap _.bindings groups)
-    moduleDirectEffects = (computeDirectEffects metadata (unwrap backendModule.name) modNameStr moduleFunctions groups).local
+    moduleDirectEffects = (computeDirectEffects metadata backendModule.directives (unwrap backendModule.name) modNameStr moduleFunctions groups).local
   in
   Array.concatMap
     ( \group ->
@@ -585,11 +591,7 @@ declarations translate metadata backendModule codegenStateRef modNameStr moduleF
                                     , result: directInfo.fRet
                                     , body: GoBlock (flattenStmts resExec.stmts <> [ GoReturn retExpr ])
                                     }
-                                  thunkExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-                                    [ GoFuncBlock [ Tuple "_" TypeValue ]
-                                        [ GoReturn (boxGoExpr codegenStateRef modNameStr (GoCall (GoRef (SymbolReference execSym)) []) directInfo.fRet) ]
-                                        TypeValue
-                                    ]
+                                  thunkExpr = nullaryDirectEffectThunk codegenStateRef modNameStr execSym directInfo.fRet expr
                                 in
                                   [ execDecl
                                   , GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: thunkExpr, goType: TypeValue }
@@ -724,3 +726,18 @@ allTailReturnsDirectFunc metadata modNameStr slotIdx = go
             Nothing -> false
         _ -> false
     _ -> false
+
+nullaryDirectEffectThunk :: Ref CodegenState -> String -> GoSymbol -> GoType -> TcoExpr -> GoExpr
+nullaryDirectEffectThunk codegenStateRef modNameStr execSym fRet expr =
+  let
+    baseThunk = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+      [ GoFuncBlock [ Tuple "_" TypeValue ]
+          [ GoReturn (boxGoExpr codegenStateRef modNameStr (GoCall (GoRef (SymbolReference execSym)) []) fRet) ]
+          TypeValue
+      ]
+  in
+    if fRet == TypeInt64 && EffectExprs.isCachedIntEffect expr then
+      GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
+        [ baseThunk, GoRef (SymbolReference execSym) ]
+    else
+      baseThunk

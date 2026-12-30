@@ -2,64 +2,8 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
-
-func Call_Main__dollar_dict_0___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
-	if _dollar_x_0.Type == 9 && _dollar_y_1.Type == 9 && _dollar_x_0.IntVal == _dollar_y_1.IntVal && _dollar_x_0.UnsafePtr == _dollar_y_1.UnsafePtr {
-		return true
-	}
-	{
-		if _dollar_x_0.Type == 9 && _dollar_x_0.IntVal == 930809136 && _dollar_x_0.UnsafePtr == nil {
-			return (_dollar_y_1.Type == 9 && _dollar_y_1.IntVal == 930809136 && _dollar_y_1.UnsafePtr == nil)
-		}
-	}
-	{
-		return (_dollar_x_0.Type == 9 && _dollar_x_0.IntVal == 930809136 && _dollar_x_0.UnsafePtr != nil) && ((_dollar_y_1.Type == 9 && _dollar_y_1.IntVal == 930809136 && _dollar_y_1.UnsafePtr != nil) && (((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_y_1.UnsafePtr).V0.IntVal)))
-	}
-}
-
-var cache_Main__dollar_dict_0 gopurs_runtime.Value
-var once_Main__dollar_dict_0 sync.Once
-
-func Get_Main__dollar_dict_0() gopurs_runtime.Value {
-	once_Main__dollar_dict_0.Do(func() {
-		cache_Main__dollar_dict_0 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main__dollar_dict_0___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main__dollar_dict_0
-}
-
-var cache_Main__dollar_dict_1 gopurs_runtime.Value
-var once_Main__dollar_dict_1 sync.Once
-
-func Get_Main__dollar_dict_1() gopurs_runtime.Value {
-	once_Main__dollar_dict_1.Do(func() {
-		cache_Main__dollar_dict_1 = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_2818770644_1386611502((&Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]{1, gopurs_runtime.Func(func(_dollar_clause0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t0 gopurs_runtime.Value
-			{
-				if _dollar_clause0_0.Type == 9 && _dollar_clause0_0.IntVal == 930809136 && _dollar_clause0_0.UnsafePtr != nil {
-					__t0 = gopurs_runtime.Str(gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_dollar_clause0_0.UnsafePtr).V0.IntVal), ")"))
-					goto end_branch_0
-				}
-			}
-			{
-				if _dollar_clause0_0.Type == 9 && _dollar_clause0_0.IntVal == 930809136 && _dollar_clause0_0.UnsafePtr == nil {
-					__t0 = gopurs_runtime.StrWithCodeUnits("Nothing", 7)
-					goto end_branch_0
-				}
-			}
-			{
-				__t0 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
-			}
-		end_branch_0:
-			return __t0
-		})})))}
-	})
-	return cache_Main__dollar_dict_1
-}
 
 func Get_Main_addMaybe() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(left_0_box gopurs_runtime.Value, right_1_box gopurs_runtime.Value) gopurs_runtime.Value {
@@ -313,11 +257,4 @@ func Call_Main_partialMaybe(left_0 int64) gopurs_runtime.Value {
 	{
 		return gopurs_runtime.Apply(Get_Main_addMaybe(), gopurs_runtime.Int(left_0))
 	}
-}
-
-func Rebox_Main_2818770644_1386611502(in *Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

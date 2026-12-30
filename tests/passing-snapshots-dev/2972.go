@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Id() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_Id)
-}
-
 func Get_Main_foo() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_foo)
 }
@@ -22,10 +18,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Main_foo(gopurs_runtime.Value{}))), gopurs_runtime.StrWithCodeUnits("other", 5))))
 	})
 	return cache_Main_main
-}
-
-func Call_Main_Id(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
 }
 
 func Call_Main_foo(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {

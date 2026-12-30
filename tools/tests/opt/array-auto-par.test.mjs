@@ -11,6 +11,24 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const compilerBundle = process.env.GOPURS_TEST_BUNDLE || join(root, "bin/gopurs.js");
 
 const multiTypeSource = `-- @dependencies: arrays console effect foldable-traversable integers maybe newtype numbers partial prelude strings
+-- @inline Main.lightMap never
+-- @inline Main.lightFilter never
+-- @inline Main.higherOrderMap never
+-- @inline Main.partialMap never
+-- @inline Main.nonAssocNumberFold never
+-- @inline Main.nonAssocIntMulFold never
+-- @inline Main.heavyIntMap never
+-- @inline Main.heavyMapWithIndex never
+-- @inline Main.heavyFilter never
+-- @inline Main.heavyFoldAdd never
+-- @inline Main.heavyFoldXor never
+-- @inline Main.heavyNumberMap never
+-- @inline Main.heavyBoolMap never
+-- @inline Main.heavyStringMap never
+-- @inline Main.heavyRecordMap never
+-- @inline Main.heavyAdtMap never
+-- @inline Main.heavyNewtypeMap never
+-- @inline Main.nestedMatrixMap never
 module Main where
 
 import Prelude

@@ -5,18 +5,6 @@ import (
 	sync "sync"
 )
 
-func Get_Main_comparing() gopurs_runtime.Value {
-	return gopurs_runtime.Func4(func(dict_0_0_box gopurs_runtime.Value, f_1_box gopurs_runtime.Value, x_2_box gopurs_runtime.Value, y_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](dict_0_0_box), f_1_box, x_2_box, y_3_box)), UnsafePtr: nil}
-	})
-}
-
-func Get_Main_null() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_null(gopurs_runtime.ArrayValues(_dollar_clause0_0_box)))
-	})
-}
-
 var cache_Main_test gopurs_runtime.Value
 var once_Main_test sync.Once
 
@@ -43,12 +31,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_3 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
-}
-
-func Call_Main_comparing(dict_0_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], f_1 gopurs_runtime.Value, x_2 gopurs_runtime.Value, y_3 gopurs_runtime.Value) uint32 {
-	return uint32(gopurs_runtime.Apply2(dict_0_0.V1, gopurs_runtime.Apply(f_1, x_2), gopurs_runtime.Apply(f_1, y_3)).IntVal)
-}
-
-func Call_Main_null(_dollar_clause0_0 []gopurs_runtime.Value) bool {
-	return (int64(len(_dollar_clause0_0))) == (int64(0))
 }

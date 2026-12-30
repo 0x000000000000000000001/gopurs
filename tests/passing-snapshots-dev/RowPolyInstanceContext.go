@@ -3,44 +3,7 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
-
-func Get_Main_state() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_state(gopurs_runtime.CoerceToStruct[Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_S() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return value0
-	})
-}
-
-var cache_Main_st gopurs_runtime.Value
-var once_Main_st sync.Once
-
-func Get_Main_st() gopurs_runtime.Value {
-	once_Main_st.Do(func() {
-		cache_Main_st = gopurs_runtime.Value{Type: 9, IntVal: 990467018, UnsafePtr: unsafe.Pointer((&Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(f_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(s_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.RecordDict2("new", "ret", gopurs_runtime.Apply(f_0, s_1), Get_Data_Unit_unit())
-			})
-		})}))}
-	})
-	return cache_Main_st
-}
-
-func Get_Main_test1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(s_0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.RecordDict2("new", "ret", gopurs_runtime.RecordUpdate1(s_0, "foo", gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.RecordGet(s_0, "foo").StrVal(), "!"))), Get_Data_Unit_unit())
-	})
-}
-
-func Get_Main_test2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_test2)
-}
 
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
@@ -65,14 +28,4 @@ type Constructor_Main_T[T_s any, T_m any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f0054
 func init() {
 	gopurs_runtime.RegisterValueDict(990467018, "Constructor_Main_T", "state")
-}
-
-func Call_Main_state(dict_0 *Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
-}
-
-func Call_Main_test2(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "state"), gopurs_runtime.Func(func(o_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.RecordUpdate1(o_1, "foo", gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.RecordGet(o_1, "foo").StrVal(), "!")))
-	}))
 }

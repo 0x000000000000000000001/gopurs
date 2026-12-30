@@ -31,10 +31,6 @@ func Get_Main_Sequence() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_sequence() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_sequence)
-}
-
 func Get_Main_sequenceListSeq() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_sequenceListSeq(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](dict_0_0_box))
@@ -152,10 +148,6 @@ type Constructor_Main_Nil[T_a any] struct {
 type Constructor_Main_Sequence[T_t any] struct {
 	Rc uint32
 	V0 gopurs_runtime.Value
-}
-
-func Call_Main_sequence(_arg0_0 gopurs_runtime.Value, _dollar_rdict_0_0_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(_arg0_0, _dollar_rdict_0_0_1)
 }
 
 func Call_Main_sequenceListSeq(dict_0_0 *Constructor_Control_Monad_Monad[gopurs_runtime.Value]) gopurs_runtime.Value {

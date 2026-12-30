@@ -38,24 +38,6 @@ func Get_Main__dollar_cse_5() gopurs_runtime.Value {
 	return cache_Main__dollar_cse_5
 }
 
-func Get_Main_makeA() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(n_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_makeA(n_0_box.IntVal)
-	})
-}
-
-func Get_Main_makeB() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(n_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_makeB(n_0_box.IntVal)
-	})
-}
-
-func Get_Main_makeC() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(n_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_makeC(n_0_box.IntVal)
-	})
-}
-
 func Get_Main_runA() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(n_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_runA(n_0_box.IntVal))
@@ -207,18 +189,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_29 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_29)
 	})
-}
-
-func Call_Main_makeA(n_0 int64) gopurs_runtime.Value {
-	return gopurs_runtime.RecordDict4("active", "extra", "id", "name", gopurs_runtime.Bool(true), gopurs_runtime.Int(int64(42)), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("alpha", 5))
-}
-
-func Call_Main_makeB(n_0 int64) gopurs_runtime.Value {
-	return gopurs_runtime.RecordDict5("active", "before", "id", "name", "nested", gopurs_runtime.Bool(false), gopurs_runtime.Float(1.25), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("beta", 4), gopurs_runtime.RecordDict1("retained", gopurs_runtime.StrWithCodeUnits("keep", 4)))
-}
-
-func Call_Main_makeC(n_0 int64) gopurs_runtime.Value {
-	return gopurs_runtime.RecordDictInterned([]string{"active", "id", "name", "tail", "values", "z"}, []gopurs_runtime.Value{gopurs_runtime.Bool(true), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("alpha", 5), gopurs_runtime.Bool(false), gopurs_runtime.IntArray([]int64{int64(1), int64(2), int64(3)}), gopurs_runtime.StrWithCodeUnits("last", 4)})
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys3 = gopurs_runtime.InternRecordKeys3("active", "id", "name")

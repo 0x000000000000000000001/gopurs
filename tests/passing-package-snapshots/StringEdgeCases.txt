@@ -11,6 +11,7 @@ func main() {
 	gopurs_runtime.Apply(purescript.Get_Main_main(), gopurs_runtime.Value{})
 
 	gopurs_runtime.EventLoopWait()
+	gopurs_runtime.ExitIfProcessExitCodeSet()
 }
 
 // gopurs-package-file: purescript/init_all/init.go

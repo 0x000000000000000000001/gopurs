@@ -1,3 +1,7 @@
+-- @inline Main.effectPermuted never
+-- @inline Main.stPermuted never
+-- @inline Main.effectWritePermuted never
+-- @inline Main.stWritePermuted never
 module Main where
 
 import Prelude

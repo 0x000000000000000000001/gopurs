@@ -5,12 +5,6 @@ import (
 	sync "sync"
 )
 
-var cache_Main_done gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("Done", 4)
-
-func Get_Main_done() gopurs_runtime.Value {
-	return cache_Main_done
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 

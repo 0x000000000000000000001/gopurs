@@ -2,49 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
-	unsafe "unsafe"
 )
-
-func Get_Main_showP() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_showP(gopurs_runtime.CoerceToStruct[Constructor_Main_ShowP[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-var cache_Main_Proxy gopurs_runtime.Value
-var once_Main_Proxy sync.Once
-
-func Get_Main_Proxy() gopurs_runtime.Value {
-	once_Main_Proxy.Do(func() {
-		cache_Main_Proxy = gopurs_runtime.Value{Type: 9, IntVal: int64(227768594), UnsafePtr: nil}
-	})
-	return cache_Main_Proxy
-}
-
-var cache_Main_test1 gopurs_runtime.Value
-var once_Main_test1 sync.Once
-
-func Get_Main_test1() gopurs_runtime.Value {
-	once_Main_test1.Do(func() {
-		cache_Main_test1 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.StrWithCodeUnits("Type", 4)
-		})}))}
-	})
-	return cache_Main_test1
-}
-
-var cache_Main_test2 gopurs_runtime.Value
-var once_Main_test2 sync.Once
-
-func Get_Main_test2() gopurs_runtime.Value {
-	once_Main_test2.Do(func() {
-		cache_Main_test2 = gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer((&Constructor_Main_ShowP[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.StrWithCodeUnits("Symbol", 6)
-		})}))}
-	})
-	return cache_Main_test2
-}
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -70,8 +28,4 @@ type Constructor_Main_ShowP[T_a any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f00530068006f00770050
 func init() {
 	gopurs_runtime.RegisterValueDict(1349270669, "Constructor_Main_ShowP", "showP")
-}
-
-func Call_Main_showP(dict_0 *Constructor_Main_ShowP[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
 }

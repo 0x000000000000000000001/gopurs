@@ -4,12 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-var cache_Main_show gopurs_runtime.Value = gopurs_runtime.Float(1.0)
-
-func Get_Main_show() gopurs_runtime.Value {
-	return cache_Main_show
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__ffi_effect_arg_1 := Data_Show_ShowNumberImpl(1.0)

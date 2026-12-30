@@ -2,53 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
-	unsafe "unsafe"
 )
-
-func Get_Main_su() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_su(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-func Get_Main_cl() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_cl(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dict_0_box))
-	})
-}
-
-var cache_Main_suNumber gopurs_runtime.Value
-var once_Main_suNumber sync.Once
-
-func Get_Main_suNumber() gopurs_runtime.Value {
-	once_Main_suNumber.Do(func() {
-		cache_Main_suNumber = gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer((&Constructor_Main_Su[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(n_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float((n_0.FloatVal()) + (1.0))
-		})}))}
-	})
-	return cache_Main_suNumber
-}
-
-var cache_Main_clNumber gopurs_runtime.Value
-var once_Main_clNumber sync.Once
-
-func Get_Main_clNumber() gopurs_runtime.Value {
-	once_Main_clNumber.Do(func() {
-		cache_Main_clNumber = gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cl[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](Get_Main_suNumber()))}
-		}), gopurs_runtime.Func2(func(n_0 gopurs_runtime.Value, m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float((n_0.FloatVal()) + (m_1.FloatVal()))
-		})}))}
-	})
-	return cache_Main_clNumber
-}
-
-func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dict_0_0_box))
-	})
-}
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -79,20 +33,4 @@ type Constructor_Main_Cl[T_a any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f0043006c
 func init() {
 	gopurs_runtime.RegisterValueDict(2792887505, "Constructor_Main_Cl", "Su0", "cl")
-}
-
-func Call_Main_su(dict_0 *Constructor_Main_Su[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V0
-}
-
-func Call_Main_cl(dict_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return dict_0.V1
-}
-
-func Call_Main_test(dict_0_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var _dollar_cse_0_1_0 *Constructor_Main_Su[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](gopurs_runtime.Apply(dict_0_0.V0, gopurs_runtime.Value{}))
-	_ = _dollar_cse_0_1_0
-	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(_dollar_cse_0_1_0.V0, gopurs_runtime.Apply2(dict_0_0.V1, a_2, a_2))
-	})
 }

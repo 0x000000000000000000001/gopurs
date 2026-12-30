@@ -96,6 +96,7 @@ function generatedModule() {
     bindings: [
       ["direct", recordHelper("makeDirect", false, (helper) => app(helper, integer(2)))],
       ["firstClass", recordHelper("makeBoxed", false, (helper) => helper)],
+      ["both", recordHelper("makeBoth", false, (helper) => letIn("first", 6, app(helper, integer(2)), helper))],
       ["partial", recordHelper("makePartial", true, (helper) => app(helper, integer(2)))],
       ["staged", lambda([["ignored", 0]], letIn("makeStaged", 1, staged, local("makeStaged", 1)))],
     ].map(([name, value]) => ({ recursive: false, bindings: [new Tuple(name, value)] })),
@@ -115,12 +116,18 @@ function generatedModule() {
 test("local workers return native records while first-class and partial calls retain wrappers", (t) => {
   const code = generatedModule();
   // Single-use saturated and partial local helpers are beta-reduced directly
-  // into their module workers; escaping first-class helpers retain their
-  // native record return layout.
+  // into their module workers; zero-direct-call escaping closures emit a single
+  // boxed closure (BoxedHelpers.emitBoxedOnly), while helpers with both a direct
+  // saturated call and a first-class escape keep their native record worker.
+  assert.doesNotMatch(
+    code,
+    /Call_local_LocalReturns_makeBoxed_/,
+    "makeBoxed has zero direct calls and emits a single boxed closure without a redundant Call_local wrapper",
+  );
   assert.match(
     code,
-    /var Call_local_LocalReturns_makeBoxed_\w+ func\(int64\) struct\{\s*P_count int64\s*P_label string\s*\}/,
-    "makeBoxed must keep its native record result",
+    /var Call_local_LocalReturns_makeBoth_\w+ func\(int64\) struct\{\s*P_count int64\s*P_label string\s*\}/,
+    "makeBoth has both a direct call and first-class escape so it keeps its native record worker",
   );
   assert.doesNotMatch(
     code,
@@ -132,9 +139,10 @@ test("local workers return native records while first-class and partial calls re
     /func Call_LocalReturns_partial\([^)]+, [^)]+\) gopurs_runtime\.Value/,
     "makePartial is beta-reduced into a 2-argument module worker",
   );
-  // The computation separating the lambdas must remain at arity one. Its
-  // result is a closure, so this worker legitimately retains a Value return.
-  assert.match(code, /var Call_local_LocalReturns_makeStaged_\w+ func\(int64\) gopurs_runtime\.Value/);
+  // makeStaged has zero direct calls, so it emits a single boxed closure with
+  // FuncCapInt inner capture instead of a redundant Call_local wrapper.
+  assert.match(code, /func Call_LocalReturns_staged\([^)]+\) gopurs_runtime\.Value/);
+  assert.match(code, /FuncCapInt\(Cap1_LocalReturns_/);
 
   const directory = mkdtempSync(join(tmpdir(), "gopurs-local-native-returns-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

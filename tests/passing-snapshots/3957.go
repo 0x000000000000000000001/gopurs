@@ -34,15 +34,15 @@ func Get_Main_g() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_weirdsum() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(accum_0_box gopurs_runtime.Value, f_dollar_1_1_box gopurs_runtime.Value, n_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_weirdsum(accum_0_box.IntVal, f_dollar_1_1_box, n_2_box.IntVal))
-	})
-}
-
 func Get_Main_tricksyinners() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(accum_0_box gopurs_runtime.Value, x_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_tricksyinners(accum_0_box.IntVal, x_1_box.IntVal))
+	})
+}
+
+func Get_Main_weirdsum() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(func(accum_0_box gopurs_runtime.Value, f_dollar_1_1_box gopurs_runtime.Value, n_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_weirdsum(accum_0_box.IntVal, f_dollar_1_1_box, n_2_box.IntVal))
 	})
 }
 
@@ -70,7 +70,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_10 := result_2_2
 		_unused5_5_6 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_9, __ffi_effect_arg_10)
 		_ = _unused5_5_6
-		__local_var_6_11 := Call_Main_g(int64(100000))
+		__local_var_6_11 := Call_Main_g(int64(99999))
 		message_7_12 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_6_11))
 		result_8_13 := (__local_var_6_11) == (int64(0))
 		_ = result_8_13
@@ -208,16 +208,8 @@ func Call_Main_g(x_0_loop int64) int64 {
 				}
 			}
 			{
-				{
-					if (x_0) == (x_0) {
-						x_0_loop = (x_0) - (int32(1))
-						continue g__i32
-					}
-				}
-				{
-					x_0_loop = (x_0) - (int32(2))
-					continue g__i32
-				}
+				x_0_loop = (x_0) - (int32(1))
+				continue g__i32
 			}
 		}
 	} else {
@@ -234,54 +226,8 @@ func Call_Main_g(x_0_loop int64) int64 {
 				}
 			}
 			{
-				{
-					if (x_0) == (x_0) {
-						x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
-						continue g
-					}
-				}
-				{
-					x_0_loop = gopurs_runtime.IntSub(x_0, int64(2))
-					continue g
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_weirdsum(accum_0_loop int64, f_dollar_1_1_loop gopurs_runtime.Value, n_2_loop int64) int64 {
-weirdsum:
-	for {
-		if false {
-			continue weirdsum
-		}
-		var accum_0 int64 = accum_0_loop
-		_ = accum_0
-		var f_dollar_1_1 gopurs_runtime.Value = f_dollar_1_1_loop
-		_ = f_dollar_1_1
-		var n_2 int64 = n_2_loop
-		_ = n_2
-		{
-			if (n_2) == (int64(0)) {
-				return accum_0
-			}
-		}
-		{
-			__local_var_3_0 := gopurs_runtime.Apply(f_dollar_1_1, gopurs_runtime.Int(n_2))
-			_ = __local_var_3_0
-			{
-				if __local_var_3_0.Type == 9 && __local_var_3_0.IntVal == 3271839782 && __local_var_3_0.UnsafePtr != nil {
-					accum_0_loop = gopurs_runtime.IntAdd(accum_0, (*Constructor_Main_Just[gopurs_runtime.Value])(__local_var_3_0.UnsafePtr).V0.IntVal)
-					f_dollar_1_1_loop = f_dollar_1_1
-					n_2_loop = gopurs_runtime.IntSub(n_2, int64(1))
-					continue weirdsum
-				}
-			}
-			{
-				accum_0_loop = accum_0
-				f_dollar_1_1_loop = f_dollar_1_1
-				n_2_loop = gopurs_runtime.IntSub(n_2, int64(1))
-				continue weirdsum
+				x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
+				continue g
 			}
 		}
 	}
@@ -330,6 +276,44 @@ func Call_Main_tricksyinners(accum_0_loop int64, x_1_loop int64) int64 {
 				accum_0_loop = gopurs_runtime.IntAdd(accum_0, int64(2))
 				x_1_loop = gopurs_runtime.IntSub(x_1, int64(1))
 				continue tricksyinners
+			}
+		}
+	}
+}
+
+func Call_Main_weirdsum(accum_0_loop int64, f_dollar_1_1_loop gopurs_runtime.Value, n_2_loop int64) int64 {
+weirdsum:
+	for {
+		if false {
+			continue weirdsum
+		}
+		var accum_0 int64 = accum_0_loop
+		_ = accum_0
+		var f_dollar_1_1 gopurs_runtime.Value = f_dollar_1_1_loop
+		_ = f_dollar_1_1
+		var n_2 int64 = n_2_loop
+		_ = n_2
+		{
+			if (n_2) == (int64(0)) {
+				return accum_0
+			}
+		}
+		{
+			__local_var_3_0 := gopurs_runtime.Apply(f_dollar_1_1, gopurs_runtime.Int(n_2))
+			_ = __local_var_3_0
+			{
+				if __local_var_3_0.Type == 9 && __local_var_3_0.IntVal == 3271839782 && __local_var_3_0.UnsafePtr != nil {
+					accum_0_loop = gopurs_runtime.IntAdd(accum_0, (*Constructor_Main_Just[gopurs_runtime.Value])(__local_var_3_0.UnsafePtr).V0.IntVal)
+					f_dollar_1_1_loop = f_dollar_1_1
+					n_2_loop = gopurs_runtime.IntSub(n_2, int64(1))
+					continue weirdsum
+				}
+			}
+			{
+				accum_0_loop = accum_0
+				f_dollar_1_1_loop = f_dollar_1_1
+				n_2_loop = gopurs_runtime.IntSub(n_2, int64(1))
+				continue weirdsum
 			}
 		}
 	}

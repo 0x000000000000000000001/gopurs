@@ -4,54 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_tco1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_5_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_tco1(__eta_0_5_box.IntVal))
-	})
-}
-
-func Get_Main_tco2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_6_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_tco2(__eta_0_6_box.IntVal))
-	})
-}
-
-func Get_Main_tco3() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(y0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_tco3(y0_0_box.IntVal))
-	})
-}
-
-func Get_Main_tco4() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_tco4(__eta_0_3_box.IntVal))
-	})
-}
-
-func Get_Main_ntco1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(y0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_ntco1(y0_0_box.IntVal))
-	})
-}
-
-func Get_Main_ntco2() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_ntco2(__eta_0_3_box.IntVal))
-	})
-}
-
-func Get_Main_ntco3() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_4_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_ntco3(__eta_0_4_box.IntVal))
-	})
-}
-
-func Get_Main_ntco4() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_0_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_ntco4(__eta_0_3_box.IntVal))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -64,10 +16,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
 				x_1_loop := int32(x_1_loop)
 				y_2_loop := int32(y_2_loop)
-			f_0_0_9__i32:
+			f_0_0_0__i32:
 				for {
 					if false {
-						continue f_0_0_9__i32
+						continue f_0_0_0__i32
 					}
 					x_1 := x_1_loop
 					y_2 := y_2_loop
@@ -85,17 +37,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_1_loop = int32(__local_var_3_1)
 						y_2_loop = int32(__local_var_4_2)
-						continue f_0_0_9__i32
+						continue f_0_0_0__i32
 					}
 				end_branch_3__i32:
 					__loop_res_4 = __t3
 					goto __loop_done_4
 				}
 			} else {
-			f_0_0_9:
+			f_0_0_0:
 				for {
 					if false {
-						continue f_0_0_9
+						continue f_0_0_0
 					}
 					var x_1 int64 = x_1_loop
 					_ = x_1
@@ -115,7 +67,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_1_loop = __local_var_3_1
 						y_2_loop = __local_var_4_2
-						continue f_0_0_9
+						continue f_0_0_0
 					}
 				end_branch_3:
 					__loop_res_4 = __t3
@@ -155,10 +107,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_8_loop) == (int64(int32(x_8_loop)))) && ((y_9_loop) == (int64(int32(y_9_loop)))) {
 				x_8_loop := int32(x_8_loop)
 				y_9_loop := int32(y_9_loop)
-			f_7_16_10__i32:
+			f_7_16_1__i32:
 				for {
 					if false {
-						continue f_7_16_10__i32
+						continue f_7_16_1__i32
 					}
 					x_8 := x_8_loop
 					y_9 := y_9_loop
@@ -173,16 +125,16 @@ func Get_Main_main() gopurs_runtime.Value {
 					} else {
 						x_8_loop = int32(__local_var_10_17)
 						y_9_loop = int32(__local_var_11_18)
-						continue f_7_16_10__i32
+						continue f_7_16_1__i32
 					}
 					__loop_res_21 = __t20
 					goto __loop_done_21
 				}
 			} else {
-			f_7_16_10:
+			f_7_16_1:
 				for {
 					if false {
-						continue f_7_16_10
+						continue f_7_16_1
 					}
 					var x_8 int64 = x_8_loop
 					_ = x_8
@@ -199,7 +151,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					} else {
 						x_8_loop = __local_var_10_17
 						y_9_loop = __local_var_11_18
-						continue f_7_16_10
+						continue f_7_16_1
 					}
 					__loop_res_21 = __t20
 					goto __loop_done_21
@@ -226,19 +178,19 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_31 := result_10_24
 		_unused9_12_26 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_30, __ffi_effect_arg_31)
 		_ = _unused9_12_26
-		var Call_local_Main_f_13_32_11 func(int64, int64) int64
-		_ = Call_local_Main_f_13_32_11
-		Call_local_Main_f_13_32_11 = func(x_14 int64, y_15 int64) int64 {
+		var Call_local_Main_f_13_32_2 func(int64, int64) int64
+		_ = Call_local_Main_f_13_32_2
+		Call_local_Main_f_13_32_2 = func(x_14 int64, y_15 int64) int64 {
 			var __loop_res_36 int64
 			{
 				var x_prime__17_loop int64 = x_14
 				_ = x_prime__17_loop
 				var y_prime__18_loop int64 = gopurs_runtime.IntSub(y_15, int64(1))
 				_ = y_prime__18_loop
-			g_16_33_12:
+			g_16_33_3:
 				for {
 					if false {
-						continue g_16_33_12
+						continue g_16_33_3
 					}
 					var x_prime__17 int64 = x_prime__17_loop
 					_ = x_prime__17
@@ -257,11 +209,11 @@ func Get_Main_main() gopurs_runtime.Value {
 							if (y_prime__18) > (int64(50000)) {
 								x_prime__17_loop = gopurs_runtime.IntAdd(x_prime__17, int64(3))
 								y_prime__18_loop = gopurs_runtime.IntSub(y_prime__18, int64(1))
-								continue g_16_33_12
+								continue g_16_33_3
 							}
 						}
 						{
-							__t34 = Call_local_Main_f_13_32_11(gopurs_runtime.IntAdd(x_prime__17, int64(2)), y_prime__18)
+							__t34 = Call_local_Main_f_13_32_2(gopurs_runtime.IntAdd(x_prime__17, int64(2)), y_prime__18)
 						}
 						__t35 = __t34
 					}
@@ -274,7 +226,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			;
 			return __loop_res_36
 		}
-		__local_var_14_37 := Call_local_Main_f_13_32_11(int64(0), int64(100000))
+		__local_var_14_37 := Call_local_Main_f_13_32_2(int64(0), int64(100000))
 		message_15_38 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(249997)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_14_37))
 		result_16_39 := (__local_var_14_37) == (int64(249997))
 		_ = result_16_39
@@ -314,10 +266,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_20_loop) == (int64(int32(x_20_loop)))) && ((y_21_loop) == (int64(int32(y_21_loop)))) {
 				x_20_loop := int32(x_20_loop)
 				y_21_loop := int32(y_21_loop)
-			f_19_47_13__i32:
+			f_19_47_4__i32:
 				for {
 					if false {
-						continue f_19_47_13__i32
+						continue f_19_47_4__i32
 					}
 					x_20 := x_20_loop
 					_ = x_20
@@ -333,17 +285,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_20_loop = (x_20) + (int32(2))
 						y_21_loop = (y_21) - (int32(1))
-						continue f_19_47_13__i32
+						continue f_19_47_4__i32
 					}
 				end_branch_48__i32:
 					__loop_res_49 = __t48
 					goto __loop_done_49
 				}
 			} else {
-			f_19_47_13:
+			f_19_47_4:
 				for {
 					if false {
-						continue f_19_47_13
+						continue f_19_47_4
 					}
 					var x_20 int64 = x_20_loop
 					_ = x_20
@@ -359,7 +311,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_20_loop = gopurs_runtime.IntAdd(x_20, int64(2))
 						y_21_loop = gopurs_runtime.IntSub(y_21, int64(1))
-						continue f_19_47_13
+						continue f_19_47_4
 					}
 				end_branch_48:
 					__loop_res_49 = __t48
@@ -396,10 +348,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_26_loop) == (int64(int32(x_26_loop)))) && ((__eta_loc_0_49_loop) == (int64(int32(__eta_loc_0_49_loop)))) {
 				x_26_loop := int32(x_26_loop)
 				__eta_loc_0_49_loop := int32(__eta_loc_0_49_loop)
-			f_25_60_14__i32:
+			f_25_60_5__i32:
 				for {
 					if false {
-						continue f_25_60_14__i32
+						continue f_25_60_5__i32
 					}
 					x_26 := x_26_loop
 					_ = x_26
@@ -415,17 +367,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_26_loop = (x_26) + (int32(10))
 						__eta_loc_0_49_loop = (__eta_loc_0_49) - (int32(1))
-						continue f_25_60_14__i32
+						continue f_25_60_5__i32
 					}
 				end_branch_61__i32:
 					__loop_res_62 = __t61
 					goto __loop_done_62
 				}
 			} else {
-			f_25_60_14:
+			f_25_60_5:
 				for {
 					if false {
-						continue f_25_60_14
+						continue f_25_60_5
 					}
 					var x_26 int64 = x_26_loop
 					_ = x_26
@@ -441,7 +393,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_26_loop = gopurs_runtime.IntAdd(x_26, int64(10))
 						__eta_loc_0_49_loop = gopurs_runtime.IntSub(__eta_loc_0_49, int64(1))
-						continue f_25_60_14
+						continue f_25_60_5
 					}
 				end_branch_61:
 					__loop_res_62 = __t61
@@ -491,10 +443,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_32_loop) == (int64(int32(x_32_loop)))) && ((y_33_loop) == (int64(int32(y_33_loop)))) {
 				x_32_loop := int32(x_32_loop)
 				y_33_loop := int32(y_33_loop)
-			f_31_73_15__i32:
+			f_31_73_6__i32:
 				for {
 					if false {
-						continue f_31_73_15__i32
+						continue f_31_73_6__i32
 					}
 					x_32 := x_32_loop
 					_ = x_32
@@ -510,17 +462,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_32_loop = (x_32) + (int32(2))
 						y_33_loop = (y_33) - (int32(1))
-						continue f_31_73_15__i32
+						continue f_31_73_6__i32
 					}
 				end_branch_74__i32:
 					__loop_res_75 = __t74
 					goto __loop_done_75
 				}
 			} else {
-			f_31_73_15:
+			f_31_73_6:
 				for {
 					if false {
-						continue f_31_73_15
+						continue f_31_73_6
 					}
 					var x_32 int64 = x_32_loop
 					_ = x_32
@@ -536,7 +488,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_32_loop = gopurs_runtime.IntAdd(x_32, int64(2))
 						y_33_loop = gopurs_runtime.IntSub(y_33, int64(1))
-						continue f_31_73_15
+						continue f_31_73_6
 					}
 				end_branch_74:
 					__loop_res_75 = __t74
@@ -564,12 +516,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_85 := result_34_78
 		_unused29_36_80 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_84, __ffi_effect_arg_85)
 		_ = _unused29_36_80
-		var Call_local_Main_f_37_86_16 func(int64, int64) int64
-		_ = Call_local_Main_f_37_86_16
-		var f_37_86_16 gopurs_runtime.Value
-		_ = f_37_86_16
-		Call_local_Main_f_37_86_16 = func(x_38 int64, y_39 int64) int64 {
-			g_40_87 := gopurs_runtime.Apply(f_37_86_16, gopurs_runtime.Int(gopurs_runtime.IntAdd(x_38, int64(2))))
+		var Call_local_Main_f_37_86_7 func(int64, int64) int64
+		_ = Call_local_Main_f_37_86_7
+		var f_37_86_7 gopurs_runtime.Value
+		_ = f_37_86_7
+		Call_local_Main_f_37_86_7 = func(x_38 int64, y_39 int64) int64 {
+			g_40_87 := gopurs_runtime.Apply(f_37_86_7, gopurs_runtime.Int(gopurs_runtime.IntAdd(x_38, int64(2))))
 			_ = g_40_87
 			var __t88 int64
 			{
@@ -584,10 +536,10 @@ func Get_Main_main() gopurs_runtime.Value {
 		end_branch_88:
 			return __t88
 		}
-		f_37_86_16 = gopurs_runtime.Func2(func(x_38_loop_val gopurs_runtime.Value, y_39_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_local_Main_f_37_86_16(x_38_loop_val.IntVal, y_39_loop_val.IntVal))
+		f_37_86_7 = gopurs_runtime.Func2(func(x_38_loop_val gopurs_runtime.Value, y_39_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(Call_local_Main_f_37_86_7(x_38_loop_val.IntVal, y_39_loop_val.IntVal))
 		})
-		__local_var_38_89 := Call_local_Main_f_37_86_16(int64(0), int64(100))
+		__local_var_38_89 := Call_local_Main_f_37_86_7(int64(0), int64(100))
 		message_39_90 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(200)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_38_89))
 		result_40_91 := (__local_var_38_89) == (int64(200))
 		_ = result_40_91
@@ -627,10 +579,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((x_44_loop) == (int64(int32(x_44_loop)))) && ((y_45_loop) == (int64(int32(y_45_loop)))) {
 				x_44_loop := int32(x_44_loop)
 				y_45_loop := int32(y_45_loop)
-			f_43_99_17__i32:
+			f_43_99_8__i32:
 				for {
 					if false {
-						continue f_43_99_17__i32
+						continue f_43_99_8__i32
 					}
 					x_44 := x_44_loop
 					_ = x_44
@@ -646,17 +598,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_44_loop = (x_44) + (int32(2))
 						y_45_loop = (y_45) - (int32(1))
-						continue f_43_99_17__i32
+						continue f_43_99_8__i32
 					}
 				end_branch_100__i32:
 					__loop_res_101 = __t100
 					goto __loop_done_101
 				}
 			} else {
-			f_43_99_17:
+			f_43_99_8:
 				for {
 					if false {
-						continue f_43_99_17
+						continue f_43_99_8
 					}
 					var x_44 int64 = x_44_loop
 					_ = x_44
@@ -672,7 +624,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						x_44_loop = gopurs_runtime.IntAdd(x_44, int64(2))
 						y_45_loop = gopurs_runtime.IntSub(y_45, int64(1))
-						continue f_43_99_17
+						continue f_43_99_8
 					}
 				end_branch_100:
 					__loop_res_101 = __t100
@@ -703,426 +655,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_113 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_113)
 	})
-}
-
-func Call_Main_tco1(__eta_0_5 int64) int64 {
-	{
-		var x_1_loop int64 = int64(0)
-		_ = x_1_loop
-		var y_2_loop int64 = __eta_0_5
-		_ = y_2_loop
-		if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
-			x_1_loop := int32(x_1_loop)
-			y_2_loop := int32(y_2_loop)
-		f_0_0_0__i32:
-			for {
-				if false {
-					continue f_0_0_0__i32
-				}
-				x_1 := x_1_loop
-				y_2 := y_2_loop
-				__local_var_3_1 := int64((x_1) + (int32(2)))
-				_ = __local_var_3_1
-				__local_var_4_2 := int64((y_2) - (int32(1)))
-				_ = __local_var_4_2
-				{
-					if (int32(__local_var_4_2)) <= (int32(0)) {
-						return __local_var_3_1
-					}
-				}
-				{
-					x_1_loop = int32(__local_var_3_1)
-					y_2_loop = int32(__local_var_4_2)
-					continue f_0_0_0__i32
-				}
-			}
-		} else {
-		f_0_0_0:
-			for {
-				if false {
-					continue f_0_0_0
-				}
-				var x_1 int64 = x_1_loop
-				_ = x_1
-				var y_2 int64 = y_2_loop
-				_ = y_2
-				__local_var_3_1 := gopurs_runtime.IntAdd(x_1, int64(2))
-				_ = __local_var_3_1
-				__local_var_4_2 := gopurs_runtime.IntSub(y_2, int64(1))
-				_ = __local_var_4_2
-				{
-					if (__local_var_4_2) <= (int64(0)) {
-						return __local_var_3_1
-					}
-				}
-				{
-					x_1_loop = __local_var_3_1
-					y_2_loop = __local_var_4_2
-					continue f_0_0_0
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_tco2(__eta_0_6 int64) int64 {
-	{
-		var x_1_loop int64 = int64(0)
-		_ = x_1_loop
-		var y_2_loop int64 = __eta_0_6
-		_ = y_2_loop
-		if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
-			x_1_loop := int32(x_1_loop)
-			y_2_loop := int32(y_2_loop)
-		f_0_0_1__i32:
-			for {
-				if false {
-					continue f_0_0_1__i32
-				}
-				x_1 := x_1_loop
-				y_2 := y_2_loop
-				__local_var_3_1 := int64((x_1) + (int32(2)))
-				__local_var_4_2 := int64((y_2) - (int32(1)))
-				__local_var_5_3 := (int32(__local_var_4_2)) <= (int32(0))
-				if __local_var_5_3 {
-					return __local_var_3_1
-				} else {
-					x_1_loop = int32(__local_var_3_1)
-					y_2_loop = int32(__local_var_4_2)
-					continue f_0_0_1__i32
-				}
-			}
-		} else {
-		f_0_0_1:
-			for {
-				if false {
-					continue f_0_0_1
-				}
-				var x_1 int64 = x_1_loop
-				_ = x_1
-				var y_2 int64 = y_2_loop
-				_ = y_2
-				__local_var_3_1 := gopurs_runtime.IntAdd(x_1, int64(2))
-				__local_var_4_2 := gopurs_runtime.IntSub(y_2, int64(1))
-				__local_var_5_3 := (__local_var_4_2) <= (int64(0))
-				if __local_var_5_3 {
-					return __local_var_3_1
-				} else {
-					x_1_loop = __local_var_3_1
-					y_2_loop = __local_var_4_2
-					continue f_0_0_1
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_tco3(y0_0 int64) int64 {
-	var Call_local_Main_f_1_0_2 func(int64, int64) int64
-	_ = Call_local_Main_f_1_0_2
-	Call_local_Main_f_1_0_2 = func(x_2 int64, y_3 int64) int64 {
-		{
-			var x_prime__5_loop int64 = x_2
-			_ = x_prime__5_loop
-			var y_prime__6_loop int64 = gopurs_runtime.IntSub(y_3, int64(1))
-			_ = y_prime__6_loop
-		g_4_1_3:
-			for {
-				if false {
-					continue g_4_1_3
-				}
-				var x_prime__5 int64 = x_prime__5_loop
-				_ = x_prime__5
-				var y_prime__6 int64 = y_prime__6_loop
-				_ = y_prime__6
-				{
-					if (y_prime__6) <= (int64(0)) {
-						return x_prime__5
-					}
-				}
-				{
-					{
-						if (y_prime__6) > ((y0_0) >> (1)) {
-							x_prime__5_loop = gopurs_runtime.IntAdd(x_prime__5, int64(3))
-							y_prime__6_loop = gopurs_runtime.IntSub(y_prime__6, int64(1))
-							continue g_4_1_3
-						}
-					}
-					{
-						return Call_local_Main_f_1_0_2(gopurs_runtime.IntAdd(x_prime__5, int64(2)), y_prime__6)
-					}
-				}
-			}
-		}
-	}
-	return Call_local_Main_f_1_0_2(int64(0), y0_0)
-}
-
-func Call_Main_tco4(__eta_0_3 int64) int64 {
-	{
-		var x_1_loop int64 = int64(0)
-		_ = x_1_loop
-		var y_2_loop int64 = __eta_0_3
-		_ = y_2_loop
-		if (y_2_loop) <= (int64(0)) {
-			return x_1_loop
-		}
-		if (((y_2_loop) > (int64(0))) && ((y_2_loop) <= (int64(2147483647)))) && ((x_1_loop) == (int64(int32(x_1_loop)))) {
-			if (int64(1)) > (y_2_loop) {
-				return x_1_loop
-			}
-			scev_cnt := (uint64((y_2_loop) - (int64(1)))) + (uint64(1))
-			return int64(int32((uint64(x_1_loop)) + ((scev_cnt) * (uint64(2)))))
-		}
-		if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
-			x_1_loop := int32(x_1_loop)
-			y_2_loop := int32(y_2_loop)
-		f_0_0_4__i32:
-			for {
-				if false {
-					continue f_0_0_4__i32
-				}
-				x_1 := x_1_loop
-				_ = x_1
-				y_2 := y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int32(0)) {
-						return int64(x_1)
-					}
-				}
-				{
-					x_1_loop = (x_1) + (int32(2))
-					y_2_loop = (y_2) - (int32(1))
-					continue f_0_0_4__i32
-				}
-			}
-		} else {
-		f_0_0_4:
-			for {
-				if false {
-					continue f_0_0_4
-				}
-				var x_1 int64 = x_1_loop
-				_ = x_1
-				var y_2 int64 = y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int64(0)) {
-						return x_1
-					}
-				}
-				{
-					x_1_loop = gopurs_runtime.IntAdd(x_1, int64(2))
-					y_2_loop = gopurs_runtime.IntSub(y_2, int64(1))
-					continue f_0_0_4
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_ntco1(y0_0 int64) int64 {
-	{
-		var x_2_loop int64 = int64(0)
-		_ = x_2_loop
-		var __eta_loc_0_4_loop int64 = y0_0
-		_ = __eta_loc_0_4_loop
-		if ((x_2_loop) == (int64(int32(x_2_loop)))) && ((__eta_loc_0_4_loop) == (int64(int32(__eta_loc_0_4_loop)))) {
-			x_2_loop := int32(x_2_loop)
-			__eta_loc_0_4_loop := int32(__eta_loc_0_4_loop)
-		f_1_0_5__i32:
-			for {
-				if false {
-					continue f_1_0_5__i32
-				}
-				x_2 := x_2_loop
-				_ = x_2
-				__eta_loc_0_4 := __eta_loc_0_4_loop
-				_ = __eta_loc_0_4
-				{
-					if (x_2) > (int32(gopurs_runtime.IntMulGuardedRight(int64(10), y0_0, (int64(1))<<(49)))) {
-						return int64((x_2) + (__eta_loc_0_4))
-					}
-				}
-				{
-					x_2_loop = (x_2) + (int32(10))
-					__eta_loc_0_4_loop = (__eta_loc_0_4) - (int32(1))
-					continue f_1_0_5__i32
-				}
-			}
-		} else {
-		f_1_0_5:
-			for {
-				if false {
-					continue f_1_0_5
-				}
-				var x_2 int64 = x_2_loop
-				_ = x_2
-				var __eta_loc_0_4 int64 = __eta_loc_0_4_loop
-				_ = __eta_loc_0_4
-				{
-					if (x_2) > (gopurs_runtime.IntMulGuardedRight(int64(10), y0_0, (int64(1))<<(49))) {
-						return gopurs_runtime.IntAdd(x_2, __eta_loc_0_4)
-					}
-				}
-				{
-					x_2_loop = gopurs_runtime.IntAdd(x_2, int64(10))
-					__eta_loc_0_4_loop = gopurs_runtime.IntSub(__eta_loc_0_4, int64(1))
-					continue f_1_0_5
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_ntco2(__eta_0_3 int64) int64 {
-	{
-		var x_1_loop int64 = int64(0)
-		_ = x_1_loop
-		var y_2_loop int64 = __eta_0_3
-		_ = y_2_loop
-		if (y_2_loop) <= (int64(0)) {
-			return x_1_loop
-		}
-		if (((y_2_loop) > (int64(0))) && ((y_2_loop) <= (int64(2147483647)))) && ((x_1_loop) == (int64(int32(x_1_loop)))) {
-			if (int64(1)) > (y_2_loop) {
-				return x_1_loop
-			}
-			scev_cnt := (uint64((y_2_loop) - (int64(1)))) + (uint64(1))
-			return int64(int32((uint64(x_1_loop)) + ((scev_cnt) * (uint64(2)))))
-		}
-		if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
-			x_1_loop := int32(x_1_loop)
-			y_2_loop := int32(y_2_loop)
-		f_0_0_6__i32:
-			for {
-				if false {
-					continue f_0_0_6__i32
-				}
-				x_1 := x_1_loop
-				_ = x_1
-				y_2 := y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int32(0)) {
-						return int64(x_1)
-					}
-				}
-				{
-					x_1_loop = (x_1) + (int32(2))
-					y_2_loop = (y_2) - (int32(1))
-					continue f_0_0_6__i32
-				}
-			}
-		} else {
-		f_0_0_6:
-			for {
-				if false {
-					continue f_0_0_6
-				}
-				var x_1 int64 = x_1_loop
-				_ = x_1
-				var y_2 int64 = y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int64(0)) {
-						return x_1
-					}
-				}
-				{
-					x_1_loop = gopurs_runtime.IntAdd(x_1, int64(2))
-					y_2_loop = gopurs_runtime.IntSub(y_2, int64(1))
-					continue f_0_0_6
-				}
-			}
-		}
-	}
-}
-
-func Call_Main_ntco3(__eta_0_4 int64) int64 {
-	var Call_local_Main_f_0_0_7 func(int64, int64) int64
-	_ = Call_local_Main_f_0_0_7
-	var f_0_0_7 gopurs_runtime.Value
-	_ = f_0_0_7
-	Call_local_Main_f_0_0_7 = func(x_1 int64, y_2 int64) int64 {
-		g_3_1 := gopurs_runtime.Apply(f_0_0_7, gopurs_runtime.Int(gopurs_runtime.IntAdd(x_1, int64(2))))
-		_ = g_3_1
-		{
-			if (y_2) <= (int64(0)) {
-				return x_1
-			}
-		}
-		{
-			return gopurs_runtime.Apply(g_3_1, gopurs_runtime.Int(gopurs_runtime.IntSub(y_2, int64(1)))).IntVal
-		}
-	}
-	f_0_0_7 = gopurs_runtime.Func2(func(x_1_loop_val gopurs_runtime.Value, y_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_local_Main_f_0_0_7(x_1_loop_val.IntVal, y_2_loop_val.IntVal))
-	})
-	return Call_local_Main_f_0_0_7(int64(0), __eta_0_4)
-}
-
-func Call_Main_ntco4(__eta_0_3 int64) int64 {
-	{
-		var x_1_loop int64 = int64(0)
-		_ = x_1_loop
-		var y_2_loop int64 = __eta_0_3
-		_ = y_2_loop
-		if (y_2_loop) <= (int64(0)) {
-			return x_1_loop
-		}
-		if (((y_2_loop) > (int64(0))) && ((y_2_loop) <= (int64(2147483647)))) && ((x_1_loop) == (int64(int32(x_1_loop)))) {
-			if (int64(1)) > (y_2_loop) {
-				return x_1_loop
-			}
-			scev_cnt := (uint64((y_2_loop) - (int64(1)))) + (uint64(1))
-			return int64(int32((uint64(x_1_loop)) + ((scev_cnt) * (uint64(2)))))
-		}
-		if ((x_1_loop) == (int64(int32(x_1_loop)))) && ((y_2_loop) == (int64(int32(y_2_loop)))) {
-			x_1_loop := int32(x_1_loop)
-			y_2_loop := int32(y_2_loop)
-		f_0_0_8__i32:
-			for {
-				if false {
-					continue f_0_0_8__i32
-				}
-				x_1 := x_1_loop
-				_ = x_1
-				y_2 := y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int32(0)) {
-						return int64(x_1)
-					}
-				}
-				{
-					x_1_loop = (x_1) + (int32(2))
-					y_2_loop = (y_2) - (int32(1))
-					continue f_0_0_8__i32
-				}
-			}
-		} else {
-		f_0_0_8:
-			for {
-				if false {
-					continue f_0_0_8
-				}
-				var x_1 int64 = x_1_loop
-				_ = x_1
-				var y_2 int64 = y_2_loop
-				_ = y_2
-				{
-					if (y_2) <= (int64(0)) {
-						return x_1
-					}
-				}
-				{
-					x_1_loop = gopurs_runtime.IntAdd(x_1, int64(2))
-					y_2_loop = gopurs_runtime.IntSub(y_2, int64(1))
-					continue f_0_0_8
-				}
-			}
-		}
-	}
 }

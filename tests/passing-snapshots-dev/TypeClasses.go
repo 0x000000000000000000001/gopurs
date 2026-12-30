@@ -4,12 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_test7() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test7(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dict_0_0_box))
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__ffi_effect_arg_1 := Data_Show_ShowStringImpl("Hello")
@@ -31,8 +25,4 @@ type Constructor_Main_Nothing[T_a any] struct {
 type Constructor_Main_Just[T_a any] struct {
 	Rc uint32
 	V0 T_a
-}
-
-func Call_Main_test7(dict_0_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return Call_Data_Show_show(dict_0_0)
 }

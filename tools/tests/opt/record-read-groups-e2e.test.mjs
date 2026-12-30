@@ -148,7 +148,8 @@ test("grouped record reads preserve values, immutable sources, call order and se
             ["readSum", "readUpdated", "readArithmetic"].map((name) => [
               name,
               emittedWorker(join(directory, "output"), `Get_Main_${name}`) +
-                emittedWorker(join(directory, "output"), `Call_Main_${name}`),
+                emittedWorker(join(directory, "output"), `Call_Main_${name}`) +
+                emittedWorker(join(directory, "output"), `Exec_Main_${name}`),
             ]),
           );
           if (profile === "release") {
@@ -159,7 +160,8 @@ test("grouped record reads preserve values, immutable sources, call order and se
           for (const name of ["withUnknown", "withFactories"]) {
             workers[name] =
               emittedWorker(join(directory, "output"), `Get_Main_${name}`) +
-              emittedWorker(join(directory, "output"), `Call_Main_${name}`);
+              emittedWorker(join(directory, "output"), `Call_Main_${name}`) +
+              emittedWorker(join(directory, "output"), `Exec_Main_${name}`);
             assert.ok(workers[name]);
             if (name === "withFactories") {
               assert.doesNotMatch(

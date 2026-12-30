@@ -255,7 +255,9 @@ test("record projection preserves complete records, aliases, Int32 results and e
               name,
               withUnboxHelpers(
                 outputDir,
-                emittedWorker(outputDir, `Get_Main_${name}`) + emittedWorker(outputDir, `Call_Main_${name}`),
+                emittedWorker(outputDir, `Get_Main_${name}`) +
+                  emittedWorker(outputDir, `Call_Main_${name}`) +
+                  emittedWorker(outputDir, `Exec_Main_${name}`),
               ),
             ]),
           );

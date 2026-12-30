@@ -185,10 +185,6 @@ func Get_Main_nativeResult() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_setConsumed() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_setConsumed)
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -265,21 +261,21 @@ func Get_Main_main() gopurs_runtime.Value {
 		}(), gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil))}, gopurs_runtime.Array(nil)}))}), gopurs_runtime.Value{})
 		_ = _unused89_13_15
 		callbackRef_14_16 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(flag_14 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.RecordUpdate1(original_4_4, "consumed", flag_14)
+			return gopurs_runtime.RecordUpdate1(original_4_4, "consumed", gopurs_runtime.Bool((flag_14.IntVal) != (0)))
 		}))
 		refRd_st_18 := gopurs_runtime.AsEffectRef(callbackRef_14_16)
 		refRd_st_18.Mu.Lock()
 		refRd_val_18 := refRd_st_18.Val
 		refRd_st_18.Mu.Unlock()
 		callback_15_17 := refRd_val_18
-		_unused109_16_19 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(true)), "consumed"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-		_ = _unused109_16_19
-		_unused116_17_20 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(false)), "consumed"), gopurs_runtime.Bool(false)), gopurs_runtime.Value{})
-		_ = _unused116_17_20
-		_unused125_18_21 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main__dollar_dict_1()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_19())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(true)), "stream"), gopurs_runtime.RecordGet(original_4_4, "stream")), gopurs_runtime.Value{})
-		_ = _unused125_18_21
-		_unused131_19_22 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main__dollar_cse_71()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_16()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_33()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()))})))), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordDict2("consumed", "extra", gopurs_runtime.Bool(true), gopurs_runtime.StrWithCodeUnits("preserved", 9)), gopurs_runtime.RecordDict2("consumed", "extra", gopurs_runtime.Bool(true), gopurs_runtime.StrWithCodeUnits("preserved", 9))), gopurs_runtime.Value{})
-		_ = _unused131_19_22
+		_unused108_16_19 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(true)), "consumed"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
+		_ = _unused108_16_19
+		_unused115_17_20 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(false)), "consumed"), gopurs_runtime.Bool(false)), gopurs_runtime.Value{})
+		_ = _unused115_17_20
+		_unused124_18_21 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main__dollar_dict_1()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main__dollar_dict_19())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(gopurs_runtime.Apply(callback_15_17, gopurs_runtime.Bool(true)), "stream"), gopurs_runtime.RecordGet(original_4_4, "stream")), gopurs_runtime.Value{})
+		_ = _unused124_18_21
+		_unused130_19_22 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main__dollar_cse_71()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_16()))}, Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main__dollar_dict_33()))}, gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()))})))), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordDict2("consumed", "extra", gopurs_runtime.Bool(true), gopurs_runtime.StrWithCodeUnits("preserved", 9)), gopurs_runtime.RecordDict2("consumed", "extra", gopurs_runtime.Bool(true), gopurs_runtime.StrWithCodeUnits("preserved", 9))), gopurs_runtime.Value{})
+		_ = _unused130_19_22
 		__ffi_effect_arg_24 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_24)
 	})
@@ -319,8 +315,4 @@ func Call_Main_nativeResult(state_0 gopurs_runtime.Value) struct {
 		}
 		return gopurs_runtime.RecordGet(_rec, "errors")
 	}(state_0)}
-}
-
-func Call_Main_setConsumed(row_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordUpdate1(row_0, "consumed", gopurs_runtime.Bool(true))
 }

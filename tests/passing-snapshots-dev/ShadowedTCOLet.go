@@ -4,12 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_f() gopurs_runtime.Value {
-	return gopurs_runtime.Func4(func(dict_0_0_box gopurs_runtime.Value, x_1_box gopurs_runtime.Value, y_2_box gopurs_runtime.Value, z_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_f(dict_0_0_box, x_1_box.FloatVal(), y_2_box.FloatVal(), z_3_box.FloatVal()))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -31,15 +25,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_4 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
-}
-
-func Call_Main_f(dict_0_0 gopurs_runtime.Value, x_1 float64, y_2 float64, z_3 float64) float64 {
-	{
-		if ((x_1) == (1.0)) && (((z_3) == (2.0)) && ((y_2) == (3.0))) {
-			return 1.0
-		}
-	}
-	{
-		return gopurs_runtime.Fail[float64]("Failed pattern match")
-	}
 }

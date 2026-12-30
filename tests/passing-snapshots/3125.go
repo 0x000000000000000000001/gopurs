@@ -6,19 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-//go:noinline
-func Get_Main_B() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, value0, value1}))}
-		})
-	})
-}
-
-func Get_Main_memptyB() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_memptyB)
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		var __t1 string
@@ -53,13 +40,4 @@ type Constructor_Main_B[T_a any] struct {
 	Rc uint32
 	V0 T_a
 	V1 T_a
-}
-
-func Call_Main_memptyB(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	_dollar_cse_0_1_0 := gopurs_runtime.RecordGet(dict_0_0, "mempty")
-	return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_unused2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return _dollar_cse_0_1_0
-	}), gopurs_runtime.Func(func(_unused6_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return _dollar_cse_0_1_0
-	})}))}
 }

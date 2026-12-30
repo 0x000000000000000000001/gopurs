@@ -169,7 +169,7 @@ test("code-point folds preserve UTF-16 pairing, lone surrogates, overflow, repla
               );
               assert.match(
                 worker(source, name),
-                /toCodePointArray/,
+                /(?:toCodePointArray|StringToCodePointArray)/,
                 `${name}: the fallback is present, not an absent worker`,
               );
             }

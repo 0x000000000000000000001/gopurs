@@ -124,24 +124,6 @@ func Get_Main_positiveZero() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_isNegativeZero() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_arg0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_isNegativeZero(gopurs_runtime.CoerceToStruct[Constructor_Main_NumberCell](_arg0_0_box)))
-	})
-}
-
-func Get_Main_numberMarker() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_arg0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_numberMarker(gopurs_runtime.CoerceToStruct[Constructor_Main_NumberCell](_arg0_0_box)))
-	})
-}
-
-func Get_Main_colorName() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_colorName(uint32(_dollar_clause0_0_box.IntVal)))
-	})
-}
-
 func Get_Main_nodeText() gopurs_runtime.Value {
 	return gopurs_runtime.Func5(func(color_0_box gopurs_runtime.Value, key_1_box gopurs_runtime.Value, active_2_box gopurs_runtime.Value, left_3_box gopurs_runtime.Value, right_4_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_nodeText(color_0_box.StrVal(), key_1_box.IntVal, (active_2_box.IntVal) != (0), left_3_box.StrVal(), right_4_box.StrVal()))
@@ -157,12 +139,6 @@ func Get_Main_render() gopurs_runtime.Value {
 func Get_Main_renderTagged() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_dollar_clause0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_renderTagged(_dollar_clause0_0_box))
-	})
-}
-
-func Get_Main_expectTree() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(expected_0_box gopurs_runtime.Value, actual_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_expectTree(expected_0_box.StrVal(), gopurs_runtime.CoerceToStruct[Constructor_Main_Node](actual_1_box))
 	})
 }
 
@@ -397,30 +373,6 @@ func Call_Main_positiveZero(_arg0_0 *Constructor_Main_NumberCell) *Constructor_M
 	return (&Constructor_Main_NumberCell{1, 0.0, (_arg0_0).V1})
 }
 
-func Call_Main_isNegativeZero(_arg0_0 *Constructor_Main_NumberCell) bool {
-	return ((1.0) / ((_arg0_0).V0)) < (0.0)
-}
-
-func Call_Main_numberMarker(_arg0_0 *Constructor_Main_NumberCell) int64 {
-	return (_arg0_0).V1
-}
-
-func Call_Main_colorName(_dollar_clause0_0 uint32) string {
-	{
-		if _dollar_clause0_0 == 1227005933 {
-			return "R"
-		}
-	}
-	{
-		if _dollar_clause0_0 == 939353081 {
-			return "B"
-		}
-	}
-	{
-		return gopurs_runtime.Fail[string]("Failed pattern match")
-	}
-}
-
 func Call_Main_nodeText(color_0 string, key_1 int64, active_2 bool, left_3 string, right_4 string) string {
 	var __t0 string
 	{
@@ -521,8 +473,4 @@ func Call_Main_renderTagged(_dollar_clause0_0 gopurs_runtime.Value) string {
 	{
 		return gopurs_runtime.Fail[string]("Failed pattern match")
 	}
-}
-
-func Call_Main_expectTree(expected_0 string, actual_1 *Constructor_Main_Node) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(Call_Main_render(actual_1)), gopurs_runtime.Str(expected_0)))
 }

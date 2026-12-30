@@ -31,10 +31,6 @@ func Get_Main_Sequence() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_sequence() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_sequence)
-}
-
 //go:noinline
 func Get_Main_sequenceList_prime__prime__prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_dollar_rdict_0_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -67,10 +63,6 @@ func Get_Main_sequenceList_prime__prime__prime_() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_sequence__1493827645() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_sequence__1493827645)
-}
-
 func Get_Main_sequenceListSeq__gopurs_eta_0() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(dict_0_0_box gopurs_runtime.Value, __eta_0_5_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_sequenceListSeq__gopurs_eta_0(dict_0_0_box, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_0_5_box))
@@ -89,18 +81,10 @@ func Get_Main_sequenceList_prime__prime_() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_sequence__1737172794() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_sequence__1737172794)
-}
-
 func Get_Main_sequenceList() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_dollar_rdict_0_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply(Get_Main_sequenceListSeq(), _dollar_rdict_0_0_0)
 	})
-}
-
-func Get_Main_sequence__2437510554() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_sequence__2437510554)
 }
 
 //go:noinline
@@ -135,14 +119,9 @@ func Get_Main_sequenceList_prime_() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_sequence__3593665245() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_sequence__3593665245)
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply2(Get_Main_sequenceList(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)}))})
-		a_prime__1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		a_prime__1_2 := gopurs_runtime.Apply3(Get_Main_sequenceList(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)}))}, gopurs_runtime.Value{})
 		_ = a_prime__1_2
 		_unused15_1_1 := Get_Data_Unit_unit()
 		_ = _unused15_1_1
@@ -175,14 +154,6 @@ type Constructor_Main_Sequence[T_t any] struct {
 	V0 gopurs_runtime.Value
 }
 
-func Call_Main_sequence(_arg0_0 gopurs_runtime.Value, _dollar_rdict_0_0_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(_arg0_0, _dollar_rdict_0_0_1)
-}
-
-func Call_Main_sequence__1493827645(_arg0_unused_0 gopurs_runtime.Value, __eta_norm_1_unused_1 gopurs_runtime.Value, __eta_norm_0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_sequenceList_prime__prime__prime_(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, __eta_norm_0_2)
-}
-
 func Call_Main_sequenceListSeq__gopurs_eta_0(dict_0_0 gopurs_runtime.Value, __eta_0_5 *Constructor_Main_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
 	var _dollar_cse_0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dict_0_0, "Applicative0"), gopurs_runtime.Value{}))
 	_ = _dollar_cse_0_1_0
@@ -199,16 +170,4 @@ func Call_Main_sequenceListSeq__gopurs_eta_0(dict_0_0 gopurs_runtime.Value, __et
 
 func Call_Main_sequenceListSeq(dict_0_6 *Constructor_Control_Monad_Monad[gopurs_runtime.Value], __eta_0_7 *Constructor_Main_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return Call_Main_sequenceListSeq__gopurs_eta_0(gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(dict_0_6)}, __eta_0_7)
-}
-
-func Call_Main_sequence__1737172794(_arg0_unused_0 gopurs_runtime.Value, __eta_norm_1_unused_1 gopurs_runtime.Value, __eta_norm_0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_sequenceList_prime__prime_(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, __eta_norm_0_2)
-}
-
-func Call_Main_sequence__2437510554(_arg0_unused_0 gopurs_runtime.Value, __eta_norm_1_unused_1 gopurs_runtime.Value, __eta_norm_0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_sequenceList(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, __eta_norm_0_2)
-}
-
-func Call_Main_sequence__3593665245(_arg0_unused_0 gopurs_runtime.Value, __eta_norm_1_unused_1 gopurs_runtime.Value, __eta_norm_0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_sequenceList_prime_(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, __eta_norm_0_2)
 }

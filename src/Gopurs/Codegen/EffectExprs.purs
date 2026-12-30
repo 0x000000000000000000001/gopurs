@@ -5,6 +5,7 @@ module Gopurs.Codegen.EffectExprs
   , primitive
   , wrap
   , wrapCachedInt
+  , isCachedIntEffect
   ) where
 
 import Prelude
@@ -195,11 +196,12 @@ wrap translate context nextId tcoExpr =
 -- EffectDefer retain their existing construction/evaluation boundaries.
 wrapCachedInt :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 wrapCachedInt translate context nextId expression = do
-  case effectInnerType (getExprType expression) of
-    Just Int -> pure unit
-    _ -> Nothing
-  guard (isEffectNode expression)
+  guard (isCachedIntEffect expression)
   pure (wrapIntAction translate context nextId expression)
+
+isCachedIntEffect :: TcoExpr -> Boolean
+isCachedIntEffect expression =
+  effectInnerType (getExprType expression) == Just Int && isEffectNode expression
 
 effectInnerType :: ExprType -> Maybe ExprType
 effectInnerType = case _ of

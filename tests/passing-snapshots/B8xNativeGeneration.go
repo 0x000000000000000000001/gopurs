@@ -2,17 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
-
-//go:noinline
-func Get_Main_Packed() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer((&Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]{1, value0, value1}))}
-		})
-	})
-}
 
 //go:noinline
 func Get_Main_sumEleven() gopurs_runtime.Value {
@@ -38,48 +28,6 @@ func Get_Main_sumEleven() gopurs_runtime.Value {
 				})
 			})
 		})
-	})
-}
-
-func Get_Main_pack() gopurs_runtime.Value {
-	return Get_Unsafe_Coerce_unsafeCoerce()
-}
-
-func Get_Main_pack__3800196234() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_pack__3800196234(Rebox_Main_1106105172_3409422644(gopurs_runtime.CoerceToStruct[Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]](__eta_norm_0_0_box)))
-	})
-}
-
-func Get_Main_unpack() gopurs_runtime.Value {
-	return Get_Unsafe_Coerce_unsafeCoerce()
-}
-
-func Get_Main_mapErased() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_mapErased)
-}
-
-//go:noinline
-func Get_Main_mapErased__4236014793() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(f_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_mapErased__4236014793(func(boxedFn gopurs_runtime.Value) func(int64) int64 {
-			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
-				return _native
-			}
-			return func(fnArg0 int64) int64 {
-				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
-			}
-		}(f_0_box), __eta_norm_0_1_box)
-	})
-}
-
-func Get_Main_runErased() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_runErased)
-}
-
-func Get_Main_runErased__2704168187() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runErased__2704168187(__eta_norm_0_0_box))
 	})
 }
 
@@ -158,48 +106,4 @@ func init() {
 
 func Call_Main_sumEleven(a_0 int64, b_1 int64, c_2 int64, d_3 int64, e_4 int64, f_5 int64, g_6 int64, h_7 int64, i_8 int64, j_9 int64, k_10 int64) int64 {
 	return int64(((((((((((int32(a_0)) + (int32(b_1))) + (int32(c_2))) + (int32(d_3))) + (int32(e_4))) + (int32(f_5))) + (int32(g_6))) + (int32(h_7))) + (int32(i_8))) + (int32(j_9))) + (int32(k_10)))
-}
-
-func Call_Main_pack__3800196234(__eta_norm_0_0 *Constructor_Main_Packed[int64, int64]) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer(Rebox_Main_3409422644_1106105172(__eta_norm_0_0))}
-}
-
-func Call_Main_mapErased(f_0 gopurs_runtime.Value, _arg3_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer((&Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(f_0, gopurs_runtime.Apply((*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(_arg3_1.UnsafePtr).V0, x_2))
-	}), (*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(_arg3_1.UnsafePtr).V1}))}
-}
-
-func Call_Main_mapErased__4236014793(f_0 func(int64) int64, __eta_norm_0_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer((&Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(f_0(gopurs_runtime.Apply((*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(__eta_norm_0_1.UnsafePtr).V0, x_2).IntVal))
-	}), (*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(__eta_norm_0_1.UnsafePtr).V1}))}
-}
-
-func Call_Main_runErased(_arg3_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply((*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(_arg3_0.UnsafePtr).V0, (*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(_arg3_0.UnsafePtr).V1)
-}
-
-func Call_Main_runErased__2704168187(__eta_norm_0_0 gopurs_runtime.Value) int64 {
-	return gopurs_runtime.Apply((*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(__eta_norm_0_0.UnsafePtr).V0, (*Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value])(__eta_norm_0_0.UnsafePtr).V1).IntVal
-}
-
-func Rebox_Main_1106105172_3409422644(in *Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Packed[int64, int64] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Packed[int64, int64]{}
-	out.V0 = in.V0
-	out.V1 = in.V1.IntVal
-	return out
-}
-
-func Rebox_Main_3409422644_1106105172(in *Constructor_Main_Packed[int64, int64]) *Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = in.V0
-	out.V1 = gopurs_runtime.Int(in.V1)
-	return out
 }

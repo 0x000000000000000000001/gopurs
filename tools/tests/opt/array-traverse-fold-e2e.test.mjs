@@ -70,18 +70,25 @@ function snapshots(source) {
     [
       "Get_Main_direct",
       "Call_Main_direct",
+      "Exec_Main_direct",
       "Get_Main_indexed",
       "Call_Main_indexed",
+      "Exec_Main_indexed",
       "Get_Main_captured",
       "Call_Main_captured",
+      "Exec_Main_captured",
       "Get_Main_withUnknown",
       "Call_Main_withUnknown",
+      "Exec_Main_withUnknown",
       "Get_Main_withFactory",
       "Call_Main_withFactory",
+      "Exec_Main_withFactory",
       "Get_Main_withBarrier",
       "Call_Main_withBarrier",
+      "Exec_Main_withBarrier",
       "Get_Main_mayFail",
       "Call_Main_mayFail",
+      "Exec_Main_mayFail",
       "Call_Subject_consume",
     ].map((name) => [name, worker(source, name)]),
   );
@@ -190,13 +197,13 @@ test("traverse folds preserve source results, phases and imported descriptor cac
           if (profile === "release")
             for (const name of ["direct", "indexed", "mayFail"])
               assert.match(
-                before[`Get_Main_${name}`] + before[`Call_Main_${name}`],
+                before[`Get_Main_${name}`] + before[`Call_Main_${name}`] + before[`Exec_Main_${name}`],
                 /traverseFold_fold_/,
                 `${name}: actual imported descriptor must activate`,
               );
           for (const name of ["captured", "withUnknown", "withBarrier"])
             assert.doesNotMatch(
-              before[`Get_Main_${name}`] + before[`Call_Main_${name}`],
+              before[`Get_Main_${name}`] + before[`Call_Main_${name}`] + before[`Exec_Main_${name}`],
               /traverseFold_fold_/,
               `${name}: unknown or captured mapper remains a barrier`,
             );
@@ -213,7 +220,10 @@ test("traverse folds preserve source results, phases and imported descriptor cac
             const warmSource = generatedText(join(directory, "output/purescript"));
             assert.equal(abi(warmSource), baselineAbi, "descriptor transitions retain native ABI");
             if (profile === "release") {
-              const mapped = worker(warmSource, "Get_Main_direct") + worker(warmSource, "Call_Main_direct");
+              const mapped =
+                worker(warmSource, "Get_Main_direct") +
+                worker(warmSource, "Call_Main_direct") +
+                worker(warmSource, "Exec_Main_direct");
               if (variant.eligible) assert.match(mapped, /traverseFold_fold_/);
               else assert.doesNotMatch(mapped, /traverseFold_fold_/);
             }

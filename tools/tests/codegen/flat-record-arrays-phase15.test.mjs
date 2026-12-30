@@ -12,6 +12,20 @@ const compilerBundle = process.env.GOPURS_TEST_BUNDLE || join(root, "bin/gopurs.
 
 const phase15Source =
   `-- @dependencies: arrays console effect foldable-traversable integers maybe newtype numbers prelude strings
+-- @inline Main.readConstCafs never
+-- @inline Main.concatChainInt never
+-- @inline Main.concatChainNum never
+-- @inline Main.concatChainStr never
+-- @inline Main.concatChainBool never
+-- @inline Main.concatChainRec never
+-- @inline Main.constBindSmall never
+-- @inline Main.pointwiseSmall never
+-- @inline Main.mapPartialInt never
+-- @inline Main.scaleShift never
+-- @inline Main.updateSmall never
+-- @inline Main.roundSmall never
+-- @inline Main.stencilMid never
+-- @inline Main.runTwoSliceStep never
 module Main where
 
 import Prelude

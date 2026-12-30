@@ -6,29 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Protected_dollar_Dict() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 2242194644, UnsafePtr: unsafe.Pointer(Call_Main_Protected_dollar_Dict(func() struct {
-			P_priority uint32
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_priority uint32
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "priority" {
-					clone.P_priority = uint32(recordProjection_data.V0.IntVal)
-					return clone
-				}
-			}
-			clone.P_priority = uint32(gopurs_runtime.RecordGet(orig, "priority").IntVal)
-			return clone
-		}()))}
-	})
-}
-
 func Get_Main_priority() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_priority)
 }
@@ -71,45 +48,6 @@ func Get_Main_protectedString() gopurs_runtime.Value {
 		cache_Main_protectedString = gopurs_runtime.Value{Type: 9, IntVal: 2242194644, UnsafePtr: unsafe.Pointer(Rebox_Main_2202314751_48729792((&Constructor_Main_Protected[string]{1, uint32(4067170750)})))}
 	})
 	return cache_Main_protectedString
-}
-
-func Call_Main_derived_Eq_13___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
-	{
-		var __t_tag_0 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_0
-		if uint32(__t_tag_0) == 4067170750 {
-			var __t_tag_1 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_1
-			return (uint32(__t_tag_1) == 4067170750)
-		}
-	}
-	{
-		var __t_tag_2 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_2
-		var __t_and_4 bool = false
-		if uint32(__t_tag_2) == 1097047119 {
-			var __t_tag_3 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_3
-			__t_and_4 = (uint32(__t_tag_3) == 1097047119)
-		}
-		return __t_and_4
-	}
-}
-
-var cache_Main_derived_Eq_13 gopurs_runtime.Value
-var once_Main_derived_Eq_13 sync.Once
-
-func Get_Main_derived_Eq_13() gopurs_runtime.Value {
-	once_Main_derived_Eq_13.Do(func() {
-		cache_Main_derived_Eq_13 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_derived_Eq_13___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_derived_Eq_13
-}
-
-func Get_Main_isSafe() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_isSafe)
 }
 
 var cache_Main_isSafe__620245641 gopurs_runtime.Value
@@ -253,24 +191,8 @@ func init() {
 	}
 }
 
-func Call_Main_Protected_dollar_Dict(x_0 struct {
-	P_priority uint32
-}) *Constructor_Main_Protected[gopurs_runtime.Value] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Protected[gopurs_runtime.Value]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Value{Type: 9, IntVal: int64(orig.P_priority), UnsafePtr: nil})
-	}())
-}
-
 func Call_Main_priority(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.RecordGet(dict_0, "priority")
-}
-
-func Call_Main_isSafe(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	var __t_tag_0 uint32 = uint32(Call_Main_priority(dict_0_0).IntVal)
-	_ = __t_tag_0
-	return gopurs_runtime.Bool((uint32(__t_tag_0) == 1097047119))
 }
 
 func Rebox_Main_2202314751_48729792(in *Constructor_Main_Protected[string]) *Constructor_Main_Protected[gopurs_runtime.Value] {
@@ -300,5 +222,3 @@ func Rebox_Main_48729792_3555759771(in *Constructor_Main_Protected[gopurs_runtim
 	}
 	return (*Constructor_Main_Protected[int64])(unsafe.Pointer(in))
 }
-
-var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys1("priority")

@@ -2,22 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
-
-func Get_Main_getX() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_getX)
-}
-
-var cache_Main_point gopurs_runtime.Value
-var once_Main_point sync.Once
-
-func Get_Main_point() gopurs_runtime.Value {
-	once_Main_point.Do(func() {
-		cache_Main_point = gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Float(1.0), gopurs_runtime.Float(0.0))
-	})
-	return cache_Main_point
-}
 
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
@@ -42,10 +27,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_9 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
 	})
-}
-
-func Call_Main_getX(_dollar_w0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordGet(_dollar_w0_0, "x")
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys1 = gopurs_runtime.InternRecordKeys1("x")

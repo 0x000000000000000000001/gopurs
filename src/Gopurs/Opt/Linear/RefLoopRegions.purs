@@ -174,7 +174,10 @@ iteration expression = case strip expression of
   Let _ level value body -> case strip body of
     EffectBind _ discarded invoked rest | local level invoked && occurrences level rest == 0 -> finish discarded value rest
     _ -> Nothing
-  EffectBind _ discarded value rest -> finish discarded value rest
+  EffectBind mbPrev prev value rest -> case strip value, strip rest of
+    PrimEffect (EffectRefRead _), EffectBind _ discarded update after | occurrences prev after == 0 ->
+      finish discarded (NeutralExpr (EffectBind mbPrev prev value update)) after
+    _, _ -> finish prev value rest
   _ -> Nothing
   where
   finish discarded value rest = do

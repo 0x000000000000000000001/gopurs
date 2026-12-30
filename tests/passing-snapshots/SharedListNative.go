@@ -293,10 +293,10 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_D
 			P_row    int64
 		}, uint32]] = stack_0
 		_ = _dollar_case_arg_0_3_loop
-	go__460372143_1_0_1:
+	go__go_1_0_1:
 		for {
 			if false {
-				continue go__460372143_1_0_1
+				continue go__go_1_0_1
 			}
 			var total_2 int64 = total_2_loop
 			_ = total_2
@@ -327,7 +327,7 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_D
 			end_branch_4:
 				total_2_loop = int64((((int32(total_2)) + (int32(((_dollar_case_arg_0_3).V0).V0.P_offset))) + (int32(((_dollar_case_arg_0_3).V0).V0.P_row))) + (int32(__t4)))
 				_dollar_case_arg_0_3_loop = (_dollar_case_arg_0_3).V1
-				continue go__460372143_1_0_1
+				continue go__go_1_0_1
 			}
 		}
 	}
@@ -395,23 +395,78 @@ func Rebox_Main_3475607551_849153993(in *Constructor_Data_List_Types_Cons[*Const
 	if in == nil {
 		return nil
 	}
-	out := &Constructor_Data_List_Types_Cons[gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer(Rebox_Main_2984966419_138441832(in.V0))}
-	out.V1 = Rebox_Main_3475607551_849153993(in.V1)
-	return out
+	var _head, _tail *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
+	var _slab []Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
+	var _sidx int
+	_scap := 64
+	for _cur := in; _cur != nil; _cur = _cur.V1 {
+		var _node *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
+		if _sidx < len(_slab) {
+			_node = &_slab[_sidx]
+			_sidx++
+		} else {
+			_slab = make([]Constructor_Data_List_Types_Cons[gopurs_runtime.Value], _scap)
+			_node = &_slab[0]
+			_sidx = 1
+			if _scap < 4096 {
+				_scap <<= 1
+			}
+		}
+		_node.V0 = gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer(Rebox_Main_2984966419_138441832(_cur.V0))}
+		if _tail == nil {
+			_head = _node
+			_tail = _node
+		} else {
+			_tail.V1 = _node
+			_tail = _node
+		}
+	}
+	return _head
 }
 
 func Rebox_Main_849153993_3475607551(in *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]) *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]] {
 	if in == nil {
 		return nil
 	}
-	out := &Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+	var _head, _tail *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
 		P_offset int64
 		P_row    int64
-	}, uint32]]{}
-	out.V0 = Rebox_Main_138441832_2984966419(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](in.V0))
-	out.V1 = Rebox_Main_849153993_3475607551(in.V1)
-	return out
+	}, uint32]]
+	var _slab []Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+		P_offset int64
+		P_row    int64
+	}, uint32]]
+	var _sidx int
+	_scap := 64
+	for _cur := in; _cur != nil; _cur = _cur.V1 {
+		var _node *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+			P_offset int64
+			P_row    int64
+		}, uint32]]
+		if _sidx < len(_slab) {
+			_node = &_slab[_sidx]
+			_sidx++
+		} else {
+			_slab = make([]Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
+				P_offset int64
+				P_row    int64
+			}, uint32]], _scap)
+			_node = &_slab[0]
+			_sidx = 1
+			if _scap < 4096 {
+				_scap <<= 1
+			}
+		}
+		_node.V0 = Rebox_Main_138441832_2984966419(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](_cur.V0))
+		if _tail == nil {
+			_head = _node
+			_tail = _node
+		} else {
+			_tail.V1 = _node
+			_tail = _node
+		}
+	}
+	return _head
 }
 
 func UnboxRec_Main_1705206073(orig gopurs_runtime.Value) GRec_Main_1705206073 {

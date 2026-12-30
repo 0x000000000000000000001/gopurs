@@ -6,36 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_Red gopurs_runtime.Value
-var once_Main_Red sync.Once
-
-func Get_Main_Red() gopurs_runtime.Value {
-	once_Main_Red.Do(func() {
-		cache_Main_Red = gopurs_runtime.Value{Type: 9, IntVal: int64(1227005933), UnsafePtr: nil}
-	})
-	return cache_Main_Red
-}
-
-var cache_Main_Green gopurs_runtime.Value
-var once_Main_Green sync.Once
-
-func Get_Main_Green() gopurs_runtime.Value {
-	once_Main_Green.Do(func() {
-		cache_Main_Green = gopurs_runtime.Value{Type: 9, IntVal: int64(3772422949), UnsafePtr: nil}
-	})
-	return cache_Main_Green
-}
-
-var cache_Main_Blue gopurs_runtime.Value
-var once_Main_Blue sync.Once
-
-func Get_Main_Blue() gopurs_runtime.Value {
-	once_Main_Blue.Do(func() {
-		cache_Main_Blue = gopurs_runtime.Value{Type: 9, IntVal: int64(3944123360), UnsafePtr: nil}
-	})
-	return cache_Main_Blue
-}
-
 var cache_Main_Nil gopurs_runtime.Value
 var once_Main_Nil sync.Once
 
@@ -67,15 +37,6 @@ func Get_Main_Right2() gopurs_runtime.Value {
 	})
 }
 
-//go:noinline
-func Get_Main_Pair() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 893478516, UnsafePtr: unsafe.Pointer((&Constructor_Main_Pair[gopurs_runtime.Value]{1, value0, value1}))}
-		})
-	})
-}
-
 var cache_Main_Empty gopurs_runtime.Value
 var once_Main_Empty sync.Once
 
@@ -92,169 +53,12 @@ func Get_Main_Full() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Name() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_Name(x_0_box.StrVal()))
-	})
-}
-
 func Get_Main_derived_Eq_28() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_derived_Eq_28)
 }
 
 func Get_Main_derived_Eq_42() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_derived_Eq_42)
-}
-
-func Call_Main_derived_Eq_Color_17___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
-	{
-		var __t_tag_0 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_0
-		if uint32(__t_tag_0) == 1227005933 {
-			var __t_tag_1 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_1
-			return (uint32(__t_tag_1) == 1227005933)
-		}
-	}
-	{
-		var __t_tag_2 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_2
-		if uint32(__t_tag_2) == 3772422949 {
-			var __t_tag_3 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_3
-			return (uint32(__t_tag_3) == 3772422949)
-		}
-	}
-	{
-		var __t_tag_4 uint32 = uint32(_dollar_x_0.IntVal)
-		_ = __t_tag_4
-		var __t_and_6 bool = false
-		if uint32(__t_tag_4) == 3944123360 {
-			var __t_tag_5 uint32 = uint32(_dollar_y_1.IntVal)
-			_ = __t_tag_5
-			__t_and_6 = (uint32(__t_tag_5) == 3944123360)
-		}
-		return __t_and_6
-	}
-}
-
-var cache_Main_derived_Eq_Color_17 gopurs_runtime.Value
-var once_Main_derived_Eq_Color_17 sync.Once
-
-func Get_Main_derived_Eq_Color_17() gopurs_runtime.Value {
-	once_Main_derived_Eq_Color_17.Do(func() {
-		cache_Main_derived_Eq_Color_17 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_derived_Eq_Color_17___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_derived_Eq_Color_17
-}
-
-var cache_Main_derived_Ord_Color_17 gopurs_runtime.Value
-var once_Main_derived_Ord_Color_17 sync.Once
-
-func Get_Main_derived_Ord_Color_17() gopurs_runtime.Value {
-	once_Main_derived_Ord_Color_17.Do(func() {
-		cache_Main_derived_Ord_Color_17 = gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer((&Constructor_Data_Ord_Ord[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_derived_Eq_Color_17()))}
-		}), gopurs_runtime.Func2(func(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t11 gopurs_runtime.Value
-			{
-				var __t_tag_0 uint32 = uint32(_dollar_x_0.IntVal)
-				_ = __t_tag_0
-				if uint32(__t_tag_0) == 1227005933 {
-					var __t2 gopurs_runtime.Value
-					{
-						var __t_tag_1 uint32 = uint32(_dollar_y_1.IntVal)
-						_ = __t_tag_1
-						if uint32(__t_tag_1) == 1227005933 {
-							__t2 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
-							goto end_branch_2
-						}
-					}
-					{
-						__t2 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}
-					}
-				end_branch_2:
-					__t11 = __t2
-					goto end_branch_11
-				}
-			}
-			{
-				var __t_tag_3 uint32 = uint32(_dollar_y_1.IntVal)
-				_ = __t_tag_3
-				if uint32(__t_tag_3) == 1227005933 {
-					__t11 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}
-					goto end_branch_11
-				}
-			}
-			{
-				var __t_tag_4 uint32 = uint32(_dollar_x_0.IntVal)
-				_ = __t_tag_4
-				if uint32(__t_tag_4) == 3772422949 {
-					var __t6 gopurs_runtime.Value
-					{
-						var __t_tag_5 uint32 = uint32(_dollar_y_1.IntVal)
-						_ = __t_tag_5
-						if uint32(__t_tag_5) == 3772422949 {
-							__t6 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
-							goto end_branch_6
-						}
-					}
-					{
-						__t6 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}
-					}
-				end_branch_6:
-					__t11 = __t6
-					goto end_branch_11
-				}
-			}
-			{
-				var __t_tag_7 uint32 = uint32(_dollar_y_1.IntVal)
-				_ = __t_tag_7
-				if uint32(__t_tag_7) == 3772422949 {
-					__t11 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}
-					goto end_branch_11
-				}
-			}
-			{
-				var __t_tag_8 uint32 = uint32(_dollar_x_0.IntVal)
-				_ = __t_tag_8
-				var __t_and_10 bool = false
-				if uint32(__t_tag_8) == 3944123360 {
-					var __t_tag_9 uint32 = uint32(_dollar_y_1.IntVal)
-					_ = __t_tag_9
-					__t_and_10 = (uint32(__t_tag_9) == 3944123360)
-				}
-				if __t_and_10 {
-					__t11 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
-					goto end_branch_11
-				}
-			}
-			{
-				__t11 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
-			}
-		end_branch_11:
-			return __t11
-		})}))}
-	})
-	return cache_Main_derived_Ord_Color_17
-}
-
-func Call_Main_derived_Eq_Name_20___eq(_dollar_x_0 gopurs_runtime.Value, _dollar_y_1 gopurs_runtime.Value) bool {
-	return (_dollar_x_0.StrVal()) == (_dollar_y_1.StrVal())
-}
-
-var cache_Main_derived_Eq_Name_20 gopurs_runtime.Value
-var once_Main_derived_Eq_Name_20 sync.Once
-
-func Get_Main_derived_Eq_Name_20() gopurs_runtime.Value {
-	once_Main_derived_Eq_Name_20.Do(func() {
-		cache_Main_derived_Eq_Name_20 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_derived_Eq_Name_20___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_derived_Eq_Name_20
 }
 
 var cache_Main_derived_Foldable_List_23 gopurs_runtime.Value
@@ -328,76 +132,6 @@ func Get_Main_derived_Foldable_List_23() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_derived_Foldable_List_23
-}
-
-var cache_Main_derived_Bifunctor_Either2_26 gopurs_runtime.Value
-var once_Main_derived_Bifunctor_Either2_26 sync.Once
-
-func Get_Main_derived_Bifunctor_Either2_26() gopurs_runtime.Value {
-	once_Main_derived_Bifunctor_Either2_26.Do(func() {
-		cache_Main_derived_Bifunctor_Either2_26 = gopurs_runtime.Value{Type: 9, IntVal: 4141114362, UnsafePtr: unsafe.Pointer((&Constructor_Data_Bifunctor_Bifunctor[gopurs_runtime.Value]{1, gopurs_runtime.Func3(func(_dollar_f_0 gopurs_runtime.Value, _dollar_g_1 gopurs_runtime.Value, _dollar_m_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t0 gopurs_runtime.Value
-			{
-				if _dollar_m_2.Type == 9 && _dollar_m_2.IntVal == 3583471031 {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 3583471031, UnsafePtr: unsafe.Pointer((&Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Apply(_dollar_f_0, (*Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_2.UnsafePtr).V0)}))}
-					goto end_branch_0
-				}
-			}
-			{
-				if _dollar_m_2.Type == 9 && _dollar_m_2.IntVal == 4276485804 {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 4276485804, UnsafePtr: unsafe.Pointer((&Constructor_Main_Right2[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Apply(_dollar_g_1, (*Constructor_Main_Right2[gopurs_runtime.Value, gopurs_runtime.Value])(_dollar_m_2.UnsafePtr).V0)}))}
-					goto end_branch_0
-				}
-			}
-			{
-				__t0 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
-			}
-		end_branch_0:
-			return __t0
-		})}))}
-	})
-	return cache_Main_derived_Bifunctor_Either2_26
-}
-
-var cache_Main_derived_Functor_Pair_37 gopurs_runtime.Value
-var once_Main_derived_Functor_Pair_37 sync.Once
-
-func Get_Main_derived_Functor_Pair_37() gopurs_runtime.Value {
-	once_Main_derived_Functor_Pair_37.Do(func() {
-		cache_Main_derived_Functor_Pair_37 = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_dollar_f_0 gopurs_runtime.Value, _dollar_m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 893478516, UnsafePtr: unsafe.Pointer((&Constructor_Main_Pair[gopurs_runtime.Value]{1, gopurs_runtime.Apply(_dollar_f_0, (*Constructor_Main_Pair[gopurs_runtime.Value])(_dollar_m_1.UnsafePtr).V0), gopurs_runtime.Apply(_dollar_f_0, (*Constructor_Main_Pair[gopurs_runtime.Value])(_dollar_m_1.UnsafePtr).V1)}))}
-		})}))}
-	})
-	return cache_Main_derived_Functor_Pair_37
-}
-
-var cache_Main_derived_Functor_Box_40 gopurs_runtime.Value
-var once_Main_derived_Functor_Box_40 sync.Once
-
-func Get_Main_derived_Functor_Box_40() gopurs_runtime.Value {
-	once_Main_derived_Functor_Box_40.Do(func() {
-		cache_Main_derived_Functor_Box_40 = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_dollar_f_0 gopurs_runtime.Value, _dollar_m_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t0 gopurs_runtime.Value
-			{
-				if _dollar_m_1.Type == 9 && _dollar_m_1.IntVal == 1145268909 && _dollar_m_1.UnsafePtr == nil {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 1145268909, UnsafePtr: unsafe.Pointer((*Constructor_Main_Full[gopurs_runtime.Value])(nil))}
-					goto end_branch_0
-				}
-			}
-			{
-				if _dollar_m_1.Type == 9 && _dollar_m_1.IntVal == 1145268909 && _dollar_m_1.UnsafePtr != nil {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 1145268909, UnsafePtr: unsafe.Pointer((&Constructor_Main_Full[gopurs_runtime.Value]{1, gopurs_runtime.Apply(_dollar_f_0, (*Constructor_Main_Full[gopurs_runtime.Value])(_dollar_m_1.UnsafePtr).V0)}))}
-					goto end_branch_0
-				}
-			}
-			{
-				__t0 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
-			}
-		end_branch_0:
-			return __t0
-		})}))}
-	})
-	return cache_Main_derived_Functor_Box_40
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -483,10 +217,6 @@ type Constructor_Main_Empty[T_a any] struct {
 type Constructor_Main_Full[T_a any] struct {
 	Rc uint32
 	V0 T_a
-}
-
-func Call_Main_Name(x_0 string) string {
-	return x_0
 }
 
 func Call_Main_derived_Eq_28(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {

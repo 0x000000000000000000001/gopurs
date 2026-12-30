@@ -6,8 +6,7 @@ import (
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_AVar__newVar(), gopurs_runtime.Int(int64(42)))
-		avar_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		avar_1_1 := gopurs_runtime.Apply2(Get_Effect_AVar__newVar(), gopurs_runtime.Int(int64(42)), gopurs_runtime.Value{})
 		__ffi_effect_arg_3 := avar_1_1
 		delivered_2_2 := Main_ReadWhileDraining(__ffi_effect_arg_3)()
 		_ = delivered_2_2

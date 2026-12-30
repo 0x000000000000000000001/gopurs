@@ -169,13 +169,14 @@ test("flat scalar records, scalar tuples, primitive array tuples and generic tup
   ]);
 });
 
-test("nested List (List Value) shares Cons[Value] while List (List Int) and List Int stay native", () => {
+test("nested List (List _) shares Cons[Value] while scalar List Int and flat-Tuple List stay native", () => {
   assert.deepEqual(argsOf(valueType(list(list(variable("a"))))), [Go.TypeValue.value]);
+  assert.deepEqual(argsOf(valueType(list(list(C.Int.value)))), [Go.TypeValue.value]);
   assert.deepEqual(argsOf(valueType(list(C.Int.value))), [Go.TypeInt64.value]);
-  const listOfIntListArgs = argsOf(valueType(list(list(C.Int.value))));
-  assert.equal(listOfIntListArgs.length, 1);
-  assert.equal(listOfIntListArgs[0].value0.fullName, "Data.List.Types.List");
-  assert.deepEqual(listOfIntListArgs[0].value0.typeArgs, [Go.TypeInt64.value]);
+  const listOfFlatTupleArgs = argsOf(valueType(list(tuple(C.Int.value, C.String.value))));
+  assert.equal(listOfFlatTupleArgs.length, 1);
+  assert.equal(listOfFlatTupleArgs[0].value0.fullName, "Data.Tuple.Tuple");
+  assert.deepEqual(listOfFlatTupleArgs[0].value0.typeArgs, [Go.TypeInt64.value, Go.TypeString.value]);
 });
 
 test("GoConversions cancels redundant ArrayValues(Array(_)) and Unbox*(Box*StructPtrSlice) roundtrips", () => {

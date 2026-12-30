@@ -1,5 +1,3 @@
-module Main where
-
 -- @dependencies: prelude effect console refs exceptions either foldable-traversable
 -- @inline Main.choose never
 -- @inline Main.nested never
@@ -7,6 +5,7 @@ module Main where
 -- @inline Main.condition never
 -- @inline Main.makeSaved never
 -- @inline Main.returned never
+module Main where
 
 import Prelude
 import Data.Either (isLeft)

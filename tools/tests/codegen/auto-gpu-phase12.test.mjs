@@ -12,6 +12,12 @@ const compilerBundle = process.env.GOPURS_TEST_BUNDLE || join(root, "bin/gopurs.
 const gpuBridgeDylib = resolve(root, "../gpu-bridge/target/release/libgopurs_gpu.dylib");
 
 const gpuTestSource = `-- @dependencies: arrays console effect foldable-traversable integers maybe numbers prelude strings
+-- @inline Main.gpuRangeInt never
+-- @inline Main.gpuRangeRec never
+-- @inline Main.gpuRangeCap never
+-- @inline Main.gpuFoldRec never
+-- @inline Main.cpuOnlyNumberMap never
+-- @inline Main.lightIntMap never
 module Main where
 
 import Prelude

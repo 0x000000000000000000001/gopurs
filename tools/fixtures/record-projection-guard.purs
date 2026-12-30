@@ -1,6 +1,9 @@
 -- @inline Main.mark never
 -- @inline Main.markAfter never
 -- @inline Main.sourceFactory never
+-- @inline Main.inspectWide never
+-- @inline Main.inspectEight never
+-- @inline Main.inspectPair never
 module Main where
 
 -- @dependencies: prelude effect console refs arrays foldable-traversable

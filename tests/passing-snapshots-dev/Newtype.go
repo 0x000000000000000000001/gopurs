@@ -6,16 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Thing() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_Thing(x_0_box.StrVal()))
-	})
-}
-
-func Get_Main_Box() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_Box)
-}
-
 func Get_Main_showBox() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_showBox)
 }
@@ -42,10 +32,6 @@ func Get_Main_showThing() gopurs_runtime.Value {
 	return cache_Main_showThing
 }
 
-func Get_Main_apply() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_apply)
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showThing()), gopurs_runtime.StrWithCodeUnits("hello", 5))
@@ -60,20 +46,8 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_Thing(x_0 string) string {
-	return x_0
-}
-
-func Call_Main_Box(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
 func Call_Main_showBox(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer((&Constructor_Data_Show_Show[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_arg0_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(gopurs_runtime.ConcatString("Box ", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dict_0_0)), _arg0_1).StrVal()))
 	})}))}
-}
-
-func Call_Main_apply(f_0 gopurs_runtime.Value, x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(f_0, x_1)
 }

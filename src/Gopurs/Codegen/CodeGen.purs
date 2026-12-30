@@ -293,7 +293,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
       (\(Tuple name info) -> Tuple (unwrap mod.name <> "." <> name) info)
       (Map.toUnfoldable metadata.ffiFunctions :: Array (Tuple String FunctionInfo))
     directEffectGlobalFunctions =
-      (ModuleBindings.computeDirectEffects metadata modNameStrOrig modNameStr moduleFunctions preparedBindings.bindings).global
+      (ModuleBindings.computeDirectEffects metadata mod.directives modNameStrOrig modNameStr moduleFunctions preparedBindings.bindings).global
 
     Tuple allDeclsAst helpers = unsafePerformEffect do
       let

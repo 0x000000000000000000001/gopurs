@@ -1,6 +1,11 @@
 -- @inline Main.mark never
 -- @inline Main.recordFactory never
 -- @inline Main.failRead never
+-- @inline Main.readSum never
+-- @inline Main.readUpdated never
+-- @inline Main.readArithmetic never
+-- @inline Main.withUnknown never
+-- @inline Main.withFactories never
 module Main where
 
 -- @dependencies: prelude effect console refs arrays foldable-traversable either exceptions

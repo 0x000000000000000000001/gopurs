@@ -5,10 +5,6 @@ import (
 	sync "sync"
 )
 
-func Get_Main_subrow() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_subrow)
-}
-
 func Get_Main_merge() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_merge)
 }
@@ -21,18 +17,6 @@ func Get_Main_test1() gopurs_runtime.Value {
 		cache_Main_test1 = gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(int64(1))), gopurs_runtime.RecordDict1("y", gopurs_runtime.Bool(true)))
 	})
 	return cache_Main_test1
-}
-
-func Get_Main_mergeWithExtras() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_mergeWithExtras)
-}
-
-func Get_Main_withDefaults() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_withDefaults)
-}
-
-func Get_Main_withDefaultsClosed() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_withDefaultsClosed)
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -82,24 +66,8 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3309093968, "Constructor_Main_Subrow")
 }
 
-func Call_Main_subrow(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordDict0()
-}
-
 func Call_Main_merge(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return Get_Main_mergeImpl()
-}
-
-func Call_Main_mergeWithExtras(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main_merge(gopurs_runtime.Value{})
-}
-
-func Call_Main_withDefaults(dict_0_0 gopurs_runtime.Value, p_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_mergeImpl(), p_1, gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1))))
-}
-
-func Call_Main_withDefaultsClosed(dict_0_0 gopurs_runtime.Value, dict_1_1 gopurs_runtime.Value, p_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(Get_Main_mergeImpl(), p_2, gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1))))
 }
 
 func Get_Main_mergeImpl() gopurs_runtime.Value {

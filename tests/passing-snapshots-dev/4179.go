@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_force() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_force)
-}
-
 var cache_Main_alpha gopurs_runtime.Value
 var once_Main_alpha sync.Once
 
@@ -56,7 +52,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			return selfOwn_1_1_0
 		}))
 		err_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_unused19_2_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)))), gopurs_runtime.Value{})
+		_unused19_2_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((gopurs_runtime.StringContainsCU("interface conversion", err_1_2.StrVal())) || ((gopurs_runtime.StringContainsCU("Attempt to read property", err_1_2.StrVal())) || (gopurs_runtime.StringContainsCU("nil pointer", err_1_2.StrVal())))), gopurs_runtime.Value{})
 		_ = _unused19_2_3
 		err2_3_4 := gopurs_runtime.Apply2(Get_CustomAssert_assertThrows(), gopurs_runtime.Func(func(_unused24_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			var h_4_5_1 gopurs_runtime.Value
@@ -99,24 +95,20 @@ func Get_Main_main() gopurs_runtime.Value {
 			f_4_8_4_cell = &f_4_8_4
 			return f_4_8_4
 		}), gopurs_runtime.Value{})
-		_unused55_4_9 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)))), gopurs_runtime.Value{})
-		_ = _unused55_4_9
-		_unused60_5_10 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(Get_Main_alpha(), "x"), gopurs_runtime.Int(int64(1))), gopurs_runtime.Value{})
-		_ = _unused60_5_10
+		_unused65_4_9 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((gopurs_runtime.StringContainsCU("interface conversion", err2_3_4.StrVal())) || ((gopurs_runtime.StringContainsCU("Attempt to read property", err2_3_4.StrVal())) || (gopurs_runtime.StringContainsCU("nil pointer", err2_3_4.StrVal())))), gopurs_runtime.Value{})
+		_ = _unused65_4_9
+		_unused70_5_10 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(Get_Main_alpha(), "x"), gopurs_runtime.Int(int64(1))), gopurs_runtime.Value{})
+		_ = _unused70_5_10
 		return gopurs_runtime.Apply3(Get_Main_runtimeImport(), gopurs_runtime.StrWithCodeUnits("InitializationError", 19), gopurs_runtime.Func(func(err3_6 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 				__local_var_7_11 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Bool(((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Maybe_eqMaybe(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))}), "eq"), err3_6, gopurs_runtime.Value{Type: 9, IntVal: 930809136}).IntVal) != (0)) != (true)), gopurs_runtime.Bool(true)))
-				_unused68_8_12 := gopurs_runtime.Apply(__local_var_7_11, gopurs_runtime.Value{})
-				_ = _unused68_8_12
+				_unused78_8_12 := gopurs_runtime.Apply(__local_var_7_11, gopurs_runtime.Value{})
+				_ = _unused78_8_12
 				__ffi_effect_arg_14 := "Done"
 				return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
 			})
 		}), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_force(f_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(f_0, Get_Data_Unit_unit())
 }
 
 func Get_Main_runtimeImportImpl() gopurs_runtime.Value {

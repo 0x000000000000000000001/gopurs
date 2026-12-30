@@ -104,11 +104,16 @@ test("record consumer preserves source values, replay and intramodule proof inva
         parse(run(label, "node", ["--input-type=module", "-e", 'import {main} from "./output/Main/index.js";main();']));
       const output = join(directory, "output");
       const paths = () => {
-        const yes = worker(output, "Get_Main_consume") + worker(output, "Call_Main_consume");
+        const yes =
+          worker(output, "Get_Main_consume") +
+          worker(output, "Call_Main_consume") +
+          worker(output, "Exec_Main_consume");
         assert.match(yes, /recordConsumer_/, "canonical source must activate the generic consumer");
         for (const name of ["withUnknown", "withExtraUse", "withInterveningEffect"])
           assert.doesNotMatch(
-            worker(output, "Get_Main_" + name) + worker(output, "Call_Main_" + name),
+            worker(output, "Get_Main_" + name) +
+              worker(output, "Call_Main_" + name) +
+              worker(output, "Exec_Main_" + name),
             /recordConsumer_/,
             name + " retains its original boundary",
           );

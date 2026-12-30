@@ -10,12 +10,6 @@ func Get_Main_suspendAdds() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_runAdds() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value, step_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runAdds(depth_0_box.IntVal, seed_1_box.IntVal, step_2_box.IntVal))
-	})
-}
-
 func Get_Main_checkAdds() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value, step_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_checkAdds(depth_0_box.IntVal, seed_1_box.IntVal, step_2_box.IntVal)
@@ -28,21 +22,9 @@ func Get_Main_suspendOrder() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_runOrder() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runOrder(depth_0_box.IntVal, seed_1_box.IntVal))
-	})
-}
-
 func Get_Main_suspendVary() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value, _dollar_clause2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_suspendVary(_dollar_clause0_0_box.IntVal, _dollar_clause1_1_box.IntVal, _dollar_clause2_2_box)
-	})
-}
-
-func Get_Main_runVary() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value, step_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runVary(depth_0_box.IntVal, seed_1_box.IntVal, step_2_box.IntVal))
 	})
 }
 
@@ -52,33 +34,9 @@ func Get_Main_suspendClash_prime_() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_suspendClash_prime___gopurs_strict_thunk_0() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_suspendClash_prime___gopurs_strict_thunk_0(x_0_box.IntVal))
-	})
-}
-
-func Get_Main_runClash() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runClash(depth_0_box.IntVal, seed_1_box.IntVal))
-	})
-}
-
-func Get_Main_keepSuspended() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_keepSuspended(depth_0_box.IntVal, seed_1_box.IntVal)
-	})
-}
-
 func Get_Main_suspendConditional() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value, _dollar_clause2_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_suspendConditional(_dollar_clause0_0_box.IntVal, (_dollar_clause1_1_box.IntVal) != (0), _dollar_clause2_2_box)
-	})
-}
-
-func Get_Main_runConditional() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, demand_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runConditional(depth_0_box.IntVal, (demand_1_box.IntVal) != (0)))
 	})
 }
 
@@ -100,27 +58,9 @@ func Get_Main_suspendConditionalInt() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_runConditionalInt() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runConditionalInt(depth_0_box.IntVal, seed_1_box.IntVal))
-	})
-}
-
-func Get_Main_runOverwriteTotal() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runOverwriteTotal(depth_0_box.IntVal, seed_1_box.IntVal))
-	})
-}
-
 func Get_Main_suspendTwice() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(_dollar_clause0_0_box gopurs_runtime.Value, _dollar_clause1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_suspendTwice(_dollar_clause0_0_box.IntVal, _dollar_clause1_1_box)
-	})
-}
-
-func Get_Main_runTwice() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(depth_0_box gopurs_runtime.Value, seed_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_runTwice(depth_0_box.IntVal, seed_1_box.IntVal))
 	})
 }
 
@@ -309,12 +249,6 @@ suspendAdds:
 	}
 }
 
-func Call_Main_runAdds(depth_0 int64, seed_1 int64, step_2 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.Func(func(_unused0_3 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	})), Get_Data_Unit_unit()).IntVal
-}
-
 func Call_Main_checkAdds(depth_0 int64, seed_1 int64, step_2 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.Func(func(_unused0_3 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(seed_1)
@@ -346,12 +280,6 @@ suspendOrder:
 	}
 }
 
-func Call_Main_runOrder(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendOrder(depth_0, gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	})), Get_Data_Unit_unit()).IntVal
-}
-
 func Call_Main_suspendVary(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop int64, _dollar_clause2_2_loop gopurs_runtime.Value) gopurs_runtime.Value {
 suspendVary:
 	for {
@@ -380,12 +308,6 @@ suspendVary:
 	}
 }
 
-func Call_Main_runVary(depth_0 int64, seed_1 int64, step_2 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendVary(depth_0, step_2, gopurs_runtime.Func(func(_unused0_3 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	})), Get_Data_Unit_unit()).IntVal
-}
-
 func Call_Main_suspendClash_prime_(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
 suspendClash_prime_:
 	for {
@@ -409,22 +331,6 @@ suspendClash_prime_:
 			continue suspendClash_prime_
 		}
 	}
-}
-
-func Call_Main_suspendClash_prime___gopurs_strict_thunk_0(x_0 int64) int64 {
-	return gopurs_runtime.IntAdd(x_0, int64(100))
-}
-
-func Call_Main_runClash(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply3(Get_Main_suspendClash_prime_(), gopurs_runtime.Int(depth_0), gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	}), Get_Data_Unit_unit()).IntVal
-}
-
-func Call_Main_keepSuspended(depth_0 int64, seed_1 int64) gopurs_runtime.Value {
-	return Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	}))
 }
 
 func Call_Main_suspendConditional(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop bool, _dollar_clause2_2_loop gopurs_runtime.Value) gopurs_runtime.Value {
@@ -457,12 +363,6 @@ suspendConditional:
 			continue suspendConditional
 		}
 	}
-}
-
-func Call_Main_runConditional(depth_0 int64, demand_1 bool) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendConditional(depth_0, demand_1, gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Partial_Unsafe_unsafeCrashWith("Unused seed was forced")
-	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_suspendOverwrite(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
@@ -535,25 +435,6 @@ suspendConditionalInt:
 	}
 }
 
-func Call_Main_runConditionalInt(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendConditionalInt(depth_0, gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	})), Get_Data_Unit_unit()).IntVal
-}
-
-func Call_Main_runOverwriteTotal(depth_0 int64, seed_1 int64) int64 {
-	{
-		if (depth_0) == (int64(0)) {
-			return seed_1
-		}
-	}
-	{
-		return gopurs_runtime.Apply(Call_Main_suspendOverwrite(gopurs_runtime.IntSub(depth_0, int64(1)), gopurs_runtime.Func(func(_unused2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(depth_0)
-		})), Get_Data_Unit_unit()).IntVal
-	}
-}
-
 func Call_Main_suspendTwice(_dollar_clause0_0_loop int64, _dollar_clause1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
 suspendTwice:
 	for {
@@ -577,12 +458,6 @@ suspendTwice:
 			continue suspendTwice
 		}
 	}
-}
-
-func Call_Main_runTwice(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendTwice(depth_0, gopurs_runtime.Func(func(_unused0_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(seed_1)
-	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main___gopurs_localrec_1(__cap_0 int64, __cap_1 int64, n_3 int64) int64 {

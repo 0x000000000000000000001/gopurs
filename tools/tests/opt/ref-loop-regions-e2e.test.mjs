@@ -130,7 +130,9 @@ test("private reference loops preserve runtime bounds, overflow, replay, escapin
           // behavior; the measured Release profile must actually specialize.
           if (profile === "release") {
             for (const name of ["effectPermuted", "stPermuted"]) {
-              const worker = emittedWorker(join(directory, "output"), `Call_Main_${name}`);
+              const worker =
+                emittedWorker(join(directory, "output"), `Exec_Main_${name}`) ||
+                emittedWorker(join(directory, "output"), `Call_Main_${name}`);
               assert.ok(worker, `${profile}: ${name} worker must exist`);
               assert.doesNotMatch(
                 worker,
@@ -139,11 +141,17 @@ test("private reference loops preserve runtime bounds, overflow, replay, escapin
               );
             }
             for (const name of ["effectWritePermuted", "stWritePermuted"]) {
-              const worker = emittedWorker(join(directory, "output"), `Call_Main_${name}`);
+              const worker =
+                emittedWorker(join(directory, "output"), `Exec_Main_${name}`) ||
+                emittedWorker(join(directory, "output"), `Call_Main_${name}`);
+              const coldHelpers = [
+                ...new Set([...worker.matchAll(/\b(Call_Main___gopurs_cold_branch_\d+)\(/g)].map((m) => m[1])),
+              ].map((cold) => emittedWorker(join(directory, "output"), cold));
+              const combined = [worker, ...coldHelpers].join("\n");
               assert.match(worker, /2147483647/, `${profile}: inclusive maxBound must retain its guard`);
               assert.match(
-                worker,
-                /Call_Main_write(?:Effect|ST)/,
+                combined,
+                /(?:Call|Exec)_Main_write(?:Effect|ST)/,
                 `${profile}: the nonterminating maxBound path must retain the original helper`,
               );
             }

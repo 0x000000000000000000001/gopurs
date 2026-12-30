@@ -2,18 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
-
-var cache_Main__dollar_cse_0 gopurs_runtime.Value
-var once_Main__dollar_cse_0 sync.Once
-
-func Get_Main__dollar_cse_0() gopurs_runtime.Value {
-	once_Main__dollar_cse_0.Do(func() {
-		cache_Main__dollar_cse_0 = gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal)
-	})
-	return cache_Main__dollar_cse_0
-}
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -30,7 +19,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_11 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(2147483647)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(2147483647)))
 		__ffi_effect_arg_12 := true
 		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
-		__local_var_5_13 := gopurs_runtime.IntZshr(Get_Data_Bounded_bottomInt().IntVal, int64(1))
+		__local_var_5_13 := int64((uint32(Get_Data_Bounded_bottomInt().IntVal)) >> (1))
 		message_6_14 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1073741824)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_5_13))
 		result_7_15 := (__local_var_5_13) == (int64(1073741824))
 		_ = result_7_15

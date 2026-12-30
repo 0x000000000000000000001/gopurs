@@ -6,17 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-//go:noinline
-func Get_Main_Y() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value2 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, value0.IntVal, value1.StrVal(), (value2.IntVal) != (0)}))}
-			})
-		})
-	})
-}
-
 var cache_Main_Nil gopurs_runtime.Value
 var once_Main_Nil sync.Once
 
@@ -36,62 +25,8 @@ func Get_Main_Cons() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_X() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_X(x_0_box.IntVal))
-	})
-}
-
 func Get_Main_eqList() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_eqList)
-}
-
-var cache_Main_patternSimple gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_patternSimple() gopurs_runtime.Value {
-	return cache_Main_patternSimple
-}
-
-func Get_Main_patternDoSimple() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
-}
-
-var cache_Main_patternNewtype gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_patternNewtype() gopurs_runtime.Value {
-	return cache_Main_patternNewtype
-}
-
-func Get_Main_patternDoNewtype() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
-}
-
-var cache_Main_patternData gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_patternData() gopurs_runtime.Value {
-	return cache_Main_patternData
-}
-
-var cache_Main_patternDataIgnored gopurs_runtime.Value = gopurs_runtime.Bool(true)
-
-func Get_Main_patternDataIgnored() gopurs_runtime.Value {
-	return cache_Main_patternDataIgnored
-}
-
-func Get_Main_patternDoData() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
-}
-
-func Get_Main_patternDoDataIgnored() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
 }
 
 var cache_Main_patternArray gopurs_runtime.Value
@@ -320,10 +255,6 @@ type Constructor_Main_Cons[T_a any] struct {
 	Rc uint32
 	V0 T_a
 	V1 *Constructor_Main_Cons[gopurs_runtime.Value]
-}
-
-func Call_Main_X(x_0 int64) int64 {
-	return x_0
 }
 
 func Call_Main___gopurs_localrec_1(__cap_0 gopurs_runtime.Value, _dollar_clause0_4 *Constructor_Main_Cons[gopurs_runtime.Value], _dollar_clause1_5 *Constructor_Main_Cons[gopurs_runtime.Value], _dollar_clause2_6 bool) bool {

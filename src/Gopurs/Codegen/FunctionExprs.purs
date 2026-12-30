@@ -20,6 +20,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
 import Gopurs.Codegen.ChurchSumExprs as ChurchSumExprs
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Codegen.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts, isDeferredCellName)
 import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
@@ -28,9 +29,9 @@ import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoFunctions (Parameters, curriedFunction, hasNativeRecordArgument)
 import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..), Pair(..))
 
 abstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> NonEmptyArray (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
 abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr args body =
@@ -117,11 +118,10 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
         map (goTypeOf metadata modNameStr)
           (Array.take consumed signature.fArgs)
       _ -> []
-    mbNativeRetRec = mbBodyType >>= \bt ->
-      let gt = goTypeOf metadata modNameStr bt
-      in if isConcreteRecordReturn gt then Just gt else Nothing
+    hasRecArg = hasNativeRecordArgument nativeTypes
+    mbNativeRetRec = nativeRetRecordType metadata modNameStr hasRecArg grouped.body mbBodyType
   in
-    if consumed <= 5 && hasNativeRecordArgument nativeTypes then
+    if consumed <= 5 && hasRecArg then
       case mbNativeRetRec of
         Just retRecTy ->
           let
@@ -326,6 +326,14 @@ isSmallLeafTcoExpr limit root = go 0 root <= limit
         EffectDefer _ -> limit + 1
         _ -> foldl (\a child -> if a > limit then a else go a child) (acc + 1) syn
 
+nativeRetRecordType :: CodegenMetadata -> String -> Boolean -> TcoExpr -> Maybe ExprType -> Maybe GoType
+nativeRetRecordType metadata modNameStr hasRecArg body mbBodyType =
+  if constructsRecordBody hasRecArg body then
+    mbBodyType >>= \bt ->
+      let gt = goTypeOf metadata modNameStr bt
+      in if isConcreteRecordReturn gt then Just gt else Nothing
+  else Nothing
+
 isConcreteRecordReturn :: GoType -> Boolean
 isConcreteRecordReturn = case _ of
   TypeRecord fields -> not (Array.null fields) && Array.all (isConcreteField <<< snd) fields
@@ -342,6 +350,18 @@ isConcreteRecordReturn = case _ of
     TypeNativeArray inner -> isConcreteField inner
     TypeFunc as r -> Array.all isConcreteField as && isConcreteField r
     _ -> true
+
+constructsRecordBody :: Boolean -> TcoExpr -> Boolean
+constructsRecordBody allowUpdate = go
+  where
+  go expr = case unwrapTcoExpr expr of
+    Lit (LitRecord _) -> true
+    Update _ _ -> allowUpdate
+    Let _ _ _ body -> go body
+    LetRec _ _ body -> go body
+    Branch branches def ->
+      Array.all (\(Pair _ b) -> go b) (toArray branches) && go def
+    _ -> false
 
 uncurriedAbstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
 uncurriedAbstraction translate context nextId tcoExpr args body =

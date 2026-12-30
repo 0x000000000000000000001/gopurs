@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Const() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_Const)
-}
-
 var cache_Main_functorConst gopurs_runtime.Value
 var once_Main_functorConst sync.Once
 
@@ -36,20 +32,10 @@ func Get_Main__dollar_cse_1() gopurs_runtime.Value {
 	return cache_Main__dollar_cse_1
 }
 
-var cache_Main_example1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("Do notation for Semigroup", 25)
-
-func Get_Main_example1() gopurs_runtime.Value {
-	return cache_Main_example1
-}
-
 func Get_Main_applySecond() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_applySecond(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](dict_0_0_box))
 	})
-}
-
-func Get_Main_runConst() gopurs_runtime.Value {
-	return gopurs_runtime.Func(Call_Main_runConst)
 }
 
 var cache_Main_example2 gopurs_runtime.Value
@@ -73,10 +59,6 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_Const(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
 func Call_Main_applyConst(dict_0_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return Get_Main_functorConst()
@@ -93,8 +75,4 @@ func Call_Main_applySecond(dict_0_0 *Constructor_Control_Apply_Apply[gopurs_runt
 			return x_4
 		})), fa_2), fb_3)
 	})
-}
-
-func Call_Main_runConst(_arg0_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return _arg0_0
 }

@@ -11,6 +11,11 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const compilerBundle = process.env.GOPURS_TEST_BUNDLE || join(root, "bin/gopurs.js");
 
 const phase14Source = `-- @dependencies: arrays console effect foldable-traversable maybe newtype numbers prelude strings
+-- @inline Main.mulSmall never
+-- @inline Main.idxLitInt never
+-- @inline Main.idxLitRec never
+-- @inline Main.mapPairsIdx never
+-- @inline Main.mapRichIdx never
 module Main where
 
 import Prelude

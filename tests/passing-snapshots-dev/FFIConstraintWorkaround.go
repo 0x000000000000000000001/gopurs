@@ -5,12 +5,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_showFFI() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dict_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_showFFI(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dict_0_0_box))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -41,10 +35,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_6 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
 	})
-}
-
-func Call_Main_showFFI(dict_0_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Get_Main_showImpl(), Call_Data_Show_show(dict_0_0))
 }
 
 func Get_Main_showImpl() gopurs_runtime.Value {

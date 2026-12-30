@@ -339,19 +339,36 @@ func TestEffectCombinatorsDirect(t *testing.T) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("Let-wrapped Effect/ST actions evaluated in pure context are always invoked as thunks", () => {
+test("Let-wrapped Effect/ST actions evaluate leading bindings once and always execute bodies or thunks", () => {
   const letEffect = (label) => e(new S.Let(new Just("setup"), 1, str(label), pureInt(1)));
+  const letOpaqueEffect = (label) => e(new S.Let(new Just("setup"), 1, str(label), str(`opaque:${label}`)));
 
+  // Repeatable EffectPure body peels leading Let once before the loop and runs inline.
   const stWhile = renderImmediate(
     app(qvar("Control.Monad.ST.Internal", "while"), [letEffect("wcond"), letEffect("wbody")]),
   );
   assert.match(
     stWhile,
-    /for \{[\s\S]*gopurs_runtime\.Apply\(stWhile_c_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*_ = gopurs_runtime\.Apply\(stWhile_b_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*\}/,
+    /setup_1_pre_\d+ := mkAction\("wcond"\)[\s\S]*setup_1_pre_\d+ := mkAction\("wbody"\)[\s\S]*for \{[\s\S]*trace = append\(trace, "pure:1"\)[\s\S]*trace = append\(trace, "pure:1"\)[\s\S]*\}/,
   );
 
   const stUntil = renderImmediate(app(qvar("Control.Monad.ST.Internal", "until"), [letEffect("ubody")]));
-  assert.match(stUntil, /gopurs_runtime\.Apply\(stUntil_b_\d+, gopurs_runtime\.Value\{\}\)/);
+  assert.match(
+    stUntil,
+    /setup_1_pre_\d+ := mkAction\("ubody"\)[\s\S]*for \{[\s\S]*trace = append\(trace, "pure:1"\)[\s\S]*\}/,
+  );
+
+  // Opaque Let-wrapped actions are evaluated once in pure context and invoked as thunks each iteration.
+  const stWhileOpaque = renderImmediate(
+    app(qvar("Control.Monad.ST.Internal", "while"), [letOpaqueEffect("wcond"), letOpaqueEffect("wbody")]),
+  );
+  assert.match(
+    stWhileOpaque,
+    /for \{[\s\S]*gopurs_runtime\.Apply\(stWhile_c_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*_ = gopurs_runtime\.Apply\(stWhile_b_\d+, gopurs_runtime\.Value\{\}\)[\s\S]*\}/,
+  );
+
+  const stUntilOpaque = renderImmediate(app(qvar("Control.Monad.ST.Internal", "until"), [letOpaqueEffect("ubody")]));
+  assert.match(stUntilOpaque, /gopurs_runtime\.Apply\(stUntil_b_\d+, gopurs_runtime\.Value\{\}\)/);
 
   const voidLeftLet = renderImmediate(
     app(qvar("Data.Functor", "voidLeft"), [dictFunctorEff, letEffect("vl"), str("val:keep")]),

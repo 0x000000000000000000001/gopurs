@@ -46,12 +46,6 @@ func Get_Main_literalCompare() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_localLoop() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(count_0_box gopurs_runtime.Value, initial_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_localLoop(count_0_box.IntVal, initial_1_box.IntVal))
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -109,10 +103,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((_dollar_clause0_20_loop) == (int64(int32(_dollar_clause0_20_loop)))) && ((_dollar_clause1_21_loop) == (int64(int32(_dollar_clause1_21_loop)))) {
 				_dollar_clause0_20_loop := int32(_dollar_clause0_20_loop)
 				_dollar_clause1_21_loop := int32(_dollar_clause1_21_loop)
-			go__go_19_20_1__i32:
+			go__go_19_20_0__i32:
 				for {
 					if false {
-						continue go__go_19_20_1__i32
+						continue go__go_19_20_0__i32
 					}
 					_dollar_clause0_20 := _dollar_clause0_20_loop
 					_ = _dollar_clause0_20
@@ -128,17 +122,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						_dollar_clause0_20_loop = (_dollar_clause0_20) - (int32(1))
 						_dollar_clause1_21_loop = (_dollar_clause1_21) + (_dollar_clause0_20)
-						continue go__go_19_20_1__i32
+						continue go__go_19_20_0__i32
 					}
 				end_branch_21__i32:
 					__loop_res_22 = __t21
 					goto __loop_done_22
 				}
 			} else {
-			go__go_19_20_1:
+			go__go_19_20_0:
 				for {
 					if false {
-						continue go__go_19_20_1
+						continue go__go_19_20_0
 					}
 					var _dollar_clause0_20 int64 = _dollar_clause0_20_loop
 					_ = _dollar_clause0_20
@@ -154,7 +148,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						_dollar_clause0_20_loop = gopurs_runtime.IntSub(_dollar_clause0_20, int64(1))
 						_dollar_clause1_21_loop = gopurs_runtime.IntAdd(_dollar_clause1_21, _dollar_clause0_20)
-						continue go__go_19_20_1
+						continue go__go_19_20_0
 					}
 				end_branch_21:
 					__loop_res_22 = __t21
@@ -184,10 +178,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			if ((_dollar_clause0_21_loop) == (int64(int32(_dollar_clause0_21_loop)))) && ((_dollar_clause1_22_loop) == (int64(int32(_dollar_clause1_22_loop)))) {
 				_dollar_clause0_21_loop := int32(_dollar_clause0_21_loop)
 				_dollar_clause1_22_loop := int32(_dollar_clause1_22_loop)
-			go__go_20_24_2__i32:
+			go__go_20_24_1__i32:
 				for {
 					if false {
-						continue go__go_20_24_2__i32
+						continue go__go_20_24_1__i32
 					}
 					_dollar_clause0_21 := _dollar_clause0_21_loop
 					_ = _dollar_clause0_21
@@ -203,17 +197,17 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						_dollar_clause0_21_loop = (_dollar_clause0_21) - (int32(1))
 						_dollar_clause1_22_loop = (_dollar_clause1_22) + (_dollar_clause0_21)
-						continue go__go_20_24_2__i32
+						continue go__go_20_24_1__i32
 					}
 				end_branch_25__i32:
 					__loop_res_26 = __t25
 					goto __loop_done_26
 				}
 			} else {
-			go__go_20_24_2:
+			go__go_20_24_1:
 				for {
 					if false {
-						continue go__go_20_24_2
+						continue go__go_20_24_1
 					}
 					var _dollar_clause0_21 int64 = _dollar_clause0_21_loop
 					_ = _dollar_clause0_21
@@ -229,7 +223,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					{
 						_dollar_clause0_21_loop = gopurs_runtime.IntSub(_dollar_clause0_21, int64(1))
 						_dollar_clause1_22_loop = gopurs_runtime.IntAdd(_dollar_clause1_22, _dollar_clause0_21)
-						continue go__go_20_24_2
+						continue go__go_20_24_1
 					}
 				end_branch_25:
 					__loop_res_26 = __t25
@@ -558,67 +552,6 @@ literalCompare:
 				_dollar_clause0_0_loop = gopurs_runtime.IntSub(_dollar_clause0_0, int64(1))
 				_dollar_clause1_1_loop = gopurs_runtime.IntSub(_dollar_clause1_1, int64(1))
 				continue literalCompare
-			}
-		}
-	}
-}
-
-func Call_Main_localLoop(count_0 int64, initial_1 int64) int64 {
-	{
-		var _dollar_clause0_3_loop int64 = count_0
-		_ = _dollar_clause0_3_loop
-		var _dollar_clause1_4_loop int64 = initial_1
-		_ = _dollar_clause1_4_loop
-		if (((_dollar_clause0_3_loop) > (int64(0))) && ((_dollar_clause0_3_loop) <= (int64(2147483647)))) && ((_dollar_clause1_4_loop) == (int64(int32(_dollar_clause1_4_loop)))) {
-			if (int64(1)) > (_dollar_clause0_3_loop) {
-				return _dollar_clause1_4_loop
-			}
-			scev_cnt := (uint64((_dollar_clause0_3_loop) - (int64(1)))) + (uint64(1))
-			return int64(int32((uint64(_dollar_clause1_4_loop)) + (((scev_cnt) * (uint64(1))) + (((scev_cnt) * ((scev_cnt) - (uint64(1)))) >> (1)))))
-		}
-		if ((_dollar_clause0_3_loop) == (int64(int32(_dollar_clause0_3_loop)))) && ((_dollar_clause1_4_loop) == (int64(int32(_dollar_clause1_4_loop)))) {
-			_dollar_clause0_3_loop := int32(_dollar_clause0_3_loop)
-			_dollar_clause1_4_loop := int32(_dollar_clause1_4_loop)
-		go__go_2_0_0__i32:
-			for {
-				if false {
-					continue go__go_2_0_0__i32
-				}
-				_dollar_clause0_3 := _dollar_clause0_3_loop
-				_ = _dollar_clause0_3
-				_dollar_clause1_4 := _dollar_clause1_4_loop
-				_ = _dollar_clause1_4
-				{
-					if (_dollar_clause0_3) == (int32(0)) {
-						return int64(_dollar_clause1_4)
-					}
-				}
-				{
-					_dollar_clause0_3_loop = (_dollar_clause0_3) - (int32(1))
-					_dollar_clause1_4_loop = (_dollar_clause1_4) + (_dollar_clause0_3)
-					continue go__go_2_0_0__i32
-				}
-			}
-		} else {
-		go__go_2_0_0:
-			for {
-				if false {
-					continue go__go_2_0_0
-				}
-				var _dollar_clause0_3 int64 = _dollar_clause0_3_loop
-				_ = _dollar_clause0_3
-				var _dollar_clause1_4 int64 = _dollar_clause1_4_loop
-				_ = _dollar_clause1_4
-				{
-					if (_dollar_clause0_3) == (int64(0)) {
-						return _dollar_clause1_4
-					}
-				}
-				{
-					_dollar_clause0_3_loop = gopurs_runtime.IntSub(_dollar_clause0_3, int64(1))
-					_dollar_clause1_4_loop = gopurs_runtime.IntAdd(_dollar_clause1_4, _dollar_clause0_3)
-					continue go__go_2_0_0
-				}
 			}
 		}
 	}

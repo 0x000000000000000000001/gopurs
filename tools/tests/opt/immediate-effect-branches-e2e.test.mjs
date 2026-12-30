@@ -186,19 +186,31 @@ test("immediate effect branches preserve source traces, saved actions, nested ef
         const callers = Object.fromEntries(
           ["choose", "nested", "makeSaved", "returned", "failing"].map((name) => [
             name,
-            emittedFunction(source, `Get_Main_${name}`) + emittedFunction(source, `Call_Main_${name}`),
+            emittedFunction(source, `Get_Main_${name}`) +
+              emittedFunction(source, `Call_Main_${name}`) +
+              emittedFunction(source, `Exec_Main_${name}`),
           ]),
         );
         assert.ok(callers.choose.length > 0);
         // Inspect the actual source worker: a selected pure branch should assign
-        // its result (unboxed or boxed); only the outer saved action itself remains a Func.
-        assert.match(callers.choose, /=\s*(?:(?:r|r_|gopurs_runtime)\.Int\()?\s*int64\(7\)\)?/);
+        // its result (unboxed or boxed); direct Exec_ workers allocate zero closures,
+        // while Call_ wrappers keep only the single outer saved action closure.
+        assert.match(callers.choose, /(?:return|=)\s*(?:(?:r|r_|gopurs_runtime)\.Int\()?\s*int64\(7\)?\)?/);
+        const chooseExec = emittedFunction(source, "Exec_Main_choose");
         const chooseWorker = emittedFunction(source, "Call_Main_choose");
-        assert.equal(
-          (chooseWorker.match(/\.Func\(/g) ?? []).length,
-          1,
-          "only the saved outer action remains a closure",
-        );
+        if (chooseExec) {
+          assert.equal(
+            (chooseExec.match(/\.Func\(/g) ?? []).length,
+            0,
+            "direct Exec_ choose worker allocates zero closures",
+          );
+        } else {
+          assert.equal(
+            (chooseWorker.match(/\.Func\(/g) ?? []).length,
+            1,
+            "only the saved outer action remains a closure",
+          );
+        }
         writeFileSync(join(directory, "logs", `${profile}-callers.json`), JSON.stringify(callers, null, 2) + "\n");
         assert.equal(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")), expected);
       }

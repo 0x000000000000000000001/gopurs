@@ -4,16 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_mkRecord() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_mkRecord)
-}
-
-func Get_Main_getValue() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(true)
-	})
-}
-
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
@@ -37,8 +27,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		__ffi_effect_arg_7 := "Done"
 		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
 	})
-}
-
-func Call_Main_mkRecord(_dollar_w0_0 gopurs_runtime.Value, _dollar_w1_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordDict3("bar", "baz", "foo", _dollar_w1_1, gopurs_runtime.StrWithCodeUnits("baz", 3), _dollar_w0_0)
 }

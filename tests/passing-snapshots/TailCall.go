@@ -74,8 +74,31 @@ func Rebox_Main_22075561_3242048177(in *Constructor_Main_C[gopurs_runtime.Value]
 	if in == nil {
 		return nil
 	}
-	out := &Constructor_Main_C[float64]{}
-	out.V0 = in.V0.FloatVal()
-	out.V1 = Rebox_Main_22075561_3242048177(in.V1)
-	return out
+	var _head, _tail *Constructor_Main_C[float64]
+	var _slab []Constructor_Main_C[float64]
+	var _sidx int
+	_scap := 64
+	for _cur := in; _cur != nil; _cur = _cur.V1 {
+		var _node *Constructor_Main_C[float64]
+		if _sidx < len(_slab) {
+			_node = &_slab[_sidx]
+			_sidx++
+		} else {
+			_slab = make([]Constructor_Main_C[float64], _scap)
+			_node = &_slab[0]
+			_sidx = 1
+			if _scap < 4096 {
+				_scap <<= 1
+			}
+		}
+		_node.V0 = _cur.V0.FloatVal()
+		if _tail == nil {
+			_head = _node
+			_tail = _node
+		} else {
+			_tail.V1 = _node
+			_tail = _node
+		}
+	}
+	return _head
 }

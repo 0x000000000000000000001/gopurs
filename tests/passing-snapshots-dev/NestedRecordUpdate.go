@@ -25,22 +25,6 @@ func Get_Main_updated() gopurs_runtime.Value {
 	return cache_Main_updated
 }
 
-var cache_Main_expected gopurs_runtime.Value
-var once_Main_expected sync.Once
-
-func Get_Main_expected() gopurs_runtime.Value {
-	once_Main_expected.Do(func() {
-		cache_Main_expected = gopurs_runtime.RecordDict2("bar", "foo", gopurs_runtime.RecordDict2("baz", "qux", gopurs_runtime.Int(int64(20)), gopurs_runtime.RecordDict2("lhs", "rhs", gopurs_runtime.Int(int64(30)), gopurs_runtime.Int(int64(40)))), gopurs_runtime.Int(int64(10)))
-	})
-	return cache_Main_expected
-}
-
-func Get_Main_check() gopurs_runtime.Value {
-	return gopurs_runtime.Func6(func(dict_0_0_box gopurs_runtime.Value, dict_1_1_box gopurs_runtime.Value, dict_2_2_box gopurs_runtime.Value, dict_3_3_box gopurs_runtime.Value, l_4_box gopurs_runtime.Value, r_5_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_check(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](dict_0_0_box), gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](dict_1_1_box), gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](dict_2_2_box), gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](dict_3_3_box), l_4_box, r_5_box))
-	})
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -66,8 +50,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		}()
 	})
 	return cache_Main_main
-}
-
-func Call_Main_check(dict_0_0 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dict_1_1 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dict_2_2 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dict_3_3 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], l_4 gopurs_runtime.Value, r_5 gopurs_runtime.Value) bool {
-	return ((gopurs_runtime.Apply2(dict_0_0.V0, gopurs_runtime.RecordGet(l_4, "foo"), gopurs_runtime.RecordGet(r_5, "foo")).IntVal) != (0)) && (((gopurs_runtime.Apply2(dict_1_1.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "baz"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "baz")).IntVal) != (0)) && (((gopurs_runtime.Apply2(dict_2_2.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "qux"), "lhs"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "qux"), "lhs")).IntVal) != (0)) && ((gopurs_runtime.Apply2(dict_3_3.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "qux"), "rhs"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "qux"), "rhs")).IntVal) != (0))))
 }
