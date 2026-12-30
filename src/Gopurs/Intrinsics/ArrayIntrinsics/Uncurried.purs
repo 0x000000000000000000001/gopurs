@@ -33,7 +33,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level(..))
-import Gopurs.Intrinsics.ArrayIntrinsics.Common (ArrayIntrinsic(..), fuseAppendOnlyIIFE, isNullaryPointerAdtSeed, isWholePointerAdt, loopNames, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
+import Gopurs.Intrinsics.ArrayIntrinsics.Common (ArrayIntrinsic(..), freshenBranchLabels, fuseAppendOnlyIIFE, isNullaryPointerAdtSeed, isWholePointerAdt, loopNames, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
 
 type LoopVarNames =
   { arrValName :: String
@@ -1957,13 +1957,13 @@ dispatchIntArrayLoop { arrValName, arrGoName, vName } mkBranch =
     vBox = vName <> "_box"
   in
     GoIfElse (rawGo (arr8 <> ", " <> ok8 <> " := gopurs_runtime.BorrowByteSlice(" <> arrValName <> "); " <> ok8))
-      (mkBranch arr8 v8 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v8 ]) ])
+      (freshenBranchLabels "u8" (mkBranch arr8 v8 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v8 ]) ]))
       [ GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
-          (mkBranch arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ])
+          (freshenBranchLabels "i32" (mkBranch arr32 v32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ]))
           [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
-              (mkBranch arr64 vName [])
+              (freshenBranchLabels "i64" (mkBranch arr64 vName []))
               ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
-                <> mkBranch arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
+                <> freshenBranchLabels "box" (mkBranch arrBox vBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ]))
           ]
       ]
 

@@ -223,7 +223,7 @@
   "support": {
     "argonaut-codecs": {
       "url": "https://github.com/0x000000000000000000001/gopurs-argonaut-codecs.git",
-      "rev": "1f58c59815897dca7a54ed33424bdd2cb2262ed5",
+      "rev": "8b5d37f08575e87ff18fe500ffd38175dca1abf6",
       "upstream": "https://github.com/purescript-contrib/purescript-argonaut-codecs",
       "upstreamRev": "f8fdc1e34142fa84e66022ea5d417a008d709146",
       "version": "9.1.0",

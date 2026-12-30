@@ -2,6 +2,7 @@ module Gopurs.Intrinsics.ArrayIntrinsics.Common
   ( ArrayIntrinsic(..)
   , canUnboxCurriedFold
   , emitCurriedFold
+  , freshenBranchLabels
   , fuseAppendOnlyIIFE
   , isIntArrayFold
   , isNullaryPointerAdtSeed
@@ -17,8 +18,11 @@ module Gopurs.Intrinsics.ArrayIntrinsics.Common
 
 import Prelude
 import Data.Array as Array
+import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
@@ -31,6 +35,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), Transl
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), StructPointer, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, canBoxTypedRecord, registerRecordUnboxer)
 import Gopurs.Ast.GoTypes (goTypeOf)
+import Gopurs.Ast.Walk (isSimpleIdent, mapGoExprChildren)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
@@ -348,3 +353,109 @@ fuseAppendOnlyIIFE resVar elemTy = case _ of
     stmt
       | not (mentionsVar fromVar stmt) -> Just stmt
       | otherwise -> Nothing
+
+-- | Suffix function-scoped Go labels defined inside a duplicated branch arm
+-- | (`GoFor`, standalone `GoRaw` labels such as `end_branch_N:`, and their
+-- | matching `goto`/`break`/`continue` references) without descending into
+-- | nested function literals or altering jumps to enclosing labels.
+freshenBranchLabels :: String -> Array GoExpr -> Array GoExpr
+freshenBranchLabels suffix stmts =
+  let
+    defined = foldl collectStmt Set.empty stmts
+  in
+    if Set.isEmpty defined then stmts
+    else map (rewriteExpr defined) stmts
+  where
+  standaloneLabel :: String -> Maybe String
+  standaloneLabel text =
+    let t = String.trim text
+    in case String.stripSuffix (Pattern ":") t of
+      Just name | name /= "default" && isSimpleIdent name -> Just name
+      _ -> Nothing
+
+  collectStmt :: Set String -> GoExpr -> Set String
+  collectStmt acc = case _ of
+    GoFuncLit _ _ _ _ -> acc
+    GoFuncBlock _ _ _ -> acc
+    GoFor lbl body ->
+      let acc' = if lbl /= "" then Set.insert lbl acc else acc
+      in foldl collectStmt acc' body
+    GoForRange _ body -> foldl collectStmt acc body
+    GoBlock body -> foldl collectStmt acc body
+    GoIfElse cond yes no ->
+      let acc1 = collectStmt acc cond
+          acc2 = foldl collectStmt acc1 yes
+      in foldl collectStmt acc2 no
+    GoRaw r -> case standaloneLabel r.text of
+      Just lbl -> Set.insert lbl acc
+      Nothing -> acc
+    other -> collectExpr acc other
+
+  collectExpr :: Set String -> GoExpr -> Set String
+  collectExpr acc = case _ of
+    GoFuncLit _ _ _ _ -> acc
+    GoFuncBlock _ _ _ -> acc
+    GoCall f args -> foldl collectStmt (collectStmt acc f) args
+    GoAssign _ e -> collectStmt acc e
+    GoMutate _ e -> collectStmt acc e
+    GoReturn e -> collectStmt acc e
+    GoIIFE _ e b -> collectStmt (collectStmt acc e) b
+    GoLetRec bs b -> collectStmt (foldl (\a (Tuple _ e) -> collectStmt a e) acc bs) b
+    GoBranch arms def -> collectStmt (foldl (\a (Tuple c t) -> collectStmt (collectStmt a c) t) acc arms) def
+    GoBinOp _ l r -> collectStmt (collectStmt acc l) r
+    GoPrefixOp _ e -> collectStmt acc e
+    GoTypeAssertion e _ -> collectStmt acc e
+    GoIndex e i -> collectStmt (collectStmt acc e) i
+    GoSelector e _ -> collectStmt acc e
+    GoRecordAccess e _ -> collectStmt acc e
+    GoStructAccess e _ -> collectStmt acc e
+    GoRecordFieldAccess e _ -> collectStmt acc e
+    GoRecordAccessStatic e _ _ -> collectStmt acc e
+    GoRecordDict _ fs -> foldl (\a (Tuple _ e) -> collectStmt a e) acc fs
+    GoRecordUpdateDict e fs -> foldl (\a (Tuple _ x) -> collectStmt a x) (collectStmt acc e) fs
+    GoRecordUpdateStatic e _ is fs ->
+      foldl (\a (Tuple _ x) -> collectStmt a x) (foldl (\a (Tuple _ x) -> collectStmt a x) (collectStmt acc e) is) fs
+    GoRecordUpdateNative _ e fs -> foldl (\a (Tuple _ x) -> collectStmt a x) (collectStmt acc e) fs
+    GoConstructor _ _ _ args -> foldl collectStmt acc args
+    GoConstructorDict _ args -> foldl collectStmt acc args
+    GoConstructorAccess e _ _ _ _ -> collectStmt acc e
+    GoBoxStructPointer _ e -> collectStmt acc e
+    GoBoxIntArray e -> collectStmt acc e
+    GoUnboxIntArray e -> collectStmt acc e
+    GoFreshFilterArray e -> collectStmt acc e
+    GoStructValue _ _ args -> foldl collectStmt acc args
+    GoTypeApply e _ -> collectStmt acc e
+    _ -> acc
+
+  renameLbl :: Set String -> String -> String
+  renameLbl defined lbl =
+    if Set.member lbl defined then lbl <> "_" <> suffix else lbl
+
+  rewriteRaw :: Set String -> String -> String
+  rewriteRaw defined text =
+    let t = String.trim text
+    in case standaloneLabel t of
+      Just lbl | Set.member lbl defined ->
+        String.replace (Pattern (lbl <> ":")) (Replacement (lbl <> "_" <> suffix <> ":")) text
+      _ ->
+        let
+          rewriteJump kw = case String.stripPrefix (Pattern (kw <> " ")) t of
+            Just lbl | Set.member lbl defined ->
+              Just (String.replace (Pattern (kw <> " " <> lbl)) (Replacement (kw <> " " <> lbl <> "_" <> suffix)) text)
+            _ -> Nothing
+        in case rewriteJump "goto" of
+          Just out -> out
+          Nothing -> case rewriteJump "break" of
+            Just out -> out
+            Nothing -> fromMaybe text (rewriteJump "continue")
+
+  rewriteExpr :: Set String -> GoExpr -> GoExpr
+  rewriteExpr defined = go
+    where
+    go = case _ of
+      GoFuncLit ps ss ret ty -> GoFuncLit ps ss ret ty
+      GoFuncBlock ps ss ty -> GoFuncBlock ps ss ty
+      GoFor lbl body -> GoFor (renameLbl defined lbl) (map go body)
+      GoContinue lbl -> GoContinue (renameLbl defined lbl)
+      GoRaw r -> GoRaw (r { text = rewriteRaw defined r.text })
+      other -> mapGoExprChildren go other

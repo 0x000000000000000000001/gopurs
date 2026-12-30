@@ -53,7 +53,7 @@ workspace:
       ref: 805c9e5f0b9ffc9e2e97c1828fbcddc7cf1ce3cd
     argonaut-codecs:
       git: https://github.com/0x000000000000000000001/gopurs-argonaut-codecs.git
-      ref: 1f58c59815897dca7a54ed33424bdd2cb2262ed5
+      ref: 8b5d37f08575e87ff18fe500ffd38175dca1abf6
     argonaut-core:
       git: https://github.com/0x000000000000000000001/gopurs-argonaut-core.git
       ref: 724130cb57bca44428d2933b2f522fe765893508
@@ -211,7 +211,7 @@ workspace:
 | Package | Repository | Pinned commit |
 | --- | --- | --- |
 | `aff` | [gopurs-aff](https://github.com/0x000000000000000000001/gopurs-aff) | `805c9e5f0b9f` |
-| `argonaut-codecs` | [gopurs-argonaut-codecs](https://github.com/0x000000000000000000001/gopurs-argonaut-codecs) | `1f58c5981589` |
+| `argonaut-codecs` | [gopurs-argonaut-codecs](https://github.com/0x000000000000000000001/gopurs-argonaut-codecs) | `8b5d37f08575` |
 | `argonaut-core` | [gopurs-argonaut-core](https://github.com/0x000000000000000000001/gopurs-argonaut-core) | `724130cb57bc` |
 | `arrays` | [gopurs-arrays](https://github.com/0x000000000000000000001/gopurs-arrays) | `720a909dcd1b` |
 | `assert` | [gopurs-assert](https://github.com/0x000000000000000000001/gopurs-assert) | `8ca1f2dee28a` |
