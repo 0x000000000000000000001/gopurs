@@ -37,7 +37,7 @@ Minor release on top of `1.8.0` introducing whole-program `Purlog.Demand` tree-s
   - Escape lone UTF-16 surrogates in Rust `Host.rs` and `Pure.escapeJsonString` (compatible with `purust` `v1.0.0`), make Go host GC/`GOMEMLIMIT` Linux/cgroup-aware, harden `Prim.Row.Union`/`Prim.Row.Nub`, `EscapedSkolem`/`TransitiveExportError`/`TransitiveDctorExportError`, backtick operator precedence, `-0.0` sign bit preservation, and `.mu-cache` source-set invalidation.
 - **Optimizer (`purescript-backend-optimizer` `33a0496daf4dc24b0dc29333d7818f88e38a4028`):**
   - Add shared `PostPboDemand` pruning, `Purlog.Iteration` 0-CFA whole-program constant-argument specialization (`WholeProgramCfa`), algebraic reflexive folding, trivial field projection, alpha-equivalent branch fusion, post-inlining identity constructor collapse, and IEEE-754/Int32/Euclidean `intMod`/`EffectBind` soundness fixes.
-- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.0.0`, `bd66c3adb56bbb83d39f763486b4efef34285a8c`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
+- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.5.0`, `806d8cb0b785941d4de4badd2f5295fcbb1b4bf0`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
 - Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
 
 ## [1.8.0]

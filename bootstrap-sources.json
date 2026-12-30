@@ -11,7 +11,7 @@
   "rustHost": {
     "purust": {
       "url": "https://github.com/0x000000000000000000001/purust.git",
-      "rev": "bd66c3adb56bbb83d39f763486b4efef34285a8c"
+      "rev": "806d8cb0b785941d4de4badd2f5295fcbb1b4bf0"
     }
   },
   "libraries": {
