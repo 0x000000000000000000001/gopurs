@@ -1,3 +1,4 @@
+-- @inline export withEmitter never
 module Gopurs.Codegen.Emission
   ( EmissionEntry
   , EmissionOptions

@@ -307,22 +307,57 @@ try {
         rmSync(emissionTest, { force: true });
       }
     } else {
-      const findSymbol = (regex) => {
+      const findSymbols = (regex) => {
+        const matches = [];
         for (const entry of readdirSync(purescriptDir, { withFileTypes: true })) {
           if (!entry.isDirectory()) continue;
           const file = join(purescriptDir, entry.name, "0_gopurs_package.go");
           if (!existsSync(file)) continue;
-          const match = readFileSync(file, "utf8").match(regex);
-          if (match) return { pkg: `gopurs/output/purescript/${entry.name}`, match };
+          const source = readFileSync(file, "utf8");
+          for (const match of source.matchAll(new RegExp(regex.source, "g"))) {
+            matches.push({ pkg: `gopurs/output/purescript/${entry.name}`, match, source });
+          }
         }
-        return null;
+        return matches;
+      };
+      const findSymbol = (regex) => findSymbols(regex)[0] ?? null;
+      const functionBody = (sym) => {
+        if (!sym) return "";
+        const start = sym.match.index ?? 0;
+        const next = sym.source.indexOf("\nfunc ", start + 1);
+        return sym.source.slice(start, next >= 0 ? next : undefined);
       };
       const aff = findSymbol(/\btype AffFn\s*=/);
       const setEmpty = findSymbol(/\bfunc (Get_Data_Set_empty)\(/);
       const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff(?:__\d+)?)\(/);
-      const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
-      const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_withEmitter(?:__\d+)?)\(/);
-      const payloadType = findSymbol(/\btype (GRec_Gopurs_Codegen_Emission_\d+) = struct\{\s*P_backendMod\b/);
+      const createEmits = findSymbols(
+        /\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_createPipelinedEmitter(?:__\d+)?)\(/,
+      );
+      const withEmits = findSymbols(/\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_withEmitter(?:__\d+)?)\(/);
+      const payloadTypes = findSymbols(/\btype (GRec_Gopurs_Codegen_Emission_\d+) = struct\{\s*P_backendMod\b/);
+      const entryTypes = findSymbols(
+        /\btype (GRec_Gopurs_Codegen_Emission_\d+) = struct\{\s*P_imports [^\n]+\n\s*P_name string\n\s*P_value (GRec_Gopurs_Codegen_Emission_\d+)\b/,
+      );
+      let withEmit = withEmits[0] ?? null;
+      let createEmit = createEmits[0] ?? null;
+      for (const w of withEmits) {
+        const body = functionBody(w);
+        const matchingCreate = createEmits.find((c) => body.includes(`${c.match[1]}(`));
+        if (matchingCreate) {
+          withEmit = w;
+          createEmit = matchingCreate;
+          break;
+        }
+      }
+      let payloadType = payloadTypes[0] ?? null;
+      if (createEmit) {
+        const createBody = functionBody(createEmit);
+        const matchingEntry = entryTypes.find((e) => createBody.includes(e.match[1]));
+        if (matchingEntry) {
+          const matchingPayload = payloadTypes.find((p) => p.match[1] === matchingEntry.match[2]);
+          if (matchingPayload) payloadType = matchingPayload;
+        }
+      }
       if (!aff || !setEmpty || !forkAff || !createEmit || !withEmit) {
         throw new Error("Bootstrap split packages are missing required Gopurs.Codegen.Emission / Effect.Aff symbols");
       }
