@@ -2,7 +2,7 @@
   "schema": 1,
   "polypurs": {
     "url": "https://github.com/0x000000000000000000001/polypurs.git",
-    "rev": "2a555e33a35a9f1fda2d0891fcea621f0ab001af"
+    "rev": "4727f359f604fe3a3bb946b6fbc526d48646ed21"
   },
   "compiler_rev": "bd168004",
   "compiler_version": "gopurs 1.9.0",
