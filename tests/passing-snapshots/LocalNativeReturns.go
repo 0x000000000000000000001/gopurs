@@ -743,33 +743,21 @@ func Rebox_Main_1278836311_849153993(in *Constructor_Data_List_Types_Cons[GRec_M
 	if in == nil {
 		return nil
 	}
-	var _head, _tail *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-	var _slab []Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-	var _sidx int
-	_scap := 64
-	for _cur := in; _cur != nil; _cur = _cur.V1 {
-		var _node *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-		if _sidx < len(_slab) {
-			_node = &_slab[_sidx]
-			_sidx++
-		} else {
-			_slab = make([]Constructor_Data_List_Types_Cons[gopurs_runtime.Value], _scap)
-			_node = &_slab[0]
-			_sidx = 1
-			if _scap < 4096 {
-				_scap <<= 1
-			}
-		}
-		_node.V0 = BoxRec_Main_2044994929(_cur.V0)
-		if _tail == nil {
-			_head = _node
-			_tail = _node
-		} else {
-			_tail.V1 = _node
-			_tail = _node
-		}
+	_n := 0
+	for _p := in; _p != nil; _p = _p.V1 {
+		_n++
 	}
-	return _head
+	_slab := make([]Constructor_Data_List_Types_Cons[gopurs_runtime.Value], _n)
+	_i := 0
+	for _cur := in; _cur != nil; _cur = _cur.V1 {
+		_node := &_slab[_i]
+		_node.V0 = BoxRec_Main_2044994929(_cur.V0)
+		if _i+1 < _n {
+			_node.V1 = &_slab[_i+1]
+		}
+		_i++
+	}
+	return &_slab[0]
 }
 
 func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
@@ -790,45 +778,24 @@ func Rebox_Main_849153993_1278836311(in *Constructor_Data_List_Types_Cons[gopurs
 	if in == nil {
 		return nil
 	}
-	var _head, _tail *Constructor_Data_List_Types_Cons[struct {
-		P_keep  bool
-		P_value int64
-	}]
-	var _slab []Constructor_Data_List_Types_Cons[struct {
-		P_keep  bool
-		P_value int64
-	}]
-	var _sidx int
-	_scap := 64
-	for _cur := in; _cur != nil; _cur = _cur.V1 {
-		var _node *Constructor_Data_List_Types_Cons[struct {
-			P_keep  bool
-			P_value int64
-		}]
-		if _sidx < len(_slab) {
-			_node = &_slab[_sidx]
-			_sidx++
-		} else {
-			_slab = make([]Constructor_Data_List_Types_Cons[struct {
-				P_keep  bool
-				P_value int64
-			}], _scap)
-			_node = &_slab[0]
-			_sidx = 1
-			if _scap < 4096 {
-				_scap <<= 1
-			}
-		}
-		_node.V0 = UnboxRec_Main_2044994929(_cur.V0)
-		if _tail == nil {
-			_head = _node
-			_tail = _node
-		} else {
-			_tail.V1 = _node
-			_tail = _node
-		}
+	_n := 0
+	for _p := in; _p != nil; _p = _p.V1 {
+		_n++
 	}
-	return _head
+	_slab := make([]Constructor_Data_List_Types_Cons[struct {
+		P_keep  bool
+		P_value int64
+	}], _n)
+	_i := 0
+	for _cur := in; _cur != nil; _cur = _cur.V1 {
+		_node := &_slab[_i]
+		_node.V0 = UnboxRec_Main_2044994929(_cur.V0)
+		if _i+1 < _n {
+			_node.V1 = &_slab[_i+1]
+		}
+		_i++
+	}
+	return &_slab[0]
 }
 
 func UnboxRec_Main_2044994929(orig gopurs_runtime.Value) GRec_Main_2044994929 {

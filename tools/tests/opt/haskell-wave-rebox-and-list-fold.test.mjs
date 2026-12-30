@@ -193,6 +193,15 @@ test("SharedContainerLayout canonicalizes deep-reboxing List payloads (composite
     );
     assert.deepEqual(goTy.value0.typeArgs, [Go.TypeValue.value], `${label}: should canonicalize to *Cons[Value]`);
   }
+
+  // List (List Int) must keep its native *Cons[*Cons[int64]] layout so nested list
+  // constructors never deep-copy inner lists on cons/uncons.
+  const nestedIntList = exprTypeToGoType(emptySet)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)(
+    "M",
+  )(list(list(C.Int.value)));
+  assert.equal(nestedIntList.value0.typeArgs.length, 1);
+  assert.equal(nestedIntList.value0.typeArgs[0].value0?.fullName, "Data.List.Types.List");
+  assert.deepEqual(nestedIntList.value0.typeArgs[0].value0?.typeArgs, [Go.TypeInt64.value]);
 });
 
 test("GoConversions cancels Cons Rebox round-trips in O(1) and coerces TypeNativeArray directly without BoxTypedSlice", () => {
@@ -262,7 +271,7 @@ test("Iterative slabbed Rebox handles 50,000-element lists across Int, Number (N
   assert.equal(decls.length, 8);
   const code = decls.map(printGoDecl).join("\n\n");
   assert.match(code, /for _cur := in; _cur != nil; _cur = _cur\.V1/, "Rebox on Cons must be iterative");
-  assert.match(code, /_slab = make\(/, "Iterative Rebox must use geometric slab allocation");
+  assert.match(code, /_slab :?= make\(/, "Iterative Rebox must allocate nodes in a contiguous slab");
 
   // Compile and execute generated iterative Rebox functions in Go with special IEEE-754 values and 50,000 nodes.
   const dir = mkdtempSync(join(tmpdir(), "gopurs-iter-rebox-"));

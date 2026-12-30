@@ -496,32 +496,93 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 	}
 	reqs := make(map[string]pinnedDep)
 	seenDir := make(map[string]struct{}, len(pkgDirs))
-	for _, dir := range pkgDirs {
+	loadManifestFromDir := func(rawDir string) (bool, *MuHostWriteResult) {
+		dir := rawDir
 		if dir == "" {
 			dir = "."
 		}
-		cleanDir := filepath.Clean(dir)
-		if _, ok := seenDir[cleanDir]; ok {
-			continue
+		if absDir, err := filepath.Abs(dir); err == nil {
+			dir = absDir
+		} else {
+			dir = filepath.Clean(dir)
 		}
-		seenDir[cleanDir] = struct{}{}
-		manifestPath := filepath.Join(cleanDir, "go-dependencies.json")
+		if _, ok := seenDir[dir]; ok {
+			return false, nil
+		}
+		seenDir[dir] = struct{}{}
+		manifestPath := filepath.Join(dir, "go-dependencies.json")
 		data, err := os.ReadFile(manifestPath)
 		if err != nil {
-			continue
+			return false, nil
 		}
 		var m goDepsManifest
 		if err := json.Unmarshal(data, &m); err != nil {
-			return MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json " + manifestPath + ": " + err.Error()}
+			res := MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json " + manifestPath + ": " + err.Error()}
+			return true, &res
 		}
 		if m.Schema != 1 || m.Require == nil {
-			return MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json schema: " + manifestPath}
+			res := MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json schema: " + manifestPath}
+			return true, &res
 		}
 		for mod, ver := range m.Require {
 			if prev, exists := reqs[mod]; exists && prev.version != ver {
-				return MuHostWriteResult{Ok: false, Error: fmt.Sprintf("conflicting Go dependency %s: %s (%s) vs %s (%s)", mod, prev.version, prev.srcPath, ver, manifestPath)}
+				res := MuHostWriteResult{Ok: false, Error: fmt.Sprintf("conflicting Go dependency %s: %s (%s) vs %s (%s)", mod, prev.version, prev.srcPath, ver, manifestPath)}
+				return true, &res
 			}
 			reqs[mod] = pinnedDep{version: ver, srcPath: manifestPath}
+		}
+		return true, nil
+	}
+	for _, dir := range pkgDirs {
+		if _, errRes := loadManifestFromDir(dir); errRes != nil {
+			return *errRes
+		}
+	}
+	if len(reachablePursPaths) > 0 {
+		seenAncestor := make(map[string]struct{})
+		pathExists := func(p string) bool {
+			_, err := os.Stat(p)
+			return err == nil
+		}
+		for _, p := range reachablePursPaths {
+			if !strings.HasSuffix(p, ".purs") {
+				continue
+			}
+			goPath := strings.TrimSuffix(p, ".purs") + ".go"
+			if !pathExists(goPath) {
+				continue
+			}
+			resolved := goPath
+			if realPath, err := filepath.EvalSymlinks(goPath); err == nil {
+				resolved = realPath
+			}
+			if absPath, err := filepath.Abs(resolved); err == nil {
+				resolved = absPath
+			}
+			dir := filepath.Dir(resolved)
+			for depth := 0; depth < 8; depth++ {
+				if _, ok := seenAncestor[dir]; ok {
+					break
+				}
+				seenAncestor[dir] = struct{}{}
+				found, errRes := loadManifestFromDir(dir)
+				if errRes != nil {
+					return *errRes
+				}
+				if found {
+					break
+				}
+				if pathExists(filepath.Join(dir, "spago.yaml")) ||
+					pathExists(filepath.Join(dir, "go.mod")) ||
+					pathExists(filepath.Join(dir, ".git")) {
+					break
+				}
+				parent := filepath.Dir(dir)
+				if parent == dir {
+					break
+				}
+				dir = parent
+			}
 		}
 	}
 	if len(reqs) == 0 {

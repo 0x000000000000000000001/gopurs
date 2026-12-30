@@ -21,7 +21,7 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, isSimpleIdent, mapGoExprChildren)
-import Gopurs.Opt.Linear.OwnedListLoops.Common (exprMentions, suffixAllLocalLabels)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (deadStripUnusedLocalClosures, exprMentions, isDiscardOf, isLocalFuncDefOf, parseLocalFuncDeclName, stripUnusedRawLabels, suffixAllLocalLabels)
 
 type SimpleStringPred = { param :: String, expr :: GoExpr }
 
@@ -214,142 +214,6 @@ endsWithTerminator ss = case Array.last ss of
   Just lastStmt -> isTerminatingStmt lastStmt
   Nothing -> false
 
-parseLocalFuncDeclName :: GoExpr -> Maybe String
-parseLocalFuncDeclName = case _ of
-  GoRaw { text, imports } | Array.null imports -> do
-    rest <- String.stripPrefix (Pattern "var ") (String.trim text)
-    idx <- String.indexOf (Pattern " func(") rest
-    let name = String.take idx rest
-    if isSimpleIdent name then Just name else Nothing
-  _ -> Nothing
-
-isDiscardOf :: String -> GoExpr -> Boolean
-isDiscardOf name = case _ of
-  GoMutate "_" (GoVar v) -> v == name
-  GoRaw { text, imports } | Array.null imports ->
-    String.trim text == ("_ = " <> name)
-  _ -> false
-
-isLocalFuncDefOf :: String -> GoExpr -> Boolean
-isLocalFuncDefOf name = case _ of
-  GoMutate k (GoFuncBlock _ _ _) -> k == name
-  GoAssign k (GoFuncBlock _ _ _) -> k == name
-  _ -> false
-
-parseLocalVarDeclName :: GoExpr -> Maybe String
-parseLocalVarDeclName = case _ of
-  GoRaw { text, imports } | Array.null imports ->
-    let t = String.trim text
-    in case String.stripPrefix (Pattern "var ") t of
-      Just rest | not (String.contains (Pattern "=") rest) ->
-        case String.indexOf (Pattern " ") rest of
-          Just idx ->
-            let name = String.take idx rest
-            in if isSimpleIdent name then Just name else Nothing
-          Nothing -> Nothing
-      _ -> Nothing
-  _ -> Nothing
-
-deadStripUnusedLocalClosures :: Array GoExpr -> Array GoExpr
-deadStripUnusedLocalClosures stmts =
-  let
-    funcCandidates = Array.mapMaybe parseLocalFuncDeclName stmts
-    unusedFuncs = Set.fromFoldable $ Array.filter (\f ->
-      let otherStmts = Array.filter
-            (\s -> parseLocalFuncDeclName s /= Just f && not (isDiscardOf f s) && not (isLocalFuncDefOf f s))
-            stmts
-      in not (Array.any (exprMentions f) otherStmts)) funcCandidates
-    plainVarCandidates = Array.mapMaybe (\s ->
-      if parseLocalFuncDeclName s /= Nothing then Nothing
-      else parseLocalVarDeclName s) stmts
-    unusedVars = Set.fromFoldable $ Array.filter (\v ->
-      let otherStmts = Array.filter
-            (\s -> parseLocalVarDeclName s /= Just v && not (isDiscardOf v s))
-            stmts
-      in not (Array.any (exprMentions v) otherStmts)) plainVarCandidates
-  in
-    if Set.isEmpty unusedFuncs && Set.isEmpty unusedVars then stmts
-    else
-      let
-        filtered = Array.filter
-          (\s ->
-            case parseLocalFuncDeclName s of
-              Just f | Set.member f unusedFuncs -> false
-              _ -> case parseLocalVarDeclName s of
-                Just v | Set.member v unusedVars -> false
-                _ ->
-                  not (Array.any (\f -> isDiscardOf f s || isLocalFuncDefOf f s) (Array.fromFoldable unusedFuncs))
-                  && not (Array.any (\v -> isDiscardOf v s) (Array.fromFoldable unusedVars)))
-          stmts
-      in deadStripUnusedLocalClosures filtered
-
-parseStandaloneRawLabel :: GoExpr -> Maybe String
-parseStandaloneRawLabel = case _ of
-  GoRaw { text, imports } | Array.null imports ->
-    let t = String.trim text
-        mbLbl = case String.stripSuffix (Pattern ": ;") t of
-          Just l -> Just (String.trim l)
-          Nothing -> case String.stripSuffix (Pattern ":") t of
-            Just l -> Just (String.trim l)
-            Nothing -> Nothing
-    in case mbLbl of
-      Just l | isSimpleIdent l && l /= "default" -> Just l
-      _ -> Nothing
-  _ -> Nothing
-
-collectReferencedJumpLabels :: GoExpr -> Set String
-collectReferencedJumpLabels = go Set.empty
-  where
-  addRawText acc text =
-    let
-      parts = String.split (Pattern "\n") text
-      step a line =
-        let t = String.trim line
-        in foldl (\s kw -> case String.indexOf (Pattern kw) t of
-              Just idx ->
-                let rest = String.trim (String.drop (idx + String.length kw) t)
-                    tok = takeIdent rest
-                in if tok == "" then s else Set.insert tok s
-              Nothing -> s) a [ "goto ", "continue ", "break " ]
-    in foldl step acc parts
-
-  takeIdent s = goId 0 ""
-    where
-    chars = SCU.toCharArray s
-    n = Array.length chars
-    isId c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-    goId i cur
-      | i >= n = cur
-      | otherwise = case Array.index chars i of
-          Just c | isId c -> goId (i + 1) (cur <> SCU.singleton c)
-          _ -> cur
-
-  go acc = case _ of
-    GoContinue lbl -> if lbl == "" then acc else Set.insert lbl acc
-    GoRaw { text } -> addRawText acc text
-    GoBlock ss -> foldl go acc ss
-    GoFor _ ss -> foldl go acc ss
-    GoForRange _ ss -> foldl go acc ss
-    GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-    GoAssign _ e -> go acc e
-    GoMutate _ e -> go acc e
-    GoReturn e -> go acc e
-    GoCall fn args -> foldl go (go acc fn) args
-    GoTypeApply fn _ -> go acc fn
-    GoSelector e _ -> go acc e
-    GoFuncBlock _ ss _ -> foldl go acc ss
-    GoFuncLit _ ss ret _ -> go (foldl go acc ss) ret
-    GoBinOp _ l r -> go (go acc l) r
-    GoPrefixOp _ e -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoStructValue _ _ args -> foldl go acc args
-    GoConstructor _ _ _ args -> foldl go acc args
-    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
-    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-    GoIIFE _ b body -> go (go acc b) body
-    GoLetRec bs body -> go (foldl (\a (Tuple _ e) -> go a e) acc bs) body
-    _ -> acc
-
 countDirectCallsAndOtherUses :: String -> Array GoExpr -> { calls :: Int, nonCalls :: Int }
 countDirectCallsAndOtherUses target = foldl (go false) { calls: 0, nonCalls: 0 }
   where
@@ -432,23 +296,6 @@ inlineSingleCallLocalClosures stmts =
     Just stmts' -> inlineSingleCallLocalClosures stmts'
     Nothing -> stmts
 
-stripUnusedRawLabels :: GoExpr -> GoExpr
-stripUnusedRawLabels root =
-  let
-    used = collectReferencedJumpLabels root
-    rwStmts = Array.mapMaybe (\s -> case parseStandaloneRawLabel s of
-      Just lbl | not (Set.member lbl used) -> Nothing
-      _ -> Just (rw s))
-    rw = case _ of
-      GoBlock ss -> GoBlock (rwStmts ss)
-      GoFor lbl ss -> GoFor lbl (rwStmts ss)
-      GoForRange hdr ss -> GoForRange hdr (rwStmts ss)
-      GoIfElse c y n -> GoIfElse (rw c) (rwStmts y) (rwStmts n)
-      GoFuncBlock ps ss rt -> GoFuncBlock ps (rwStmts ss) rt
-      GoFuncLit ps ss ret rt -> GoFuncLit ps (rwStmts ss) (rw ret) rt
-      other -> mapGoExprChildren rw other
-  in rw root
-
 rawBraceDelta :: String -> Int
 rawBraceDelta text = go 0 false false 0
   where
@@ -511,153 +358,162 @@ findMatchingRawClose stmts openIdx = go (openIdx + 1) 1
 -- | unreachable multi-byte UTF-8 branches and dead-strips closures that were
 -- | only reachable from those branches.
 simplifyAsciiByteBounds :: GoExpr -> GoExpr
-simplifyAsciiByteBounds root =
-  let simplified = goExpr Set.empty Set.empty root
-  in if simplified == root then root else stripUnusedRawLabels simplified
+simplifyAsciiByteBounds = goFix 4
   where
-  goStmts :: Set String -> Set String -> Array GoExpr -> Array GoExpr
-  goStmts bytes0 codes0 stmts = inlineSingleCallLocalClosures (deadStripUnusedLocalClosures (walk 0 bytes0 codes0 Set.empty []))
-    where
-    n = Array.length stmts
-    walk idx bytes codes byteDecls acc
-      | idx >= n = acc
-      | otherwise = case Array.index stmts idx of
-          Nothing -> acc
-          Just stmt ->
-            let
-              rest = Array.slice (idx + 1) n stmts
-            in case stmt of
-              GoRaw { text, imports }
-                | Array.null imports && String.trim text == "{"
-                , Just closeIdx <- findMatchingRawClose stmts idx ->
-                    let
-                      inner = Array.slice (idx + 1) closeIdx stmts
-                      after = Array.slice (closeIdx + 1) n stmts
-                      inner' = goStmts bytes codes inner
-                      acc' = acc <> [ stmt ] <> inner' <> [ rawGo "}" ]
-                    in if endsWithTerminator inner' && canTruncateRemainder after then acc'
-                       else walk (closeIdx + 1) bytes codes byteDecls acc'
-              GoRaw { text } ->
-                case parseByteDeclVar text of
-                  Just b ->
-                    walk (idx + 1) bytes codes (Set.insert b byteDecls) (Array.snoc acc stmt)
-                  Nothing ->
-                    case parseUnboxedAsciiByteVar text of
-                      Just b | Set.member b byteDecls && not (mutatesVarInStmts b rest) ->
-                        walk (idx + 1) (Set.insert b bytes) codes byteDecls (Array.snoc acc stmt)
-                      _ ->
-                        walk (idx + 1) bytes codes byteDecls (Array.snoc acc stmt)
-              GoAssign c rhs@(GoCall (GoVar "int64") [ GoVar b ])
-                | Set.member b bytes && not (mutatesVarInStmts c rest) ->
-                    walk (idx + 1) bytes (Set.insert c codes) byteDecls (Array.snoc acc (GoAssign c (goExpr bytes codes rhs)))
-              GoIfElse cond yes no ->
-                let
-                  cond' = goExpr bytes codes cond
-                in
-                  if isRawBool true cond' then
-                    let yes' = goStmts bytes codes yes
-                        acc' = acc <> yes'
-                    in if endsWithTerminator yes' && canTruncateRemainder rest then acc'
-                       else walk (idx + 1) bytes codes byteDecls acc'
-                  else if isRawBool false cond' then
-                    let no' = goStmts bytes codes no
-                        acc' = acc <> no'
-                    in if endsWithTerminator no' && canTruncateRemainder rest then acc'
-                       else walk (idx + 1) bytes codes byteDecls acc'
-                  else
-                    let
-                      yes' = goStmts bytes codes yes
-                      no' = goStmts bytes codes no
-                      s' = GoIfElse cond' yes' no'
-                      acc' = Array.snoc acc s'
-                    in if endsWithTerminator yes' && endsWithTerminator no' && canTruncateRemainder rest then acc'
-                       else walk (idx + 1) bytes codes byteDecls acc'
-              GoBlock inner ->
-                let
-                  inner' = goStmts bytes codes inner
-                  s' = GoBlock inner'
-                  acc' = Array.snoc acc s'
-                in if endsWithTerminator inner' && canTruncateRemainder rest then acc'
-                   else walk (idx + 1) bytes codes byteDecls acc'
-              other ->
-                let
-                  s' = goExpr bytes codes other
-                  acc' = Array.snoc acc s'
-                in if isTerminatingStmt s' && canTruncateRemainder rest then acc'
-                   else walk (idx + 1) bytes codes byteDecls acc'
+  goFix fuel cur
+    | fuel <= 0 = cur
+    | otherwise =
+        let simplified = simplifyAsciiByteExpr Set.empty Set.empty cur
+        in if simplified == cur then cur
+           else
+             let stripped = stripUnusedRawLabels simplified
+             in if stripped == simplified then simplified
+                else goFix (fuel - 1) stripped
 
-  goExpr :: Set String -> Set String -> GoExpr -> GoExpr
-  goExpr bytes codes expr = case expr of
-    GoBinOp op l r ->
-      let
-        l' = goExpr bytes codes l
-        r' = goExpr bytes codes r
-      in case op of
-        "&&" ->
-          if isRawBool false l' then rawGo "false"
-          else if isRawBool true l' then r'
-          else GoBinOp op l' r'
-        "||" ->
-          if isRawBool true l' then rawGo "true"
-          else if isRawBool false l' then r'
-          else GoBinOp op l' r'
-        "<" -> case l', intLitVal r' of
-          GoVar c, Just k | Set.member c codes && k >= 128 -> rawGo "true"
-          GoVar c, Just k | Set.member c codes && k <= 0 -> rawGo "false"
-          _, _ -> case intLitVal l', r' of
-            Just k, GoVar c | Set.member c codes && k >= 127 -> rawGo "false"
-            Just k, GoVar c | Set.member c codes && k < 0 -> rawGo "true"
-            _, _ -> GoBinOp op l' r'
-        "<=" -> case l', intLitVal r' of
-          GoVar c, Just k | Set.member c codes && k >= 127 -> rawGo "true"
-          GoVar c, Just k | Set.member c codes && k < 0 -> rawGo "false"
-          _, _ -> case intLitVal l', r' of
-            Just k, GoVar c | Set.member c codes && k >= 128 -> rawGo "false"
-            Just k, GoVar c | Set.member c codes && k <= 0 -> rawGo "true"
-            _, _ -> GoBinOp op l' r'
-        ">=" -> case l', intLitVal r' of
-          GoVar c, Just k | Set.member c codes && k >= 128 -> rawGo "false"
-          GoVar c, Just k | Set.member c codes && k <= 0 -> rawGo "true"
-          _, _ -> case intLitVal l', r' of
-            Just k, GoVar c | Set.member c codes && k >= 127 -> rawGo "true"
-            Just k, GoVar c | Set.member c codes && k < 0 -> rawGo "false"
-            _, _ -> GoBinOp op l' r'
-        ">" -> case l', intLitVal r' of
-          GoVar c, Just k | Set.member c codes && k >= 127 -> rawGo "false"
-          GoVar c, Just k | Set.member c codes && k < 0 -> rawGo "true"
-          _, _ -> case intLitVal l', r' of
-            Just k, GoVar c | Set.member c codes && k >= 128 -> rawGo "true"
-            Just k, GoVar c | Set.member c codes && k <= 0 -> rawGo "false"
-            _, _ -> GoBinOp op l' r'
-        _ -> GoBinOp op l' r'
-    GoPrefixOp "!" inner ->
-      let inner' = goExpr bytes codes inner
-      in if isRawBool true inner' then rawGo "false"
-         else if isRawBool false inner' then rawGo "true"
-         else GoPrefixOp "!" inner'
-    GoBlock ss -> GoBlock (goStmts bytes codes ss)
-    GoFor lbl ss -> GoFor lbl (goStmts bytes codes ss)
-    GoForRange hdr ss -> GoForRange hdr (goStmts bytes codes ss)
-    GoIfElse c y n ->
-      let c' = goExpr bytes codes c
-      in if isRawBool true c' then GoBlock (goStmts bytes codes y)
-         else if isRawBool false c' then GoBlock (goStmts bytes codes n)
-         else GoIfElse c' (goStmts bytes codes y) (goStmts bytes codes n)
-    GoFuncBlock ps ss rt ->
-      let
-        shadow = Set.fromFoldable (map fst ps)
-        b' = Set.difference bytes shadow
-        c' = Set.difference codes shadow
-      in GoFuncBlock ps (goStmts b' c' ss) rt
-    GoFuncLit ps ss ret rt ->
-      let
-        shadow = Set.fromFoldable (map fst ps)
-        b' = Set.difference bytes shadow
-        c' = Set.difference codes shadow
-      in GoFuncLit ps (goStmts b' c' ss) (goExpr b' c' ret) rt
-    GoIIFE k b body ->
-      GoIIFE k (goExpr bytes codes b) (goExpr (Set.delete k bytes) (Set.delete k codes) body)
-    other -> mapGoExprChildren (goExpr bytes codes) other
+simplifyAsciiByteStmts :: Set String -> Set String -> Array GoExpr -> Array GoExpr
+simplifyAsciiByteStmts bytes0 codes0 stmts =
+  inlineSingleCallLocalClosures (deadStripUnusedLocalClosures (walk 0 bytes0 codes0 Set.empty []))
+  where
+  n = Array.length stmts
+  walk idx bytes codes byteDecls acc
+    | idx >= n = acc
+    | otherwise = case Array.index stmts idx of
+        Nothing -> acc
+        Just stmt ->
+          let
+            rest = Array.slice (idx + 1) n stmts
+          in case stmt of
+            GoRaw { text, imports }
+              | Array.null imports && String.trim text == "{"
+              , Just closeIdx <- findMatchingRawClose stmts idx ->
+                  let
+                    inner = Array.slice (idx + 1) closeIdx stmts
+                    after = Array.slice (closeIdx + 1) n stmts
+                    inner' = simplifyAsciiByteStmts bytes codes inner
+                    acc' = acc <> [ stmt ] <> inner' <> [ rawGo "}" ]
+                  in if endsWithTerminator inner' && canTruncateRemainder after then acc'
+                     else walk (closeIdx + 1) bytes codes byteDecls acc'
+            GoRaw { text } ->
+              case parseByteDeclVar text of
+                Just b ->
+                  walk (idx + 1) bytes codes (Set.insert b byteDecls) (Array.snoc acc stmt)
+                Nothing ->
+                  case parseUnboxedAsciiByteVar text of
+                    Just b | Set.member b byteDecls && not (mutatesVarInStmts b rest) ->
+                      walk (idx + 1) (Set.insert b bytes) codes byteDecls (Array.snoc acc stmt)
+                    _ ->
+                      walk (idx + 1) bytes codes byteDecls (Array.snoc acc stmt)
+            GoAssign c rhs@(GoCall (GoVar "int64") [ GoVar b ])
+              | Set.member b bytes && not (mutatesVarInStmts c rest) ->
+                  walk (idx + 1) bytes (Set.insert c codes) byteDecls (Array.snoc acc (GoAssign c (simplifyAsciiByteExpr bytes codes rhs)))
+            GoIfElse cond yes no ->
+              let
+                cond' = simplifyAsciiByteExpr bytes codes cond
+              in
+                if isRawBool true cond' then
+                  let yes' = simplifyAsciiByteStmts bytes codes yes
+                      acc' = acc <> yes'
+                  in if endsWithTerminator yes' && canTruncateRemainder rest then acc'
+                     else walk (idx + 1) bytes codes byteDecls acc'
+                else if isRawBool false cond' then
+                  let no' = simplifyAsciiByteStmts bytes codes no
+                      acc' = acc <> no'
+                  in if endsWithTerminator no' && canTruncateRemainder rest then acc'
+                     else walk (idx + 1) bytes codes byteDecls acc'
+                else
+                  let
+                    yes' = simplifyAsciiByteStmts bytes codes yes
+                    no' = simplifyAsciiByteStmts bytes codes no
+                    s' = GoIfElse cond' yes' no'
+                    acc' = Array.snoc acc s'
+                  in if endsWithTerminator yes' && endsWithTerminator no' && canTruncateRemainder rest then acc'
+                     else walk (idx + 1) bytes codes byteDecls acc'
+            GoBlock inner ->
+              let
+                inner' = simplifyAsciiByteStmts bytes codes inner
+                s' = GoBlock inner'
+                acc' = Array.snoc acc s'
+              in if endsWithTerminator inner' && canTruncateRemainder rest then acc'
+                 else walk (idx + 1) bytes codes byteDecls acc'
+            other ->
+              let
+                s' = simplifyAsciiByteExpr bytes codes other
+                acc' = Array.snoc acc s'
+              in if isTerminatingStmt s' && canTruncateRemainder rest then acc'
+                 else walk (idx + 1) bytes codes byteDecls acc'
+
+simplifyAsciiByteExpr :: Set String -> Set String -> GoExpr -> GoExpr
+simplifyAsciiByteExpr bytes codes expr = case expr of
+  GoBinOp op l r ->
+    let
+      l' = simplifyAsciiByteExpr bytes codes l
+      r' = simplifyAsciiByteExpr bytes codes r
+    in case op of
+      "&&" ->
+        if isRawBool false l' then rawGo "false"
+        else if isRawBool true l' then r'
+        else GoBinOp op l' r'
+      "||" ->
+        if isRawBool true l' then rawGo "true"
+        else if isRawBool false l' then r'
+        else GoBinOp op l' r'
+      "<" -> case l', intLitVal r' of
+        GoVar c, Just k | Set.member c codes && k >= 128 -> rawGo "true"
+        GoVar c, Just k | Set.member c codes && k <= 0 -> rawGo "false"
+        _, _ -> case intLitVal l', r' of
+          Just k, GoVar c | Set.member c codes && k >= 127 -> rawGo "false"
+          Just k, GoVar c | Set.member c codes && k < 0 -> rawGo "true"
+          _, _ -> GoBinOp op l' r'
+      "<=" -> case l', intLitVal r' of
+        GoVar c, Just k | Set.member c codes && k >= 127 -> rawGo "true"
+        GoVar c, Just k | Set.member c codes && k < 0 -> rawGo "false"
+        _, _ -> case intLitVal l', r' of
+          Just k, GoVar c | Set.member c codes && k >= 128 -> rawGo "false"
+          Just k, GoVar c | Set.member c codes && k <= 0 -> rawGo "true"
+          _, _ -> GoBinOp op l' r'
+      ">=" -> case l', intLitVal r' of
+        GoVar c, Just k | Set.member c codes && k >= 128 -> rawGo "false"
+        GoVar c, Just k | Set.member c codes && k <= 0 -> rawGo "true"
+        _, _ -> case intLitVal l', r' of
+          Just k, GoVar c | Set.member c codes && k >= 127 -> rawGo "true"
+          Just k, GoVar c | Set.member c codes && k < 0 -> rawGo "false"
+          _, _ -> GoBinOp op l' r'
+      ">" -> case l', intLitVal r' of
+        GoVar c, Just k | Set.member c codes && k >= 127 -> rawGo "false"
+        GoVar c, Just k | Set.member c codes && k < 0 -> rawGo "true"
+        _, _ -> case intLitVal l', r' of
+          Just k, GoVar c | Set.member c codes && k >= 128 -> rawGo "true"
+          Just k, GoVar c | Set.member c codes && k <= 0 -> rawGo "false"
+          _, _ -> GoBinOp op l' r'
+      _ -> GoBinOp op l' r'
+  GoPrefixOp "!" inner ->
+    let inner' = simplifyAsciiByteExpr bytes codes inner
+    in if isRawBool true inner' then rawGo "false"
+       else if isRawBool false inner' then rawGo "true"
+       else GoPrefixOp "!" inner'
+  GoBlock ss -> GoBlock (simplifyAsciiByteStmts bytes codes ss)
+  GoFor lbl ss -> GoFor lbl (simplifyAsciiByteStmts bytes codes ss)
+  GoForRange hdr ss -> GoForRange hdr (simplifyAsciiByteStmts bytes codes ss)
+  GoIfElse c y n ->
+    let c' = simplifyAsciiByteExpr bytes codes c
+    in if isRawBool true c' then GoBlock (simplifyAsciiByteStmts bytes codes y)
+       else if isRawBool false c' then GoBlock (simplifyAsciiByteStmts bytes codes n)
+       else GoIfElse c' (simplifyAsciiByteStmts bytes codes y) (simplifyAsciiByteStmts bytes codes n)
+  GoFuncBlock ps ss rt ->
+    let
+      shadow = Set.fromFoldable (map fst ps)
+      b' = Set.difference bytes shadow
+      c' = Set.difference codes shadow
+    in GoFuncBlock ps (simplifyAsciiByteStmts b' c' ss) rt
+  GoFuncLit ps ss ret rt ->
+    let
+      shadow = Set.fromFoldable (map fst ps)
+      b' = Set.difference bytes shadow
+      c' = Set.difference codes shadow
+    in GoFuncLit ps (simplifyAsciiByteStmts b' c' ss) (simplifyAsciiByteExpr b' c' ret) rt
+  GoIIFE k b body ->
+    GoIIFE k (simplifyAsciiByteExpr bytes codes b) (simplifyAsciiByteExpr (Set.delete k bytes) (Set.delete k codes) body)
+  other -> mapGoExprChildren (simplifyAsciiByteExpr bytes codes) other
 
 -- | Track `cVar -> okVar` pairs set by pure-ASCII `if uint64(i) < uint64(len(s)) { c = s[i:i+1]; ok = true }`.
 parsePureAsciiAssignFull :: String -> Maybe PureAsciiAssign

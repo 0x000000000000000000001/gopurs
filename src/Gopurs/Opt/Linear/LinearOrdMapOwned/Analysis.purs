@@ -586,30 +586,87 @@ verifyBinding ctx st lhs rhs =
           let st1 = if r.producesOwned then bindLive (slotAtom lhs ctx.slot) r.st else clearVar lhs r.st
           in Just st1
         Nothing ->
-          -- Also allow extracting/mutating the bare OrdMap into a local `TypeValue` variable
-          -- (e.g., `m2 := OrdMapInsertInt(..., st.P_bids)` before storing `m2` back into `clone.P_bids = m2`).
-          case ctx.slot of
-            FieldPath _ -> case evalOwnedMapExpr ctx st rhs of
-              Just r ->
-                let st1 = if r.producesOwned then bindLive (LinVar lhs) r.st else clearVar lhs r.st
-                in Just st1
-              Nothing -> Nothing
-            BareSlot ->
-              -- Also allow an inline nested FoldlArray IIFE returning a record
-              -- whose `TypeValue` field carries the bare OrdMap linearly
-              -- (e.g. `res := foldl (...) { dists: dists_4, next: [] } frontier`).
-              case rhs of
-                GoCall (GoFuncLit [] bodyStmts (GoVar retVar) (TypeRecord fields)) [] ->
-                  Array.findMap
-                    (\(Tuple k ft) -> case ft of
-                      TypeValue ->
-                        let nf = normField k
-                        in case evalNestedFoldIIFE ctx (FieldPath [ nf ]) st bodyStmts retVar of
-                          Just r | r.producesOwned -> Just (bindLive (LinFieldPath lhs [ nf ]) r.st)
-                          _ -> Nothing
-                      _ -> Nothing)
-                    fields
-                _ -> Nothing
+          case transferCarrierAlias st lhs rhs of
+            Just st1 -> Just st1
+            Nothing ->
+              case evalPackedCtorArgs ctx st lhs rhs of
+                Just st1 -> Just st1
+                Nothing ->
+                  -- Also allow extracting/mutating the bare OrdMap into a local `TypeValue` variable
+                  -- (e.g., `m2 := OrdMapInsertInt(..., st.P_bids)` before storing `m2` back into `clone.P_bids = m2`).
+                  case ctx.slot of
+                    FieldPath _ -> case evalOwnedMapExpr ctx st rhs of
+                      Just r ->
+                        let st1 = if r.producesOwned then bindLive (LinVar lhs) r.st else clearVar lhs r.st
+                        in Just st1
+                      Nothing -> Nothing
+                    BareSlot ->
+                      -- Also allow an inline nested FoldlArray IIFE returning a record
+                      -- whose `TypeValue` field carries the bare OrdMap linearly
+                      -- (e.g. `res := foldl (...) { dists: dists_4, next: [] } frontier`).
+                      case rhs of
+                        GoCall (GoFuncLit [] bodyStmts (GoVar retVar) (TypeRecord fields)) [] ->
+                          Array.findMap
+                            (\(Tuple k ft) -> case ft of
+                              TypeValue ->
+                                let nf = normField k
+                                in case evalNestedFoldIIFE ctx (FieldPath [ nf ]) st bodyStmts retVar of
+                                  Just r | r.producesOwned -> Just (bindLive (LinFieldPath lhs [ nf ]) r.st)
+                                  _ -> Nothing
+                              _ -> Nothing)
+                            fields
+                        _ -> Nothing
+
+-- Transfer linear ownership across a temporary carrier alias (`__t5 = __t4`,
+-- `local := __t5`) when the RHS variable uniquely owns a single tracked field path.
+transferCarrierAlias :: LinState -> String -> GoExpr -> Maybe LinState
+transferCarrierAlias st lhs = case _ of
+  GoVar v ->
+    let
+      hasDeadOnV = Array.any (\a -> atomVar a == v) (Array.fromFoldable st.dead)
+      liveOnV = Array.filter (\a -> atomVar a == v) (Array.fromFoldable st.live)
+    in
+      if hasDeadOnV then Nothing
+      else case liveOnV of
+        [ LinFieldPath _ path ] | not (Array.null path) ->
+          Just (bindLive (LinFieldPath lhs path) (killLive false st))
+        _ -> Nothing
+  _ -> Nothing
+
+-- Track linear ownership packed into a positional constructor/struct field
+-- (`Tuple (Map.delete k m1) (Map.delete t m2)` -> `lhs.V0` or `lhs.V1`) so
+-- branch-merged multi-map updates retain full linearity without aliasing.
+evalPackedCtorArgs :: AnalysisCtx -> LinState -> String -> GoExpr -> Maybe LinState
+evalPackedCtorArgs ctx st lhs rhs =
+  let
+    mbArgs = case rhs of
+      GoConstructor _ _ _ args -> Just args
+      GoStructValue _ _ args -> Just args
+      _ -> Nothing
+  in do
+    args <- mbArgs
+    let indexed = Array.mapWithIndex Tuple args
+    Array.findMap
+      (\(Tuple idx arg) ->
+        let
+          beforeOk = Array.all
+            (\(Tuple i a) -> if i < idx then checkPureExpr ctx.readOnlySlots st a else true)
+            indexed
+        in
+          if not beforeOk then Nothing
+          else do
+            r <- evalOwnedMapExpr ctx st arg
+            if not r.producesOwned then Nothing
+            else
+              let
+                stMid = killLive false r.st
+                afterOk = Array.all
+                  (\(Tuple i a) -> if i > idx then checkPureExpr ctx.readOnlySlots stMid a else true)
+                  indexed
+              in
+                if not afterOk then Nothing
+                else Just (bindLive (LinFieldPath lhs [ "V" <> show idx ]) stMid))
+      indexed
 
 verifyBranchArms :: AnalysisCtx -> LinState -> Array BranchArm -> Maybe LinState
 verifyBranchArms ctx st0 arms = do

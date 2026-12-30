@@ -145,13 +145,14 @@ isRuntimeFailExpr = case _ of
   GoRaw r -> String.indexOf (Pattern "gopurs_runtime.Fail[") (String.trim r.text) == Just 0
   _ -> false
 
--- Extract a bare variable or nested struct/record field path atom.
+-- Extract a bare variable or nested struct/record/constructor field path atom.
 extractAtom :: GoExpr -> Maybe LinAtom
 extractAtom = case _ of
   GoVar v -> Just (LinVar v)
   GoRecordFieldAccess base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
   GoSelector base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
   GoStructAccess base f -> map (\a -> appendAtomPath a [ normField f ]) (extractAtom base)
+  GoConstructorAccess base _ _ idx _ -> map (\a -> appendAtomPath a [ "V" <> show idx ]) (extractAtom base)
   _ -> Nothing
 
 -- Check whether an expression mentions any variable in `vars` at all.

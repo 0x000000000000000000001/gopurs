@@ -281,7 +281,7 @@ pruneReachableEntries config moduleEntries = case config.mainModule of
 
 startGoDepsTask :: CompilerConfig -> MuRunContext -> Array Mu.ModuleManifestEntry -> Aff (Maybe (Fiber Unit))
 startGoDepsTask config runCtx reachableEntries =
-  if Array.null runCtx.proj.packageDirs || (runCtx.usedFast && runCtx.goModMatched) then pure Nothing
+  if (Array.null runCtx.proj.packageDirs && Array.null reachableEntries) || (runCtx.usedFast && runCtx.goModMatched) then pure Nothing
   else do
     modExists <- liftEffect (Host.fileExists (config.outputDir <> "/go.mod"))
     let

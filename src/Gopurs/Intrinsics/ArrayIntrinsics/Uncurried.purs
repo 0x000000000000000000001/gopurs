@@ -33,7 +33,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level(..))
-import Gopurs.Intrinsics.ArrayIntrinsics.Common (ArrayIntrinsic(..), isNullaryPointerAdtSeed, isWholePointerAdt, loopNames, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
+import Gopurs.Intrinsics.ArrayIntrinsics.Common (ArrayIntrinsic(..), fuseAppendOnlyIIFE, isNullaryPointerAdtSeed, isWholePointerAdt, loopNames, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
 
 type LoopVarNames =
   { arrValName :: String
@@ -281,98 +281,6 @@ estimateBindBodyConstLen expr = case unwrapTcoExpr expr of
 -- Fuse `res = append(res, func() []T { ...; out := make([]T, 0, ...) / []T{}; for ... { out = append(out, e) }; return out }()...)`
 -- directly into `...; for ... { res = append(res, e) }` with zero intermediate slice allocations.
 -- Fails closed if `out` is referenced anywhere other than direct `out = append(out, elem)` statements.
-fuseAppendOnlyIIFE :: String -> GoType -> GoExpr -> Maybe (Array GoExpr)
-fuseAppendOnlyIIFE resVar elemTy = case _ of
-  GoCall (GoFuncLit [] stmts (GoVar retVar) (TypeNativeArray ty)) []
-    | ty == elemTy
-    , retVar /= resVar ->
-        splitAtInit retVar stmts >>= \{ before, after } ->
-          if Array.any (mentionsVar retVar) before then Nothing
-          else map (\rewritten -> before <> rewritten) (rewriteStmts retVar resVar after)
-  _ -> Nothing
-  where
-  isEmptySliceInit :: GoExpr -> Boolean
-  isEmptySliceInit = case _ of
-    GoCall (GoVar "make") [ _, GoInt 0, _ ] -> true
-    GoCall (GoVar "make") [ _, GoInt 0 ] -> true
-    GoRaw r -> String.contains (Pattern "{}") r.text
-    _ -> false
-
-  splitAtInit :: String -> Array GoExpr -> Maybe { before :: Array GoExpr, after :: Array GoExpr }
-  splitAtInit target ss = go 0
-    where
-    go i = case Array.index ss i of
-      Nothing -> Nothing
-      Just (GoAssign v rhs) | v == target && isEmptySliceInit rhs ->
-        Just { before: Array.take i ss, after: Array.drop (i + 1) ss }
-      Just _ -> go (i + 1)
-
-  mentionsVar :: String -> GoExpr -> Boolean
-  mentionsVar target = go
-    where
-    many xs = Array.any go xs
-    go = case _ of
-      GoVar v -> v == target
-      GoRaw r -> String.contains (Pattern target) r.text
-      GoCall fn args -> go fn || many args
-      GoTypeApply fn _ -> go fn
-      GoSelector o _ -> go o
-      GoBlock ss -> many ss
-      GoReturn e -> go e
-      GoAssign v e -> v == target || go e
-      GoMutate l r -> String.contains (Pattern target) l || go r
-      GoIfElse c y n -> go c || many y || many n
-      GoFor _ ss -> many ss
-      GoForRange h ss -> String.contains (Pattern target) h || many ss
-      GoFuncBlock _ ss _ -> many ss
-      GoFuncLit _ ss e _ -> many ss || go e
-      GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> go e) ps
-      GoRecordUpdateDict o ps -> go o || Array.any (\(Tuple _ e) -> go e) ps
-      GoRecordUpdateNative _ o ps -> go o || Array.any (\(Tuple _ e) -> go e) ps
-      GoRecordUpdateStatic o _ us fb -> go o || Array.any (\(Tuple _ e) -> go e) us || Array.any (\(Tuple _ e) -> go e) fb
-      GoRecordAccess o _ -> go o
-      GoStructAccess o _ -> go o
-      GoRecordFieldAccess o _ -> go o
-      GoRecordAccessStatic o _ _ -> go o
-      GoConstructor _ _ _ args -> many args
-      GoConstructorDict _ args -> many args
-      GoConstructorAccess o _ _ _ _ -> go o
-      GoBranch arms def -> Array.any (\(Tuple c t) -> go c || go t) arms || go def
-      GoBinOp _ l r -> go l || go r
-      GoPrefixOp _ e -> go e
-      GoTypeAssertion e _ -> go e
-      GoIndex e i -> go e || go i
-      GoBoxStructPointer _ e -> go e
-      GoBoxIntArray e -> go e
-      GoUnboxIntArray e -> go e
-      GoFreshFilterArray e -> go e
-      GoStructValue _ _ args -> many args
-      GoIIFE v e b -> v == target || go e || go b
-      GoLetRec bs b -> Array.any (\(Tuple _ e) -> go e) bs || go b
-      _ -> false
-
-  rewriteStmts :: String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-  rewriteStmts fromVar toVar = Array.foldM (\acc s -> map (Array.snoc acc) (rewriteStmt fromVar toVar s)) []
-
-  rewriteStmt :: String -> String -> GoExpr -> Maybe GoExpr
-  rewriteStmt fromVar toVar = case _ of
-    GoMutate lhs (GoCall (GoVar "append") [ GoVar v, elem ])
-      | lhs == fromVar && v == fromVar && not (mentionsVar fromVar elem) ->
-          Just (GoMutate toVar (GoCall (GoVar "append") [ GoVar toVar, elem ]))
-    GoBlock ss -> map GoBlock (rewriteStmts fromVar toVar ss)
-    GoIfElse cond yes no
-      | not (mentionsVar fromVar cond) -> do
-          yes' <- rewriteStmts fromVar toVar yes
-          no' <- rewriteStmts fromVar toVar no
-          Just (GoIfElse cond yes' no')
-    GoFor lbl ss -> map (GoFor lbl) (rewriteStmts fromVar toVar ss)
-    GoForRange h ss
-      | not (String.contains (Pattern fromVar) h) ->
-          map (GoForRange h) (rewriteStmts fromVar toVar ss)
-    stmt
-      | not (mentionsVar fromVar stmt) -> Just stmt
-      | otherwise -> Nothing
-
 emitBindDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ExprResult
 emitBindDefault translate context@{ codegenStateRef, modNameStr } nextId args = case args of
   [ arrArg, cbArg ] ->

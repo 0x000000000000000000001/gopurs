@@ -141,25 +141,65 @@ export const hasCorefnOutput = (outputDir) => () => {
 
 export const ensureGoDependencies = (outputDir) => (pkgDirs) => (reachablePursPaths) => () => {
   const reqs = new Map();
-  for (const rawDir of pkgDirs) {
-    const dir = rawDir || ".";
+  const seenDir = new Set();
+  const loadManifestFromDir = (rawDir) => {
+    const dir = path.resolve(rawDir || ".");
+    if (seenDir.has(dir)) return { ok: true, found: false, error: "" };
+    seenDir.add(dir);
     const mp = path.join(dir, "go-dependencies.json");
-    if (!fs.existsSync(mp)) continue;
+    if (!fs.existsSync(mp)) return { ok: true, found: false, error: "" };
     let m;
     try {
       m = JSON.parse(fs.readFileSync(mp, "utf8"));
     } catch (err) {
-      return { ok: false, error: `invalid go-dependencies.json ${mp}: ${err.message}` };
+      return { ok: false, found: true, error: `invalid go-dependencies.json ${mp}: ${err.message}` };
     }
     if (m?.schema !== 1 || !m.require || typeof m.require !== "object") {
-      return { ok: false, error: `invalid go-dependencies.json schema: ${mp}` };
+      return { ok: false, found: true, error: `invalid go-dependencies.json schema: ${mp}` };
     }
     for (const [mod, ver] of Object.entries(m.require)) {
       const prev = reqs.get(mod);
       if (prev && prev.version !== ver) {
-        return { ok: false, error: `conflicting Go dependency ${mod}: ${prev.version} vs ${ver}` };
+        return { ok: false, found: true, error: `conflicting Go dependency ${mod}: ${prev.version} vs ${ver}` };
       }
       reqs.set(mod, { version: ver, srcPath: mp });
+    }
+    return { ok: true, found: true, error: "" };
+  };
+  for (const rawDir of pkgDirs) {
+    const res = loadManifestFromDir(rawDir);
+    if (!res.ok) return { ok: false, error: res.error };
+  }
+  if (Array.isArray(reachablePursPaths) && reachablePursPaths.length > 0) {
+    const seenAncestor = new Set();
+    for (const p of reachablePursPaths) {
+      if (!p.endsWith(".purs")) continue;
+      const goPath = p.slice(0, -5) + ".go";
+      if (!fs.existsSync(goPath)) continue;
+      let resolvedGoPath;
+      try {
+        resolvedGoPath = fs.realpathSync(goPath);
+      } catch {
+        resolvedGoPath = path.resolve(goPath);
+      }
+      let dir = path.dirname(resolvedGoPath);
+      for (let depth = 0; depth < 8; depth++) {
+        if (seenAncestor.has(dir)) break;
+        seenAncestor.add(dir);
+        const res = loadManifestFromDir(dir);
+        if (!res.ok) return { ok: false, error: res.error };
+        if (res.found) break;
+        if (
+          fs.existsSync(path.join(dir, "spago.yaml")) ||
+          fs.existsSync(path.join(dir, "go.mod")) ||
+          fs.existsSync(path.join(dir, ".git"))
+        ) {
+          break;
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+      }
     }
   }
   if (reqs.size === 0) return { ok: true, error: "" };

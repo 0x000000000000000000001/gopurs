@@ -543,48 +543,87 @@ pub fn ensureGoDependencies(
 ) -> WriteResult {
     let mut reqs: BTreeMap<String, (String, String)> = BTreeMap::new();
     let mut seen_dir: HashSet<PathBuf> = HashSet::with_capacity(pkg_dirs.len());
-    for raw_dir in pkg_dirs {
-        let dir = if raw_dir.is_empty() { "." } else { raw_dir.as_str() };
-        let clean = PathBuf::from(dir);
+    let mut load_manifest_from_dir = |raw_dir: &Path| -> Result<bool, WriteResult> {
+        let clean = std::fs::canonicalize(raw_dir).unwrap_or_else(|_| raw_dir.to_path_buf());
         if !seen_dir.insert(clean.clone()) {
-            continue;
+            return Ok(false);
         }
         let manifest_path = clean.join("go-dependencies.json");
-        let Ok(data) = std::fs::read(&manifest_path) else { continue; };
+        let Ok(data) = std::fs::read(&manifest_path) else { return Ok(false); };
         let manifest_str = manifest_path.to_string_lossy().into_owned();
         let m: GoDepsManifest = match serde_json::from_slice(&data) {
             Ok(v) => v,
             Err(e) => {
-                return WriteResult {
+                return Err(WriteResult {
                     ok: false,
                     error: format!("invalid go-dependencies.json {manifest_str}: {e}"),
-                };
+                });
             }
         };
         let Some(req_map) = m.require else {
-            return WriteResult {
+            return Err(WriteResult {
                 ok: false,
                 error: format!("invalid go-dependencies.json schema: {manifest_str}"),
-            };
+            });
         };
         if m.schema != 1 {
-            return WriteResult {
+            return Err(WriteResult {
                 ok: false,
                 error: format!("invalid go-dependencies.json schema: {manifest_str}"),
-            };
+            });
         }
         for (mod_name, ver) in req_map {
             if let Some((prev_ver, prev_src)) = reqs.get(&mod_name) {
                 if prev_ver != &ver {
-                    return WriteResult {
+                    return Err(WriteResult {
                         ok: false,
                         error: format!(
                             "conflicting Go dependency {mod_name}: {prev_ver} ({prev_src}) vs {ver} ({manifest_str})"
                         ),
-                    };
+                    });
                 }
             } else {
                 reqs.insert(mod_name, (ver, manifest_str.clone()));
+            }
+        }
+        Ok(true)
+    };
+    for raw_dir in pkg_dirs {
+        let dir = if raw_dir.is_empty() { "." } else { raw_dir.as_str() };
+        if let Err(err_res) = load_manifest_from_dir(Path::new(dir)) {
+            return err_res;
+        }
+    }
+    if !reachable_purs_paths.is_empty() {
+        let mut seen_ancestor: HashSet<PathBuf> = HashSet::new();
+        for p in reachable_purs_paths {
+            let Some(stem) = p.strip_suffix(".purs") else { continue; };
+            let go_path = PathBuf::from(format!("{stem}.go"));
+            if !go_path.exists() {
+                continue;
+            }
+            let resolved = std::fs::canonicalize(&go_path).unwrap_or(go_path);
+            let Some(mut dir) = resolved.parent().map(Path::to_path_buf) else { continue; };
+            for _ in 0..8 {
+                if !seen_ancestor.insert(dir.clone()) {
+                    break;
+                }
+                match load_manifest_from_dir(&dir) {
+                    Ok(true) => break,
+                    Ok(false) => {}
+                    Err(err_res) => return err_res,
+                }
+                if dir.join("spago.yaml").exists()
+                    || dir.join("go.mod").exists()
+                    || dir.join(".git").exists()
+                {
+                    break;
+                }
+                let Some(parent) = dir.parent() else { break; };
+                if parent == dir {
+                    break;
+                }
+                dir = parent.to_path_buf();
             }
         }
     }

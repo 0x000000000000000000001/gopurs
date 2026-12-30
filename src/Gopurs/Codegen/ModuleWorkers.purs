@@ -285,12 +285,10 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
   in
     GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> fn.ident), expression: value, goType: TypeValue }
 
-needsDirectEffect :: TcoExpr -> Boolean
-needsDirectEffect expr = case unwrapTcoExpr expr of
-  EffectDefer _ -> true
-  Branch _ _ -> true
-  Let _ _ _ rest -> needsDirectEffect rest
-  LetRec _ _ rest -> needsDirectEffect rest
+endsInEffectPure :: TcoExpr -> Boolean
+endsInEffectPure expr = case unwrapTcoExpr expr of
+  EffectPure _ -> true
+  Let _ _ _ rest -> endsInEffectPure rest
   _ -> false
 
 runDirectEffect :: TranslateExpr -> GoType -> ExprContext -> Int -> TcoExpr -> ExprResult
@@ -307,10 +305,10 @@ runDirectEffect translate fRet ctx id expr =
     Let mbIdent lvl rhs inner -> case unwrapTcoExpr inner of
       Local bodyIdent bodyLvl | bodyIdent == mbIdent && bodyLvl == lvl ->
         runDirectEffect translate fRet ctx id rhs
-      _ | needsDirectEffect inner ->
-        BindingExprs.nonRecursive (runDirectEffect translate fRet) ctx id mbIdent lvl rhs inner
-      _ ->
+      _ | endsInEffectPure inner ->
         translate ctx id expr
+      _ ->
+        BindingExprs.nonRecursive (runDirectEffect translate fRet) ctx id mbIdent lvl rhs inner
     LetRec lvl binds inner ->
       BindingExprs.recursive (runDirectEffect translate fRet) ctx id expr lvl binds inner
     _ ->

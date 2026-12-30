@@ -51,7 +51,7 @@ canonicalContainerArguments paths enums elided name args mapped =
       _ -> false
 
   isNonTupleTypedPointer = case _ of
-    TypeStructPointer sp | sp.fullName /= "Data.Tuple.Tuple" ->
+    TypeStructPointer sp | sp.fullName /= "Data.Tuple.Tuple" && sp.fullName /= "Data.List.Types.List" ->
       Array.any (_ /= TypeValue) sp.typeArgs
     _ -> false
 

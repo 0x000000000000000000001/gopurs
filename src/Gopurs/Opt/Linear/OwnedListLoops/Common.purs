@@ -5,17 +5,22 @@ module Gopurs.Opt.Linear.OwnedListLoops.Common
   , NilInitInfo
   , applyOwnedReverse
   , collectConsStructCatalog
+  , deadStripUnusedLocalClosures
   , defaultConsStructCatalog
   , exprMentions
   , extractConsElemType
+  , isDiscardOf
   , isIgnorableBlankUse
   , isListReverseSym
+  , isLocalFuncDefOf
   , isNilConsExpr
   , parseIterBinding
+  , parseLocalFuncDeclName
   , parseNilLoopInit
   , parseVarDeclName
   , prependStmts
   , stmtsMentionIdent
+  , stripUnusedRawLabels
   , suffixAllLocalLabels
   ) where
 
@@ -28,11 +33,12 @@ import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
-import Gopurs.Ast.Walk (anyGoExprChild, containsIdent)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, isSimpleIdent, mapGoExprChildren)
 
 type ConsStructCatalog =
   { mono :: Map String { ctorName :: String, elemTyStr :: String }
@@ -387,3 +393,172 @@ renameDefinedLocalLabels labels suffix =
 
 suffixAllLocalLabels :: String -> GoExpr -> GoExpr
 suffixAllLocalLabels suffix expr = renameDefinedLocalLabels (collectDefinedLocalLabels expr) suffix expr
+
+isSingleTypeExpr :: String -> Boolean
+isSingleTypeExpr rest = go 0 0
+  where
+  len = SCU.length rest
+  go i depth
+    | i >= len = depth == 0 && len > 0
+    | otherwise = case SCU.charAt i rest of
+        Just '{' -> go (i + 1) (depth + 1)
+        Just '}' -> if depth == 0 then false else go (i + 1) (depth - 1)
+        Just '\n' -> if depth == 0 then false else go (i + 1) depth
+        Just ';' -> if depth == 0 then false else go (i + 1) depth
+        _ -> go (i + 1) depth
+
+parseLocalFuncDeclName :: GoExpr -> Maybe String
+parseLocalFuncDeclName = case _ of
+  GoRaw { text } -> do
+    rest <- String.stripPrefix (Pattern "var ") (String.trim text)
+    if String.contains (Pattern "=") rest then Nothing else pure unit
+    idx <- String.indexOf (Pattern " func(") rest
+    let name = String.take idx rest
+        tyPart = String.trim (String.drop (idx + 1) rest)
+    if isSimpleIdent name && isSingleTypeExpr tyPart then Just name else Nothing
+  _ -> Nothing
+
+isDiscardOf :: String -> GoExpr -> Boolean
+isDiscardOf name = case _ of
+  GoMutate "_" (GoVar v) -> v == name
+  GoRaw { text, imports } | Array.null imports ->
+    String.trim text == ("_ = " <> name)
+  _ -> false
+
+isLocalFuncDefOf :: String -> GoExpr -> Boolean
+isLocalFuncDefOf name = case _ of
+  GoMutate k (GoFuncBlock _ _ _) -> k == name
+  GoAssign k (GoFuncBlock _ _ _) -> k == name
+  _ -> false
+
+parseLocalVarDeclName :: GoExpr -> Maybe String
+parseLocalVarDeclName = case _ of
+  GoRaw { text } ->
+    let t = String.trim text
+    in case String.stripPrefix (Pattern "var ") t of
+      Just rest | not (String.contains (Pattern "=") rest) ->
+        case String.indexOf (Pattern " ") rest of
+          Just idx ->
+            let name = String.take idx rest
+                tyPart = String.trim (String.drop (idx + 1) rest)
+            in if isSimpleIdent name && isSingleTypeExpr tyPart then Just name else Nothing
+          Nothing -> Nothing
+      _ -> Nothing
+  _ -> Nothing
+
+deadStripUnusedLocalClosures :: Array GoExpr -> Array GoExpr
+deadStripUnusedLocalClosures stmts =
+  let
+    funcCandidates = Array.mapMaybe parseLocalFuncDeclName stmts
+    unusedFuncs = Set.fromFoldable $ Array.filter (\f ->
+      let otherStmts = Array.filter
+            (\s -> parseLocalFuncDeclName s /= Just f && not (isDiscardOf f s) && not (isLocalFuncDefOf f s))
+            stmts
+      in not (Array.any (exprMentions f) otherStmts)) funcCandidates
+    plainVarCandidates = Array.mapMaybe (\s ->
+      if parseLocalFuncDeclName s /= Nothing then Nothing
+      else parseLocalVarDeclName s) stmts
+    unusedVars = Set.fromFoldable $ Array.filter (\v ->
+      let otherStmts = Array.filter
+            (\s -> parseLocalVarDeclName s /= Just v && not (isDiscardOf v s))
+            stmts
+      in not (Array.any (exprMentions v) otherStmts)) plainVarCandidates
+  in
+    if Set.isEmpty unusedFuncs && Set.isEmpty unusedVars then stmts
+    else
+      let
+        filtered = Array.filter
+          (\s ->
+            case parseLocalFuncDeclName s of
+              Just f | Set.member f unusedFuncs -> false
+              _ -> case parseLocalVarDeclName s of
+                Just v | Set.member v unusedVars -> false
+                _ ->
+                  not (Array.any (\f -> isDiscardOf f s || isLocalFuncDefOf f s) (Array.fromFoldable unusedFuncs))
+                  && not (Array.any (\v -> isDiscardOf v s) (Array.fromFoldable unusedVars)))
+          stmts
+      in deadStripUnusedLocalClosures filtered
+
+parseStandaloneRawLabel :: GoExpr -> Maybe String
+parseStandaloneRawLabel = case _ of
+  GoRaw { text, imports } | Array.null imports ->
+    let t = String.trim text
+        mbLbl = case String.stripSuffix (Pattern ": ;") t of
+          Just l -> Just (String.trim l)
+          Nothing -> case String.stripSuffix (Pattern ":") t of
+            Just l -> Just (String.trim l)
+            Nothing -> Nothing
+    in case mbLbl of
+      Just l | isSimpleIdent l && l /= "default" -> Just l
+      _ -> Nothing
+  _ -> Nothing
+
+collectReferencedJumpLabels :: GoExpr -> Set String
+collectReferencedJumpLabels = go Set.empty
+  where
+  addRawText acc text =
+    let
+      parts = String.split (Pattern "\n") text
+      step a line =
+        let t = String.trim line
+        in foldl (\s kw -> case String.indexOf (Pattern kw) t of
+              Just idx ->
+                let rest = String.trim (String.drop (idx + String.length kw) t)
+                    tok = takeIdent rest
+                in if tok == "" then s else Set.insert tok s
+              Nothing -> s) a [ "goto ", "continue ", "break " ]
+    in foldl step acc parts
+
+  takeIdent s = goId 0 ""
+    where
+    chars = SCU.toCharArray s
+    n = Array.length chars
+    isId c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+    goId i cur
+      | i >= n = cur
+      | otherwise = case Array.index chars i of
+          Just c | isId c -> goId (i + 1) (cur <> SCU.singleton c)
+          _ -> cur
+
+  go acc = case _ of
+    GoContinue lbl -> if lbl == "" then acc else Set.insert lbl acc
+    GoRaw { text } -> addRawText acc text
+    GoBlock ss -> foldl go acc ss
+    GoFor _ ss -> foldl go acc ss
+    GoForRange _ ss -> foldl go acc ss
+    GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+    GoAssign _ e -> go acc e
+    GoMutate _ e -> go acc e
+    GoReturn e -> go acc e
+    GoCall fn args -> foldl go (go acc fn) args
+    GoTypeApply fn _ -> go acc fn
+    GoSelector e _ -> go acc e
+    GoFuncBlock _ ss _ -> foldl go acc ss
+    GoFuncLit _ ss ret _ -> go (foldl go acc ss) ret
+    GoBinOp _ l r -> go (go acc l) r
+    GoPrefixOp _ e -> go acc e
+    GoIndex e i -> go (go acc e) i
+    GoStructValue _ _ args -> foldl go acc args
+    GoConstructor _ _ _ args -> foldl go acc args
+    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
+    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
+    GoIIFE _ b body -> go (go acc b) body
+    GoLetRec bs body -> go (foldl (\a (Tuple _ e) -> go a e) acc bs) body
+    _ -> acc
+
+stripUnusedRawLabels :: GoExpr -> GoExpr
+stripUnusedRawLabels root =
+  let
+    used = collectReferencedJumpLabels root
+    rwStmts = Array.mapMaybe (\s -> case parseStandaloneRawLabel s of
+      Just lbl | not (Set.member lbl used) -> Nothing
+      _ -> Just (rw s))
+    rw = case _ of
+      GoBlock ss -> GoBlock (rwStmts ss)
+      GoFor lbl ss -> GoFor lbl (rwStmts ss)
+      GoForRange hdr ss -> GoForRange hdr (rwStmts ss)
+      GoIfElse c y n -> GoIfElse (rw c) (rwStmts y) (rwStmts n)
+      GoFuncBlock ps ss rt -> GoFuncBlock ps (rwStmts ss) rt
+      GoFuncLit ps ss ret rt -> GoFuncLit ps (rwStmts ss) (rw ret) rt
+      other -> mapGoExprChildren rw other
+  in rw root
