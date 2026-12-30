@@ -93,6 +93,8 @@ func LookupEnvImpl(key string) MuHostReadResult {
 
 func EnableBatchMode() {}
 
+func ReleaseProcessArena() {}
+
 func ReadTextFilesPar(paths []string) []MuHostReadFileItem {
 	n := len(paths)
 	if n == 0 {

@@ -136,6 +136,15 @@ pub fn enableBatchMode() {
     BATCH_IMMORTAL.store(enabled, Ordering::Relaxed);
 }
 
+pub fn releaseProcessArena() {
+    if std::env::var_os("PURUST_PHASE_ARENA")
+        .map(|v| v != "1")
+        .unwrap_or(true)
+    {
+        perceus_ptr::PhaseArena::exit_process();
+    }
+}
+
 impl MuWorkerPool {
     fn global() -> &'static Self {
         MU_POOL.get_or_init(|| {

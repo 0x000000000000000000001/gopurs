@@ -20,6 +20,7 @@ import Effect.Ref as Ref
 import Gopurs.Host.Metrics as Metrics
 import Gopurs.Cache.BuildCache (sessionExchange, sessionExchangeOnMiss)
 import Gopurs.Driver.Config (CompilerConfig)
+import Gopurs.Frontend.MuHost as MuHost
 
 type SourceModule = { name :: String, path :: String, hasForeign :: Boolean }
 type FrozenFFI = { name :: String, path :: String, file :: String, found :: Boolean, digest :: String }
@@ -106,7 +107,9 @@ withSession config preload = withSessionUsing acquire closeMeasured preload
     text <- case preload of
       Nothing -> sessionExchange (stringify (encodeJson message))
       Just _ -> sessionExchangeOnMiss (stringify (encodeJson message)) onMiss
-    decodeResponse message text
+    session <- decodeResponse message text
+    when (MuHost.shouldReleaseProcessArena session.count config.optimizerJobs) MuHost.releaseProcessArena
+    pure session
   closeMeasured session = Metrics.measureVerbose "cache close" \_ -> close session
 
 -- The request bridge is explicit so lifecycle tests can inject a failed begin

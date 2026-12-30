@@ -25,6 +25,9 @@ module Gopurs.Frontend.MuHost
   , printErrLine
   , newPtrMemo
   , enableBatchMode
+  , releaseProcessArena
+  , largeWorkspaceArenaThreshold
+  , shouldReleaseProcessArena
   ) where
 
 import Prelude
@@ -69,6 +72,7 @@ foreign import data NativeCodePoints :: Type
 
 foreign import expandGlobs :: Array String -> Effect (Array String)
 foreign import enableBatchMode :: Effect Unit
+foreign import releaseProcessArena :: Effect Unit
 foreign import readTextFile :: String -> Effect ReadResult
 foreign import lookupEnvImpl :: String -> Effect ReadResult
 foreign import readTextFilesPar :: Array String -> Effect (Array ReadFileItem)
@@ -156,6 +160,18 @@ newStrInterner :: Int -> StrInterner
 newStrInterner capHint =
   let m = newNativeStrInterner capHint
   in StrInterner (\s -> nativeStrIntern m s)
+
+-- | Module-count threshold above which multi-threaded batch builds exit the
+-- | process-lifetime sticky arena to keep peak RSS bounded on large workspaces.
+largeWorkspaceArenaThreshold :: Int
+largeWorkspaceArenaThreshold = 250
+
+-- | Returns `true` when a batch build spans enough modules under multi-threaded
+-- | optimization that exiting the process-sticky arena prevents unbounded
+-- | cross-thread retention.
+shouldReleaseProcessArena :: Int -> Int -> Boolean
+shouldReleaseProcessArena moduleCount optimizerJobs =
+  moduleCount >= largeWorkspaceArenaThreshold && optimizerJobs > 1
 
 -- | Go/JS-accelerated `MuPerfOps` owned by `gopurs` (zero FFI dependency inside `mu`).
 gopursPerfOps :: MuPerfOps

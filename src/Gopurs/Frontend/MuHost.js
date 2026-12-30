@@ -637,3 +637,5 @@ export const saveFastSpagoScope = () => () => () => () => () => () => () => () =
 });
 
 export const enableBatchMode = () => {};
+
+export const releaseProcessArena = () => {};

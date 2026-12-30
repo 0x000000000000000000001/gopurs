@@ -13,7 +13,7 @@ import Data.Either (Either(..))
 import Data.Foldable (foldl, for_)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
@@ -157,7 +157,9 @@ buildMuCompileOptions config paths mbWarmCache =
           { scopeKey: paths.scopeKey
           , select: \nodes -> do
               keepStr <- BuildCache.pruneReachableModules mainMod paths.ffiDirStr (map _.name nodes) (map _.path nodes) (map _.depsCsv nodes)
-              pure (Set.fromFoldable (Array.filter (_ /= "") (String.split (Pattern "\n") keepStr)))
+              let keepSet = Set.fromFoldable (Array.filter (_ /= "") (String.split (Pattern "\n") keepStr))
+              when (Host.shouldReleaseProcessArena (Set.size keepSet) config.optimizerJobs) Host.releaseProcessArena
+              pure keepSet
           }
       _ -> Nothing
   in
@@ -189,11 +191,17 @@ discoverFullProject config = do
     throwError (error "gopurs: no PureScript source files found for --spago/--sources")
   pure { proj: spagoProj { files = allFiles }, files: allFiles }
 
+compileFilesWithArenaGuard :: CompilerConfig -> Mu.CompileOptions -> Boolean -> Array String -> Aff (Either (Array Mu.Diagnostic) Mu.CompileResult)
+compileFilesWithArenaGuard config muOpts alreadyPruned files = liftEffect do
+  when ((alreadyPruned || isNothing muOpts.pruneFilter) && Host.shouldReleaseProcessArena (Array.length files) config.optimizerJobs)
+    Host.releaseProcessArena
+  Mu.compileFilesWithHost Host.gopursMuHost muOpts files
+
 compileWithFastScope :: CompilerConfig -> MuRunPaths -> Mu.CompileOptions -> Maybe SpagoProject -> Aff MuRunContext
 compileWithFastScope config paths muOpts mbCachedProj = do
   case mbCachedProj of
     Just cachedProj | not config.forceBuild && not (Array.null cachedProj.files) -> do
-      resWarm <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts cachedProj.files)
+      resWarm <- compileFilesWithArenaGuard config muOpts true cachedProj.files
       case resWarm of
         Right res ->
           pure
@@ -206,7 +214,7 @@ compileWithFastScope config paths muOpts mbCachedProj = do
           -- A deleted file, newly imported module outside cached scope, or real error:
           -- fall back to full discovery so diagnostics remain 100% exact.
           full <- discoverFullProject config
-          resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+          resFull <- compileFilesWithArenaGuard config muOpts false full.files
           pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
     _ -> do
       fastHit <-
@@ -215,7 +223,7 @@ compileWithFastScope config paths muOpts mbCachedProj = do
         else
           pure { ok: false, files: [], packageDirs: [], censorWarnings: [], goModMatched: false }
       if fastHit.ok then do
-        resFast <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts fastHit.files)
+        resFast <- compileFilesWithArenaGuard config muOpts true fastHit.files
         case resFast of
           Right res ->
             pure
@@ -228,11 +236,11 @@ compileWithFastScope config paths muOpts mbCachedProj = do
             -- A deleted file, newly imported module outside the cached scope, or real error:
             -- fall back to full Spago glob discovery so discovery and diagnostics remain 100% exact.
             full <- discoverFullProject config
-            resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+            resFull <- compileFilesWithArenaGuard config muOpts false full.files
             pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
       else do
         full <- discoverFullProject config
-        resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+        resFull <- compileFilesWithArenaGuard config muOpts false full.files
         pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
 
 requireCompileResult :: CompilerConfig -> Set String -> Either (Array Mu.Diagnostic) Mu.CompileResult -> Aff Mu.CompileResult
