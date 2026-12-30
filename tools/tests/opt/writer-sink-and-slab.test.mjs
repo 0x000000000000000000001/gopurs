@@ -12,8 +12,7 @@ import * as StringWriterSpec from "../../../output/Gopurs.Opt.Fusion.StringWrite
 import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 
-const rtCall = (fn, args) =>
-  new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), fn), args);
+const rtCall = (fn, args) => new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), fn), args);
 
 const symRef = (mod, name) => new Go.GoRef(new SymbolReference(generated(mod)(name)));
 
@@ -109,11 +108,7 @@ test("SlabLoops slabs ArrayValues(Array1..4), supports >8 slab types, and greedi
     body: new Go.GoBlock([
       new Go.GoIfElse(
         new Go.GoBinOp("<=", new Go.GoVar("n"), new Go.GoInt(0)),
-        [
-          new Go.GoReturn(
-            new Go.GoCall(symRef("Probe", "Call_Probe_helperOk"), [new Go.GoVar("n")]),
-          ),
-        ],
+        [new Go.GoReturn(new Go.GoCall(symRef("Probe", "Call_Probe_helperOk"), [new Go.GoVar("n")]))],
         [],
       ),
       new Go.GoAssign("c0", mkCtor("C0", new Go.GoVar("n"))),
@@ -134,18 +129,17 @@ test("SlabLoops slabs ArrayValues(Array1..4), supports >8 slab types, and greedi
       new Go.GoMutate("_", new Go.GoVar("c7")),
       new Go.GoAssign(
         "sub",
-        new Go.GoCall(symRef("Probe", "Call_Probe_rec"), [
-          new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1)),
-        ]),
+        new Go.GoCall(symRef("Probe", "Call_Probe_rec"), [new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1))]),
       ),
       new Go.GoReturn(
         new Go.GoBoxStructPointer(
           "999",
-          new Go.GoConstructor("tag_Pair", generated("Probe")("Constructor_Probe_Pair"), [], [
-            rtCall("ArrayValues", [
-              rtCall("Array2", [new Go.GoVar("sub"), rtCall("Int", [new Go.GoVar("n")])]),
-            ]),
-          ]),
+          new Go.GoConstructor(
+            "tag_Pair",
+            generated("Probe")("Constructor_Probe_Pair"),
+            [],
+            [rtCall("ArrayValues", [rtCall("Array2", [new Go.GoVar("sub"), rtCall("Int", [new Go.GoVar("n")])])])],
+          ),
         ),
       ),
     ]),
@@ -155,11 +149,7 @@ test("SlabLoops slabs ArrayValues(Array1..4), supports >8 slab types, and greedi
     name: generated("Probe")("Call_Probe_helperOk"),
     params: [new Tuple("x", Go.TypeInt64.value)],
     result: Go.TypeValue.value,
-    body: new Go.GoBlock([
-      new Go.GoReturn(
-        new Go.GoBoxStructPointer("888", mkCtor("Leaf", new Go.GoVar("x"))),
-      ),
-    ]),
+    body: new Go.GoBlock([new Go.GoReturn(new Go.GoBoxStructPointer("888", mkCtor("Leaf", new Go.GoVar("x"))))]),
   });
 
   const outDecls = SlabLoops.optimizeDecls("Probe")([recDecl, helperOkDecl]);
@@ -182,10 +172,10 @@ test("SlabLoops slabs ArrayValues(Array1..4), supports >8 slab types, and greedi
       join(dir, "gopurs_runtime.go"),
       runtimeGoCode.replace(/^package gopurs_runtime/m, "package slabprobe"),
     );
-    const ctorStructs = [
-      "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Leaf",
-    ].map((c) => `type Constructor_Probe_${c} struct { Rc uint32; V0 int64 }`).join("\n") +
-      "\ntype Constructor_Probe_Pair struct { Rc uint32; V0 []Value }\n";
+    const ctorStructs =
+      ["C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "Leaf"]
+        .map((c) => `type Constructor_Probe_${c} struct { Rc uint32; V0 int64 }`)
+        .join("\n") + "\ntype Constructor_Probe_Pair struct { Rc uint32; V0 []Value }\n";
     const genCode = out.replaceAll("gopurs_runtime.", "");
     writeFileSync(join(dir, "gen.go"), `package slabprobe\n\nimport "unsafe"\n\n${ctorStructs}\n${genCode}\n`);
     writeFileSync(

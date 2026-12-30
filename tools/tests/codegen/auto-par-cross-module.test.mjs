@@ -240,7 +240,8 @@ test("Phase 8 gopurs: 2-hop cross-module PureWorkerInfo propagation, Wire roundt
   const floatFoldStart = outMain.code.indexOf("func Call_Main_floatFold(");
   assert.ok(floatFoldStart >= 0, "floatFold emitted");
   const floatFoldEnd = outMain.code.indexOf("\nfunc ", floatFoldStart + 1);
-  const floatFoldBody = floatFoldEnd >= 0 ? outMain.code.slice(floatFoldStart, floatFoldEnd) : outMain.code.slice(floatFoldStart);
+  const floatFoldBody =
+    floatFoldEnd >= 0 ? outMain.code.slice(floatFoldStart, floatFoldEnd) : outMain.code.slice(floatFoldStart);
   assert.doesNotMatch(
     floatFoldBody,
     /ParFoldInt64|ParForRanges/,

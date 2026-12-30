@@ -76,10 +76,7 @@ test("NumericOps Data.Int.{round,floor,ceil} and embedded STArrayPushAll match P
     ["ceil", "IntCeil"],
   ]) {
     const ctx = context();
-    const callExpr = new TcoExpr(
-      null,
-      new Syntax.App(variable(psName, new Just("Data.Int")), [variable("x")]),
-    );
+    const callExpr = new TcoExpr(null, new Syntax.App(variable(psName, new Just("Data.Int")), [variable("x")]));
     const res = application(translateArg)(ctx)(0)(callExpr);
     assert.equal(res.exprType, Go.TypeInt64.value);
     const body = [...flattenStmts(res.stmts), new Go.GoReturn(res.expr)].map(printGoExpr).join("\n");

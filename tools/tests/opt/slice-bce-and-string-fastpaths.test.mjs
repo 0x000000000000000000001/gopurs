@@ -119,9 +119,15 @@ test("SliceBce optimizes counted GoForRange across Int, Number (NaN/-0/Inf), Str
     Go.TypeInt64.value,
     [
       new Go.GoForRange("i := lo; i < hi; i++", [
-        new Go.GoAssign("a", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntSub", [new Go.GoVar("i"), new Go.GoInt(1)]))),
+        new Go.GoAssign(
+          "a",
+          new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntSub", [new Go.GoVar("i"), new Go.GoInt(1)])),
+        ),
         new Go.GoAssign("b", new Go.GoIndex(new Go.GoVar("xs"), new Go.GoVar("i"))),
-        new Go.GoAssign("c", new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("i"), new Go.GoInt(1)]))),
+        new Go.GoAssign(
+          "c",
+          new Go.GoIndex(new Go.GoVar("xs"), rtCall("IntAdd", [new Go.GoVar("i"), new Go.GoInt(1)])),
+        ),
         Go.rawGo("out[i] = (a + b) + c"),
       ]),
       new Go.GoReturn(new Go.GoInt(1)),
@@ -144,9 +150,15 @@ test("SliceBce optimizes counted GoForRange across Int, Number (NaN/-0/Inf), Str
       new Go.GoForRange("i := int64(0); i < n; i++", [
         new Go.GoAssign("j", rtCall("IntShl", [new Go.GoVar("i"), new Go.GoInt(1)])),
         new Go.GoAssign("s0", new Go.GoIndex(new Go.GoVar("ss"), new Go.GoVar("j"))),
-        new Go.GoAssign("s1", new Go.GoIndex(new Go.GoVar("ss"), rtCall("IntAdd", [new Go.GoVar("j"), new Go.GoInt(1)]))),
+        new Go.GoAssign(
+          "s1",
+          new Go.GoIndex(new Go.GoVar("ss"), rtCall("IntAdd", [new Go.GoVar("j"), new Go.GoInt(1)])),
+        ),
         new Go.GoAssign("b0", new Go.GoIndex(new Go.GoVar("bs"), new Go.GoVar("j"))),
-        new Go.GoAssign("v1", new Go.GoIndex(new Go.GoVar("vs"), rtCall("IntAdd", [new Go.GoVar("j"), new Go.GoInt(1)]))),
+        new Go.GoAssign(
+          "v1",
+          new Go.GoIndex(new Go.GoVar("vs"), rtCall("IntAdd", [new Go.GoVar("j"), new Go.GoInt(1)])),
+        ),
         Go.rawGo("if b0 { acc += int64(len(s0) + len(s1)) + v1.IntVal }"),
       ]),
       new Go.GoReturn(new Go.GoVar("acc")),
@@ -274,7 +286,10 @@ test("SliceBce optimizes counted GoForRange across Int, Number (NaN/-0/Inf), Str
         ),
         Go.rawGo("}"),
         Go.rawGo("{"),
-        new Go.GoAssign("c0", new Go.GoBinOp("&", new Go.GoIndex(new Go.GoVar("inp"), new Go.GoVar("k")), new Go.GoInt(255))),
+        new Go.GoAssign(
+          "c0",
+          new Go.GoBinOp("&", new Go.GoIndex(new Go.GoVar("inp"), new Go.GoVar("k")), new Go.GoInt(255)),
+        ),
         new Go.GoAssign(
           "c1",
           new Go.GoBinOp(
@@ -344,10 +359,7 @@ test("SliceBce optimizes counted GoForRange across Int, Number (NaN/-0/Inf), Str
   const nestedWhile = makeFn(
     "W4",
     "nestedWhile",
-    [
-      new Tuple("tbl", new Go.TypeNativeArray(Go.TypeInt64.value)),
-      new Tuple("n", Go.TypeInt64.value),
-    ],
+    [new Tuple("tbl", new Go.TypeNativeArray(Go.TypeInt64.value)), new Tuple("n", Go.TypeInt64.value)],
     Go.TypeInt64.value,
     [
       new Go.GoAssign("sum", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(0)])),
@@ -356,7 +368,10 @@ test("SliceBce optimizes counted GoForRange across Int, Number (NaN/-0/Inf), Str
         new Go.GoFor("", [
           new Go.GoIfElse(new Go.GoBinOp(">=", new Go.GoVar("k"), new Go.GoInt(2)), [Go.rawGo("break")], []),
           new Go.GoAssign("idx", new Go.GoBinOp("&", new Go.GoVar("k"), new Go.GoInt(15))),
-          new Go.GoMutate("sum", rtCall("IntAdd", [new Go.GoVar("sum"), new Go.GoIndex(new Go.GoVar("tbl"), new Go.GoVar("idx"))])),
+          new Go.GoMutate(
+            "sum",
+            rtCall("IntAdd", [new Go.GoVar("sum"), new Go.GoIndex(new Go.GoVar("tbl"), new Go.GoVar("idx"))]),
+          ),
           new Go.GoMutate("k", rtCall("IntAdd", [new Go.GoVar("k"), new Go.GoInt(1)])),
         ]),
       ]),
@@ -657,27 +672,48 @@ test("STArrayLoops keeps GoForRange and int32-returning helper pokes in []int32 
   const callerDecl = makeFn(
     "W4",
     "Exec_W4_fillInt32",
-    [
-      new Tuple("tbl", Go.TypeValue.value),
-      new Tuple("lo", Go.TypeInt64.value),
-      new Tuple("hi", Go.TypeInt64.value),
-    ],
+    [new Tuple("tbl", Go.TypeValue.value), new Tuple("lo", Go.TypeInt64.value), new Tuple("hi", Go.TypeInt64.value)],
     Go.TypeInt64.value,
     [
       new Go.GoForRange("i := lo; i < hi; i++", [
-        new Go.GoAssign("v", new Go.GoCall(symRef("W4", "Call_W4_stepHelper"), [new Go.GoVar("i"), new Go.GoVar("hi")])),
+        new Go.GoAssign(
+          "v",
+          new Go.GoCall(symRef("W4", "Call_W4_stepHelper"), [new Go.GoVar("i"), new Go.GoVar("hi")]),
+        ),
         new Go.GoAssign("__stPoIdx_1", new Go.GoVar("i")),
         new Go.GoAssign("__stPoVal_1", new Go.GoVar("v")),
         new Go.GoAssign("__stPoArr_1", new Go.GoVar("tbl")),
         Go.rawGo("var __stPoOk_1 bool"),
         new Go.GoIfElse(
-          Go.rawGo("__stPoSl_1 := gopurs_runtime.STArrayInt32s(__stPoArr_1); uint64(__stPoIdx_1) < uint64(len(__stPoSl_1)) && int64(int32(__stPoVal_1)) == __stPoVal_1"),
-          [new Go.GoMutate("__stPoSl_1[__stPoIdx_1]", new Go.GoCall(new Go.GoVar("int32"), [new Go.GoVar("__stPoVal_1")])), new Go.GoMutate("__stPoOk_1", Go.rawGo("true"))],
+          Go.rawGo(
+            "__stPoSl_1 := gopurs_runtime.STArrayInt32s(__stPoArr_1); uint64(__stPoIdx_1) < uint64(len(__stPoSl_1)) && int64(int32(__stPoVal_1)) == __stPoVal_1",
+          ),
+          [
+            new Go.GoMutate(
+              "__stPoSl_1[__stPoIdx_1]",
+              new Go.GoCall(new Go.GoVar("int32"), [new Go.GoVar("__stPoVal_1")]),
+            ),
+            new Go.GoMutate("__stPoOk_1", Go.rawGo("true")),
+          ],
           [
             new Go.GoIfElse(
-              Go.rawGo("__stPoSl64_1 := gopurs_runtime.STArrayInts(__stPoArr_1); uint64(__stPoIdx_1) < uint64(len(__stPoSl64_1))"),
-              [new Go.GoMutate("__stPoSl64_1[__stPoIdx_1]", new Go.GoVar("__stPoVal_1")), new Go.GoMutate("__stPoOk_1", Go.rawGo("true"))],
-              [new Go.GoMutate("__stPoOk_1", rtCall("STArrayPokeIntSlow", [new Go.GoVar("__stPoArr_1"), new Go.GoVar("__stPoIdx_1"), new Go.GoVar("__stPoVal_1")]))],
+              Go.rawGo(
+                "__stPoSl64_1 := gopurs_runtime.STArrayInts(__stPoArr_1); uint64(__stPoIdx_1) < uint64(len(__stPoSl64_1))",
+              ),
+              [
+                new Go.GoMutate("__stPoSl64_1[__stPoIdx_1]", new Go.GoVar("__stPoVal_1")),
+                new Go.GoMutate("__stPoOk_1", Go.rawGo("true")),
+              ],
+              [
+                new Go.GoMutate(
+                  "__stPoOk_1",
+                  rtCall("STArrayPokeIntSlow", [
+                    new Go.GoVar("__stPoArr_1"),
+                    new Go.GoVar("__stPoIdx_1"),
+                    new Go.GoVar("__stPoVal_1"),
+                  ]),
+                ),
+              ],
             ),
           ],
         ),
@@ -753,10 +789,7 @@ test("StringOps.emitFromCodePointArray and StringWriterSpec unboxed JoinWith pre
   const decl = makeFn(
     "W4",
     "joinProbe",
-    [
-      new Tuple("xs", new Go.TypeNativeArray(Go.TypeString.value)),
-      new Tuple("v", Go.TypeValue.value),
-    ],
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeString.value)), new Tuple("v", Go.TypeValue.value)],
     Go.TypeValue.value,
     [
       Go.rawGo("var __wsb gopurs_runtime.StringBuilder"),

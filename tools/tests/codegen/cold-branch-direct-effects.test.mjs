@@ -75,7 +75,12 @@ test("ControlExprs refuses to outline cold branches referencing local directEffe
       return { stmts: StmtEmpty.value, expr: new Go.GoInt(syn.value0.value0), exprType: Go.TypeInt64.value, nextId };
     }
     if (syn instanceof S.App) {
-      return { stmts: StmtEmpty.value, expr: Go.rawGo("Exec_Probe_pushOne(x_2)"), exprType: Go.TypeInt64.value, nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: Go.rawGo("Exec_Probe_pushOne(x_2)"),
+        exprType: Go.TypeInt64.value,
+        nextId,
+      };
     }
     return { stmts: StmtEmpty.value, expr: new Go.GoVar("x_2"), exprType: Go.TypeInt64.value, nextId };
   };
@@ -86,7 +91,11 @@ test("ControlExprs refuses to outline cold branches referencing local directEffe
   const state = Ref.read(stateRef)();
   assert.equal(state.declarations.length, 0, "branch capturing a directEffects helper must not be outlined");
   const rendered = flattenStmts(res.stmts).map(printGoExpr).join("\n");
-  assert.doesNotMatch(rendered, /pushOne__direct_7/, "must never emit undefined boxed local var for directEffects helper");
+  assert.doesNotMatch(
+    rendered,
+    /pushOne__direct_7/,
+    "must never emit undefined boxed local var for directEffects helper",
+  );
   assert.doesNotMatch(rendered, /___gopurs_cold_branch_/);
 });
 
@@ -129,7 +138,12 @@ test("ControlExprs does not outline effectful early-exit branches or STRef/STArr
     if (syn instanceof S.EffectPure) {
       return { stmts: StmtEmpty.value, expr: Go.rawGo("false"), exprType: Go.TypeBool.value, nextId };
     }
-    return { stmts: StmtEmpty.value, expr: Go.rawGo("gopurs_runtime.ReadSTRef(posRef_4).IntVal < endPos_1"), exprType: Go.TypeBool.value, nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo("gopurs_runtime.ReadSTRef(posRef_4).IntVal < endPos_1"),
+      exprType: Go.TypeBool.value,
+      nextId,
+    };
   };
 
   // Case 1: ST.while condition `if stopped then pure false else (p <- read posRef; pure (p < endPos))`

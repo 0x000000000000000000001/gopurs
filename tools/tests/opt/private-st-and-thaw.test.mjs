@@ -65,9 +65,24 @@ test("Wave 6D-A: PrivateSTRegions types NewArray across Int, Number, String, Boo
   const recGo = new Go.TypeRecord([new Tuple("k", Go.TypeString.value), new Tuple("v", Go.TypeInt64.value)]);
   const cases = [
     { label: "Int", elemGo: Go.TypeInt64.value, lit: te(new S.Lit(new C.LitInt(7))), goExpr: new Go.GoInt(7) },
-    { label: "Number", elemGo: Go.TypeFloat64.value, lit: te(new S.Lit(new C.LitNumber(-0.0))), goExpr: Go.rawGo("float64(1.5)") },
-    { label: "String", elemGo: Go.TypeString.value, lit: te(new S.Lit(new C.LitString("hi"))), goExpr: new Go.GoString("hi") },
-    { label: "Boolean", elemGo: Go.TypeBool.value, lit: te(new S.Lit(new C.LitBoolean(true))), goExpr: Go.rawGo("true") },
+    {
+      label: "Number",
+      elemGo: Go.TypeFloat64.value,
+      lit: te(new S.Lit(new C.LitNumber(-0.0))),
+      goExpr: Go.rawGo("float64(1.5)"),
+    },
+    {
+      label: "String",
+      elemGo: Go.TypeString.value,
+      lit: te(new S.Lit(new C.LitString("hi"))),
+      goExpr: new Go.GoString("hi"),
+    },
+    {
+      label: "Boolean",
+      elemGo: Go.TypeBool.value,
+      lit: te(new S.Lit(new C.LitBoolean(true))),
+      goExpr: Go.rawGo("true"),
+    },
     { label: "Record", elemGo: recGo, lit: tloc("rec", 99), goExpr: Go.rawGo("rec_99") },
   ];
 
@@ -298,9 +313,24 @@ test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Num
   const recGo = new Go.TypeRecord([new Tuple("k", Go.TypeString.value), new Tuple("v", Go.TypeInt64.value)]);
   const cases = [
     { label: "Int", elemGo: Go.TypeInt64.value, lit: te(new S.Lit(new C.LitInt(7))), goExpr: new Go.GoInt(7) },
-    { label: "Number", elemGo: Go.TypeFloat64.value, lit: te(new S.Lit(new C.LitNumber(-0.0))), goExpr: Go.rawGo("float64(-0.0)") },
-    { label: "String", elemGo: Go.TypeString.value, lit: te(new S.Lit(new C.LitString("ok"))), goExpr: new Go.GoString("ok") },
-    { label: "Boolean", elemGo: Go.TypeBool.value, lit: te(new S.Lit(new C.LitBoolean(false))), goExpr: Go.rawGo("false") },
+    {
+      label: "Number",
+      elemGo: Go.TypeFloat64.value,
+      lit: te(new S.Lit(new C.LitNumber(-0.0))),
+      goExpr: Go.rawGo("float64(-0.0)"),
+    },
+    {
+      label: "String",
+      elemGo: Go.TypeString.value,
+      lit: te(new S.Lit(new C.LitString("ok"))),
+      goExpr: new Go.GoString("ok"),
+    },
+    {
+      label: "Boolean",
+      elemGo: Go.TypeBool.value,
+      lit: te(new S.Lit(new C.LitBoolean(false))),
+      goExpr: Go.rawGo("false"),
+    },
     { label: "Record", elemGo: recGo, lit: tloc("rec", 99), goExpr: Go.rawGo("rec_99") },
     { label: "ADT", elemGo: Go.TypeValue.value, lit: tloc("adt", 98), goExpr: Go.rawGo("adt_98") },
   ];
@@ -354,7 +384,13 @@ test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Num
           new S.EffectBind(
             Nothing.value,
             2,
-            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [te(new S.Lit(new C.LitInt(0))), tc.lit, tloc("arr", 1)])),
+            te(
+              new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [
+                te(new S.Lit(new C.LitInt(0))),
+                tc.lit,
+                tloc("arr", 1),
+              ]),
+            ),
             te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
           ),
         ),
@@ -364,7 +400,11 @@ test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Num
     assert.ok(resPoke instanceof Just, `${tc.label}: thaw+poke should emit`);
     const codePoke = flattenStmts(resPoke.value0.stmts).map(printGoExpr).join("\n");
     assert.match(codePoke, /CopySlice\[/, `${tc.label}: thaw+poke should emit CopySlice`);
-    assert.doesNotMatch(codePoke, /CopySliceExtra\[/, `${tc.label}: thaw+poke without push should not allocate extra cap`);
+    assert.doesNotMatch(
+      codePoke,
+      /CopySliceExtra\[/,
+      `${tc.label}: thaw+poke without push should not allocate extra cap`,
+    );
 
     // 3. unsafeThaw + poke + unsafeFreeze -> UnsafeThawSlice(src)
     const unsafeThawPoke = te(
@@ -376,7 +416,13 @@ test("Wave 6F-3: PrivateSTRegions lowers thawImpl/unsafeThawImpl across Int, Num
           new S.EffectBind(
             Nothing.value,
             2,
-            te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [te(new S.Lit(new C.LitInt(0))), tc.lit, tloc("arr", 1)])),
+            te(
+              new S.UncurriedEffectApp(tqvar("Data.Array.ST", "pokeImpl"), [
+                te(new S.Lit(new C.LitInt(0))),
+                tc.lit,
+                tloc("arr", 1),
+              ]),
+            ),
             te(new S.UncurriedEffectApp(tqvar("Data.Array.ST", "unsafeFreezeImpl"), [tloc("arr", 1)])),
           ),
         ),
@@ -408,7 +454,12 @@ test("Wave 6F-5: PrivateSTRegions pre-sizes NewArray with MakeSliceCap for For a
         return { stmts: StmtEmpty.value, expr: Go.rawGo(`int64(len(${nm}))`), exprType: Go.TypeInt64.value, nextId };
       }
       if (node.value1 instanceof S.Lit && node.value1.value0 instanceof C.LitInt) {
-        return { stmts: StmtEmpty.value, expr: new Go.GoInt(node.value1.value0.value0), exprType: Go.TypeInt64.value, nextId };
+        return {
+          stmts: StmtEmpty.value,
+          expr: new Go.GoInt(node.value1.value0.value0),
+          exprType: Go.TypeInt64.value,
+          nextId,
+        };
       }
       if (node.value1 instanceof S.PrimOp && node.value1.value0 instanceof S.Op2) {
         return { stmts: StmtEmpty.value, expr: Go.rawGo("true"), exprType: Go.TypeBool.value, nextId };
@@ -495,6 +546,10 @@ test("Wave 6F-5: PrivateSTRegions pre-sizes NewArray with MakeSliceCap for For a
     assert.ok(res instanceof Just, `${tc.label}: bounded while NewArray should emit`);
     const code = flattenStmts(res.value0.stmts).map(printGoExpr).join("\n");
     assert.match(code, /MakeSliceCap\[/, `${tc.label}: bounded while should emit MakeSliceCap`);
-    assert.match(code, /\(int64\(len\(a_50\)\)\) \+ \(int64\(len\(b_51\)\)\)/, `${tc.label}: cap should sum both array lengths`);
+    assert.match(
+      code,
+      /\(int64\(len\(a_50\)\)\) \+ \(int64\(len\(b_51\)\)\)/,
+      `${tc.label}: cap should sum both array lengths`,
+    );
   }
 });

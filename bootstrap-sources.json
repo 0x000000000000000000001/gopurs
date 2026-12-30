@@ -2,11 +2,11 @@
   "schema": 1,
   "frontend": {
     "url": "https://github.com/0x000000000000000000001/mu.git",
-    "rev": "514bbc2c653b8738da64820d7c60bd5793c40202"
+    "rev": "133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0"
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "3d87ede649fe43be50626bcc68b52cd01aeea059"
+    "rev": "33a0496daf4dc24b0dc29333d7818f88e38a4028"
   },
   "rustHost": {
     "purust": {

@@ -6,6 +6,40 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0]
+
+Minor release on top of `1.8.0` introducing whole-program `Purlog.Demand` tree-shaking and post-PBO pruning with incremental cache wake-up, broad allocation-elimination and loop/container optimization passes (`BoxedHelpers`, `ClosedCallHoist`, `DominatedBranchCse`, `LocalSTArrays`, `LocalSTRefs`, `STStringBuilderFusion`, `STCodePointBuilderFusion`, `SliceBce`, `StepLoopElim`, `ReboxOpt`, `TypeOrdMapStrTree`), the opt-in build daemon and bytes FFI support, incremental cache fuzzing and `-race` hardening, plus updated `mu` and `purescript-backend-optimizer` pins.
+
+### Whole-Program Demand Analysis & Incremental Pruning
+
+- **`Purlog.Demand` pre-mono, post-mono, and post-PBO pipeline (`Gopurs.Analysis.PurlogDemand`, `Gopurs.Driver.PostPbo`, `Gopurs.Driver.Prepare.Persistent.DemandCheck`, `purlog` `v0.1.0`):**
+  - Replace the legacy BFS tree-shaker with whole-program semi-naive Datalog demand analysis powered by pinned `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), with sound pre-mono and post-mono early-cutoff preservation checks for single-module projected incremental builds.
+  - Add a 3-stage post-PBO demand and cache wake-up pipeline for Release `--main` builds backed by shared `PureScript.Backend.Optimizer.PostPboDemand`, persisting unpruned `declRefs` in an optional `postpbo.json` sidecar (`gopurs/post-pbo-v1`) in `tools/build-cache` while retaining unpruned `0..2.json` headers for cross-module inlining (`GOPURS_NO_POST_PBO_DEMAND=1` opt-out; covered by `tools/tests/opt/post-pbo-demand.test.mjs`).
+
+### Allocation Elimination, Loop & Container Optimizations
+
+- **Closures, record reboxing, regex projection, and dominated branch CSE (`Gopurs.Codegen.BoxedHelpers`, `Gopurs.Opt.Calls.ClosedCallHoist`, `Gopurs.Opt.Calls.DominatedBranchCse`, `Gopurs.Intrinsics.RegexMatchProjection`):**
+  - Propagate `TypeValue` expectations into composite `Branch`/`Update`/`Let` arguments to eliminate `UnboxRec`/`BoxRec` round-trips, and emit single boxed closures for local non-recursive lambdas with zero direct saturated calls.
+  - Hoist lambda-invariant pure closed closure-building calls into deduplicated lazy `sync.Once` module CAFs (`ClosedCallHoist`), hoist pure small duplicated `Branch`/`Update` call arguments (`DominatedBranchCse`), and project `Let`/`EffectBind`-wrapped regex match branches directly onto `matchWholeImpl`.
+- **STArray, StringBuilder, CodePointBuilder, BCE, and OrdMap passes (`LocalSTArrays`, `LocalSTRefs`, `PrivateSTRegions`, `STStringBuilderFusion`, `STCodePointBuilderFusion`, `SliceBce`, `StepLoopElim`, `ReboxOpt`, `LinearOrdMapOwned`, `runtime/ordmap_strtree.go`):**
+  - Scalarise non-escaping local `STArray` and `STRef` allocations, type and pre-size `PrivateSTRegions` slices with zero-copy terminal `unsafeFreeze`, fuse non-escaping `STArray String`/`CodePoint` pipelines directly onto `StringBuilder` and stack-buffered `CodePointBuilder`, and lower `Data.Array.ST.Partial.peek`/`poke` and curried `Data.Array.index`/`unsafeIndex` directly in `O(1)`.
+  - Add sliding-window `SliceBce` bounds-check elimination, SWAR mixed UTF-8 string fast paths, `StepLoopElim` for PBO-inlined `tailRec` loops, `ReboxOpt` dead CAF DCE and `sync.Once` hoisting, iterative slabbed `List` reboxing, flat single-constructor ADTs, `alaF` bool folds, and the compact persistent AVL `TypeOrdMapStrTree` tier.
+
+### Build Daemon, Cache Hardening & Correctness Fixes
+
+- **Persistent daemon, bytes FFI, and cache/concurrency hardening (`Gopurs.Host.Daemon`, `tools/build-cache/`, `tools/tests/cache/cache-fuzz.test.mjs`, `tools/checks/check-conventions.mjs`):**
+  - Integrate the opt-in persistent Unix-socket build daemon, native bytes FFI support, and a seeded incremental SHA-256 cache fuzzer alongside `MuHost.statFilesPar` ctime/inode/device/sha256 fallback, APFS directory casing canonicalization, and deterministic output directory/comment pruning in `tools/build-cache`.
+  - Harden `EventLoopWait` reuse and `LazyCell` panic unlock under `-race`, align UTF-16 `split`/`toUpper`, ECMAScript `Math.pow`/`round`, `intClampFloat` (`+/-Inf` clamping), normal-return exit codes, and UTF-8 BOM (`U+FEFF`) string literal escaping across all hosts, and add the `check-conventions.mjs` structural guardrail.
+
+### Ecosystem Pins & Compatibility
+
+- **Frontend (`mu` `133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0`):**
+  - Escape lone UTF-16 surrogates in Rust `Host.rs` and `Pure.escapeJsonString` (compatible with `purust` `v1.0.0`), make Go host GC/`GOMEMLIMIT` Linux/cgroup-aware, harden `Prim.Row.Union`/`Prim.Row.Nub`, `EscapedSkolem`/`TransitiveExportError`/`TransitiveDctorExportError`, backtick operator precedence, `-0.0` sign bit preservation, and `.mu-cache` source-set invalidation.
+- **Optimizer (`purescript-backend-optimizer` `33a0496daf4dc24b0dc29333d7818f88e38a4028`):**
+  - Add shared `PostPboDemand` pruning, `Purlog.Iteration` 0-CFA whole-program constant-argument specialization (`WholeProgramCfa`), algebraic reflexive folding, trivial field projection, alpha-equivalent branch fusion, post-inlining identity constructor collapse, and IEEE-754/Int32/Euclidean `intMod`/`EffectBind` soundness fixes.
+- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.0.0`, `bd66c3adb56bbb83d39f763486b4efef34285a8c`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
+
 ## [1.8.0]
 
 Minor release on top of `1.7.0` introducing automatic 3-tier adaptive CPU/GPU execution routing (`AutoPar`, `AutoGpu`, `ForkJoinRec`, `ParParallel`), zero-allocation owned array and constant CAF pipelines, codegen and optimizer soundness fixes for recursive direct-effect workers, closure hoisting, and uncurried abstractions inside workers, plus strengthened CI verification.

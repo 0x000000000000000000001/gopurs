@@ -151,14 +151,24 @@ test("Data.Array.ST.Partial.peekImpl and pokeImpl lower directly across scalar, 
     [valKey]: { name: "next_v", goType: Go.TypeInt64.value },
   });
   const peekInt = STArray.emitEffectST(trInt)(ctxInt)(1)(peekFn)([local("idx", 2), local("arr", 1)]).value0;
-  const pokeInt = STArray.emitEffectST(trInt)(ctxInt)(10)(pokeFn)([local("idx", 2), local("val", 3), local("arr", 1)]).value0;
+  const pokeInt = STArray.emitEffectST(trInt)(ctxInt)(10)(pokeFn)([
+    local("idx", 2),
+    local("val", 3),
+    local("arr", 1),
+  ]).value0;
 
   const loopFn = new Go.GoFunctionDecl({
     name: generated("PartialProbe")("Call_PartialProbe_bumpAll"),
     params: [new Tuple("n_0", Go.TypeInt64.value)],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
-      new Go.GoAssign("tbl_0", new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "STArrayReplicateInt"), [new Go.GoVar("n_0"), new Go.GoInt(5)])),
+      new Go.GoAssign(
+        "tbl_0",
+        new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "STArrayReplicateInt"), [
+          new Go.GoVar("n_0"),
+          new Go.GoInt(5),
+        ]),
+      ),
       Go.rawGo("var sum int64"),
       new Go.GoForRange("i_loop := int64(0); i_loop < n_0; i_loop++", [
         ...flattenStmts(peekInt.stmts),
@@ -173,8 +183,16 @@ test("Data.Array.ST.Partial.peekImpl and pokeImpl lower directly across scalar, 
   const optimized = STArrayLoops.optimizeDecls("PartialProbe")([loopFn]);
   const code = printGoDecl(optimized[0]);
   assert.match(code, /MakeSliceInt(32|64)/, `expected SliceParams specialization to raw int slice:\n${code}`);
-  assert.doesNotMatch(code, /STArrayPartialPeekIntSlow/, `expected slow fallback stripped after specialization:\n${code}`);
-  assert.doesNotMatch(code, /STArrayPokeIntSlow/, `expected slow poke fallback stripped after specialization:\n${code}`);
+  assert.doesNotMatch(
+    code,
+    /STArrayPartialPeekIntSlow/,
+    `expected slow fallback stripped after specialization:\n${code}`,
+  );
+  assert.doesNotMatch(
+    code,
+    /STArrayPokeIntSlow/,
+    `expected slow poke fallback stripped after specialization:\n${code}`,
+  );
 
   const dir = mkdtempSync(join(tmpdir(), "gopurs-starray-partial-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -201,7 +219,12 @@ func main() {
 `,
   );
 
-  const res = spawnSync("go", ["run", "."], { cwd: dir, encoding: "utf8", timeout: 30_000, env: { ...process.env, GOWORK: "off" } });
+  const res = spawnSync("go", ["run", "."], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, GOWORK: "off" },
+  });
   assert.ifError(res.error);
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.equal(res.stdout.trim(), "starray partial ok");

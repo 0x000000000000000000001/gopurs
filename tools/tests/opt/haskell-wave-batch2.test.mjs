@@ -21,7 +21,10 @@ import * as TailReturnPass from "../../../output/Gopurs.Opt.Calls.TailReturnPass
 import * as AsciiVersion from "../../../output/Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion/index.js";
 import * as CharCodeLoops from "../../../output/Gopurs.Opt.Loops.CharCodeLoops/index.js";
 import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+import {
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as FreeVars from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";
@@ -35,8 +38,7 @@ const qvar = (mod, name, type = C.Any.value) => new TcoExpr(ann(type), new S.Var
 const lvar = (name, lvl, type = C.Any.value) => new TcoExpr(ann(type), new S.Local(new Just(name), lvl));
 const litInt = (n) => new TcoExpr(ann(C.Int.value), new S.Lit(new C.LitInt(n)));
 const litStr = (s) => new TcoExpr(ann(C.String.value), new S.Lit(new C.LitString(s)));
-const app = (fn, args, type = C.Any.value) =>
-  new TcoExpr(ann(type), new S.App(fn, args));
+const app = (fn, args, type = C.Any.value) => new TcoExpr(ann(type), new S.App(fn, args));
 
 const baseMeta = withReboxFields({
   ctorTypes: buildConstructorTypes([]),
@@ -129,7 +131,12 @@ test("stringPrefixSuffixComparison lowers dynamic and constant prefix/suffix che
       return { stmts: StmtEmpty.value, expr: new Go.GoVar(name), exprType: Go.TypeString.value, nextId };
     }
     if (syn instanceof S.Lit && syn.value0 instanceof C.LitString) {
-      return { stmts: StmtEmpty.value, expr: new Go.GoString(syn.value0.value0), exprType: Go.TypeString.value, nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoString(syn.value0.value0),
+        exprType: Go.TypeString.value,
+        nextId,
+      };
     }
     throw new Error("unexpected expr in mini translator");
   };
@@ -141,23 +148,23 @@ test("stringPrefixSuffixComparison lowers dynamic and constant prefix/suffix che
   const pLocal = lvar("pfx", 1, C.String.value);
 
   // 1. Dynamic prefix: CU.take (CU.length pfx) s == pfx
-  const dynPfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(
-    new S.OpStringOrd(S.OpEq.value),
-  )(app(cuTake, [app(cuLen, [pLocal], C.Int.value), sLocal], C.String.value))(pLocal);
+  const dynPfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(new S.OpStringOrd(S.OpEq.value))(
+    app(cuTake, [app(cuLen, [pLocal], C.Int.value), sLocal], C.String.value),
+  )(pLocal);
   assert.ok(dynPfx instanceof Just, "dynamic prefix should lower");
   assert.equal(printGoExpr(dynPfx.value0.expr), "gopurs_runtime.StringHasPrefixCU(s_0, pfx_1)");
 
   // 2. Constant-folded prefix with !=: CU.take 4 s /= "FROM"
-  const constPfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(
-    new S.OpStringOrd(S.OpNotEq.value),
-  )(app(cuTake, [litInt(4), sLocal], C.String.value))(litStr("FROM"));
+  const constPfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(new S.OpStringOrd(S.OpNotEq.value))(
+    app(cuTake, [litInt(4), sLocal], C.String.value),
+  )(litStr("FROM"));
   assert.ok(constPfx instanceof Just, "constant prefix != should lower");
   assert.equal(printGoExpr(constPfx.value0.expr), '!(gopurs_runtime.StringHasPrefixCU(s_0, "FROM"))');
 
   // 3. Mismatched constant length must NOT lower
-  const badLen = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(
-    new S.OpStringOrd(S.OpEq.value),
-  )(app(cuTake, [litInt(3), sLocal], C.String.value))(litStr("FROM"));
+  const badLen = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(new S.OpStringOrd(S.OpEq.value))(
+    app(cuTake, [litInt(3), sLocal], C.String.value),
+  )(litStr("FROM"));
   assert.ok(badLen instanceof Nothing, "mismatched take length must reject");
 
   // 4. Dynamic suffix: CU.drop (CU.length s - CU.length pfx) s == pfx
@@ -171,17 +178,17 @@ test("stringPrefixSuffixComparison lowers dynamic and constant prefix/suffix che
       ),
     ),
   );
-  const dynSfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(
-    new S.OpStringOrd(S.OpEq.value),
-  )(app(cuDrop, [subLen, sLocal], C.String.value))(pLocal);
+  const dynSfx = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(new S.OpStringOrd(S.OpEq.value))(
+    app(cuDrop, [subLen, sLocal], C.String.value),
+  )(pLocal);
   assert.ok(dynSfx instanceof Just, "dynamic suffix should lower");
   assert.equal(printGoExpr(dynSfx.value0.expr), "gopurs_runtime.StringHasSuffixCU(s_0, pfx_1)");
 
   // 5. Impure repeated pattern (e.g. Var call) must NOT lower
   const impure = app(qvar("Acme", "getPfx"), [sLocal], C.String.value);
-  const rejImpure = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(
-    new S.OpStringOrd(S.OpEq.value),
-  )(app(cuTake, [app(cuLen, [impure], C.Int.value), sLocal], C.String.value))(impure);
+  const rejImpure = PrimitiveExprs.stringPrefixSuffixComparison(translate)(ctx)(0)(new S.OpStringOrd(S.OpEq.value))(
+    app(cuTake, [app(cuLen, [impure], C.Int.value), sLocal], C.String.value),
+  )(impure);
   assert.ok(rejImpure instanceof Nothing, "impure repeated pattern must reject");
 });
 
@@ -193,12 +200,23 @@ test("StringOps.emitDrop/emitTakeCU check StringIsCachedASCII and cap inline sca
       return { stmts: StmtEmpty.value, expr: new Go.GoInt(syn.value0.value0), exprType: Go.TypeInt64.value, nextId };
     }
     if (syn instanceof S.Lit && syn.value0 instanceof C.LitString) {
-      return { stmts: StmtEmpty.value, expr: new Go.GoString(syn.value0.value0), exprType: Go.TypeString.value, nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoString(syn.value0.value0),
+        exprType: Go.TypeString.value,
+        nextId,
+      };
     }
     throw new Error("unexpected expr");
   };
-  const dropRes = StringOps.emit(translate)(ctx)(0)(litStr(""))(qvar("Data.String.CodeUnits", "drop"))([litInt(100), litStr("hello")]);
-  const takeRes = StringOps.emit(translate)(ctx)(0)(litStr(""))(qvar("Data.String.CodeUnits", "take"))([litInt(100), litStr("hello")]);
+  const dropRes = StringOps.emit(translate)(ctx)(0)(litStr(""))(qvar("Data.String.CodeUnits", "drop"))([
+    litInt(100),
+    litStr("hello"),
+  ]);
+  const takeRes = StringOps.emit(translate)(ctx)(0)(litStr(""))(qvar("Data.String.CodeUnits", "take"))([
+    litInt(100),
+    litStr("hello"),
+  ]);
   assert.ok(dropRes instanceof Just && takeRes instanceof Just);
   const dropGo = printGoExpr(dropRes.value0.expr);
   const takeGo = printGoExpr(takeRes.value0.expr);
@@ -233,8 +251,14 @@ test("TailReturnPass.optimizeSelfTailDecls lowers self-tail calls safely across 
               [],
               [
                 new Go.GoAssign("next", new Go.GoVar("st")),
-                new Go.GoMutate("next.P_pos", new Go.GoBinOp("-", new Go.GoSelector(new Go.GoVar("st"), "P_pos"), new Go.GoInt(1))),
-                new Go.GoMutate("next.P_acc", new Go.GoBinOp("+", new Go.GoSelector(new Go.GoVar("st"), "P_acc"), Go.rawGo("0.5"))),
+                new Go.GoMutate(
+                  "next.P_pos",
+                  new Go.GoBinOp("-", new Go.GoSelector(new Go.GoVar("st"), "P_pos"), new Go.GoInt(1)),
+                ),
+                new Go.GoMutate(
+                  "next.P_acc",
+                  new Go.GoBinOp("+", new Go.GoSelector(new Go.GoVar("st"), "P_acc"), Go.rawGo("0.5")),
+                ),
                 new Go.GoMutate("next.P_flag", new Go.GoPrefixOp("!", new Go.GoSelector(new Go.GoVar("st"), "P_flag"))),
                 new Go.GoReturn(new Go.GoVar("next")),
               ],
@@ -262,10 +286,7 @@ test("TailReturnPass.optimizeSelfTailDecls lowers self-tail calls safely across 
         [new Go.GoReturn(new Go.GoVar("fns"))],
         [],
       ),
-      new Go.GoAssign(
-        "f",
-        new Go.GoFuncLit([], [], new Go.GoVar("n"), Go.TypeInt64.value),
-      ),
+      new Go.GoAssign("f", new Go.GoFuncLit([], [], new Go.GoVar("n"), Go.TypeInt64.value)),
       new Go.GoReturn(
         new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(capSym)), [
           new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1)),
@@ -284,7 +305,11 @@ test("TailReturnPass.optimizeSelfTailDecls lowers self-tail calls safely across 
     body: new Go.GoBlock([
       Go.rawGo("defer func(){}()"),
       new Go.GoIfElse(new Go.GoBinOp("<=", new Go.GoVar("n"), new Go.GoInt(0)), [new Go.GoReturn(new Go.GoInt(0))], []),
-      new Go.GoReturn(new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(deferSym)), [new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1))])),
+      new Go.GoReturn(
+        new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(deferSym)), [
+          new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1)),
+        ]),
+      ),
     ]),
   });
 
@@ -292,8 +317,14 @@ test("TailReturnPass.optimizeSelfTailDecls lowers self-tail calls safely across 
   const code0 = printGoDecl(out[0]);
   const code1 = printGoDecl(out[1]);
   const code2 = printGoDecl(out[2]);
-  assert.ok(code0.includes("__self_tco_0:") && code0.includes("continue __self_tco_0"), "self-tail record fn must lower to GoFor");
-  assert.ok(code1.includes("continue __self_tco_0") && code1.includes("n := n_loop"), "closure capture fn must rebind per-iteration n");
+  assert.ok(
+    code0.includes("__self_tco_0:") && code0.includes("continue __self_tco_0"),
+    "self-tail record fn must lower to GoFor",
+  );
+  assert.ok(
+    code1.includes("continue __self_tco_0") && code1.includes("n := n_loop"),
+    "closure capture fn must rebind per-iteration n",
+  );
   assert.ok(!code2.includes("__self_tco_0"), "function with defer must NOT be converted to loop");
 
   runGoTest(`
@@ -333,10 +364,7 @@ test("AsciiVersion.hoistLoopInvariantBoxing lazily hoists invariant BoxRec/BoxTy
 
   const decl = new Go.GoFunctionDecl({
     name: fnSym,
-    params: [
-      new Tuple("n", Go.TypeInt64.value),
-      new Tuple("rec", Go.TypeInt64.value),
-    ],
+    params: [new Tuple("n", Go.TypeInt64.value), new Tuple("rec", Go.TypeInt64.value)],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
       new Go.GoAssign("acc", Go.rawGo("int64(0)")),
@@ -345,7 +373,10 @@ test("AsciiVersion.hoistLoopInvariantBoxing lazily hoists invariant BoxRec/BoxTy
           "v",
           new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(boxRecSym)), [new Go.GoVar("rec")]),
         ),
-        new Go.GoMutate("acc", new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoSelector(new Go.GoVar("v"), "IntVal"))),
+        new Go.GoMutate(
+          "acc",
+          new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoSelector(new Go.GoVar("v"), "IntVal")),
+        ),
       ]),
       new Go.GoReturn(new Go.GoVar("acc")),
     ]),
@@ -354,10 +385,7 @@ test("AsciiVersion.hoistLoopInvariantBoxing lazily hoists invariant BoxRec/BoxTy
   // Mutated variable inside loop must NOT be hoisted!
   const mutDecl = new Go.GoFunctionDecl({
     name: mutSym,
-    params: [
-      new Tuple("n", Go.TypeInt64.value),
-      new Tuple("rec", Go.TypeInt64.value),
-    ],
+    params: [new Tuple("n", Go.TypeInt64.value), new Tuple("rec", Go.TypeInt64.value)],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
       new Go.GoAssign("acc", Go.rawGo("int64(0)")),
@@ -367,7 +395,10 @@ test("AsciiVersion.hoistLoopInvariantBoxing lazily hoists invariant BoxRec/BoxTy
           "v",
           new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(boxRecSym)), [new Go.GoVar("rec")]),
         ),
-        new Go.GoMutate("acc", new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoSelector(new Go.GoVar("v"), "IntVal"))),
+        new Go.GoMutate(
+          "acc",
+          new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoSelector(new Go.GoVar("v"), "IntVal")),
+        ),
       ]),
       new Go.GoReturn(new Go.GoVar("acc")),
     ]),
@@ -376,7 +407,10 @@ test("AsciiVersion.hoistLoopInvariantBoxing lazily hoists invariant BoxRec/BoxTy
   const out = AsciiVersion.versionAsciiLoops([decl, mutDecl]);
   const code0 = printGoDecl(out[0]);
   const code1 = printGoDecl(out[1]);
-  assert.ok(code0.includes("__licm_box_0") && code0.includes("__licm_box_ok_0"), "invariant BoxRec should hoist lazily");
+  assert.ok(
+    code0.includes("__licm_box_0") && code0.includes("__licm_box_ok_0"),
+    "invariant BoxRec should hoist lazily",
+  );
   assert.ok(!code1.includes("__licm_box_"), "mutated BoxRec arg must NOT hoist");
 
   runGoTest(`
@@ -420,7 +454,10 @@ test("CharCodeLoops scalarizes non-escaping ToCharArray with ASCII fast path and
     body: new Go.GoBlock([
       new Go.GoAssign("cs", new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(toCharSym)), [new Go.GoVar("s")])),
       new Go.GoMutate("var cs_loop []string", new Go.GoVar("cs")),
-      new Go.GoMutate("var i_loop int64", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("cs")])])),
+      new Go.GoMutate(
+        "var i_loop int64",
+        new Go.GoCall(new Go.GoVar("int64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("cs")])]),
+      ),
       new Go.GoFor("trimLbl", [
         Go.rawGo("var cs_it []string = cs_loop"),
         Go.rawGo("var i_it int64 = i_loop"),
@@ -516,7 +553,9 @@ test("ArrayIntrinsics recognizes Data.Array.any/all/anyImpl/allImpl including to
   );
 
   // Verify toCharArray fusion emits DecodeCodeUnit loop without calling Data_String_CodeUnits_ToCharArray
-  const ctx = mkContext(Map.singleton(FreeVars.localId(new Just("s"))(0))({ name: "s_0", goType: Go.TypeString.value }));
+  const ctx = mkContext(
+    Map.singleton(FreeVars.localId(new Just("s"))(0))({ name: "s_0", goType: Go.TypeString.value }),
+  );
   const translate = (_ctx) => (nextId) => (expr) => {
     const syn = expr.value1;
     if (syn instanceof S.Local) {
@@ -528,10 +567,20 @@ test("ArrayIntrinsics recognizes Data.Array.any/all/anyImpl/allImpl including to
     if (syn instanceof S.PrimOp && syn.value0 instanceof S.Op2) {
       const l = translate(_ctx)(nextId)(syn.value0.value1);
       const r = translate(_ctx)(l.nextId)(syn.value0.value2);
-      return { stmts: StmtEmpty.value, expr: new Go.GoBinOp("==", l.expr, r.expr), exprType: Go.TypeBool.value, nextId: r.nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoBinOp("==", l.expr, r.expr),
+        exprType: Go.TypeBool.value,
+        nextId: r.nextId,
+      };
     }
     if (syn instanceof S.Lit && syn.value0 instanceof C.LitString) {
-      return { stmts: StmtEmpty.value, expr: new Go.GoString(syn.value0.value0), exprType: Go.TypeString.value, nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoString(syn.value0.value0),
+        exprType: Go.TypeString.value,
+        nextId,
+      };
     }
     throw new Error("unexpected expr");
   };
@@ -545,13 +594,27 @@ test("ArrayIntrinsics recognizes Data.Array.any/all/anyImpl/allImpl including to
       ),
     ),
   );
-  const toCharCall = app(qvar("Data.String.CodeUnits", "toCharArray"), [lvar("s", 0, C.String.value)], new C.Array(C.Char.value));
-  const anyRes = ArrayIntrinsics.emitUncurried(translate)(ctx)(0)([predLam, toCharCall])(ArrayIntrinsics.AnyArray.value);
-  const allRes = ArrayIntrinsics.emitUncurried(translate)(ctx)(0)([predLam, toCharCall])(ArrayIntrinsics.AllArray.value);
+  const toCharCall = app(
+    qvar("Data.String.CodeUnits", "toCharArray"),
+    [lvar("s", 0, C.String.value)],
+    new C.Array(C.Char.value),
+  );
+  const anyRes = ArrayIntrinsics.emitUncurried(translate)(ctx)(0)([predLam, toCharCall])(
+    ArrayIntrinsics.AnyArray.value,
+  );
+  const allRes = ArrayIntrinsics.emitUncurried(translate)(ctx)(0)([predLam, toCharCall])(
+    ArrayIntrinsics.AllArray.value,
+  );
   const anyGo = printGoExpr(anyRes.expr);
   const allGo = printGoExpr(allRes.expr);
-  assert.ok(!anyGo.includes("ToCharArray") && anyGo.includes("DecodeCodeUnit"), "any(toCharArray) must fuse to code-unit loop");
-  assert.ok(!allGo.includes("ToCharArray") && allGo.includes("DecodeCodeUnit"), "all(toCharArray) must fuse to code-unit loop");
+  assert.ok(
+    !anyGo.includes("ToCharArray") && anyGo.includes("DecodeCodeUnit"),
+    "any(toCharArray) must fuse to code-unit loop",
+  );
+  assert.ok(
+    !allGo.includes("ToCharArray") && allGo.includes("DecodeCodeUnit"),
+    "all(toCharArray) must fuse to code-unit loop",
+  );
 
   runGoTest(`
 func anyIsA(s_0 string) bool { return ${anyGo} }

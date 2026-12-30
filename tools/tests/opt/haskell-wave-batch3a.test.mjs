@@ -26,7 +26,10 @@ import {
   buildEnumAdtMetadata,
   buildFlatSumAdtMetadata,
 } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+import {
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as FreeVars from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";
@@ -136,7 +139,11 @@ test("buildFlatSumAdtMetadata unboxes monomorphic single-constructor flat-scalar
         mkDecl("PairInt", [], [["PairInt", [C.Int.value, C.Int.value]]]),
         mkDecl("QuadScalar", [], [["QuadScalar", [C.Int.value, C.Number.value, C.Boolean.value, C.String.value]]]),
         mkDecl("TooManyStrings", [], [["TooManyStrings", [C.String.value, C.String.value]]]),
-        mkDecl("TooManyFields", [], [["TooManyFields", [C.Int.value, C.Int.value, C.Int.value, C.Int.value, C.Int.value]]]),
+        mkDecl(
+          "TooManyFields",
+          [],
+          [["TooManyFields", [C.Int.value, C.Int.value, C.Int.value, C.Int.value, C.Int.value]]],
+        ),
         mkDecl("SingleField", [], [["SingleField", [C.Int.value]]]),
         mkDecl("PolyPair", ["a"], [["PolyPair", [new C.TypeVar("a"), C.Int.value]]]),
       ],
@@ -144,11 +151,26 @@ test("buildFlatSumAdtMetadata unboxes monomorphic single-constructor flat-scalar
   ];
   const flat = buildFlatSumAdtMetadata(mods);
   assert.ok(Map.lookup(Ord.ordString)("Test.Flat.PairInt")(flat) instanceof Just, "2-Int single-ctor ADT should unbox");
-  assert.ok(Map.lookup(Ord.ordString)("Test.Flat.QuadScalar")(flat) instanceof Just, "4-scalar (max 1 string) single-ctor ADT should unbox");
-  assert.ok(Map.lookup(Ord.ordString)("Test.Flat.TooManyStrings")(flat) instanceof Nothing, "2-string single-ctor ADT must stay boxed");
-  assert.ok(Map.lookup(Ord.ordString)("Test.Flat.TooManyFields")(flat) instanceof Nothing, "5-field single-ctor ADT must stay boxed");
-  assert.ok(Map.lookup(Ord.ordString)("Test.Flat.SingleField")(flat) instanceof Nothing, "1-field newtype-like ADT stays on existing path");
-  assert.ok(Map.lookup(Ord.ordString)("Test.Flat.PolyPair")(flat) instanceof Nothing, "polymorphic ADT must stay boxed");
+  assert.ok(
+    Map.lookup(Ord.ordString)("Test.Flat.QuadScalar")(flat) instanceof Just,
+    "4-scalar (max 1 string) single-ctor ADT should unbox",
+  );
+  assert.ok(
+    Map.lookup(Ord.ordString)("Test.Flat.TooManyStrings")(flat) instanceof Nothing,
+    "2-string single-ctor ADT must stay boxed",
+  );
+  assert.ok(
+    Map.lookup(Ord.ordString)("Test.Flat.TooManyFields")(flat) instanceof Nothing,
+    "5-field single-ctor ADT must stay boxed",
+  );
+  assert.ok(
+    Map.lookup(Ord.ordString)("Test.Flat.SingleField")(flat) instanceof Nothing,
+    "1-field newtype-like ADT stays on existing path",
+  );
+  assert.ok(
+    Map.lookup(Ord.ordString)("Test.Flat.PolyPair")(flat) instanceof Nothing,
+    "polymorphic ADT must stay boxed",
+  );
 });
 
 test("WithFunctionDataPair preserves both boxed and unboxed native callbacks across Record, Number (NaN/-0.0/Inf), String, Boolean, Int", () => {
@@ -216,10 +238,7 @@ func TestWithFunctionDataPairMultiType(t *testing.T) {
 });
 
 test("emitAlaFBoolFold lowers Disj/Conj alaF array folds into short-circuiting native loops across Int, Number (NaN), String, Record", () => {
-  const idFn = new TcoExpr(
-    ann(C.Any.value),
-    new S.Abs([new Tuple(new Just("v"), 10)], lvar("v", 10, C.Any.value)),
-  );
+  const idFn = new TcoExpr(ann(C.Any.value), new S.Abs([new Tuple(new Just("v"), 10)], lvar("v", 10, C.Any.value)));
   const mkFoldFn = (isAll) => {
     const fLvl = 20;
     const xLvl = 21;
@@ -242,10 +261,13 @@ test("emitAlaFBoolFold lowers Disj/Conj alaF array folds into short-circuiting n
   const xsInt = lvar("xs", 0, new C.Array(C.Int.value));
   const pred = new TcoExpr(
     ann(new C.Func([C.Int.value], C.Boolean.value)),
-    new S.Abs([new Tuple(new Just("x"), 1)], new TcoExpr(
-      ann(C.Boolean.value),
-      new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpGt.value), lvar("x", 1, C.Int.value), litInt(10))),
-    )),
+    new S.Abs(
+      [new Tuple(new Just("x"), 1)],
+      new TcoExpr(
+        ann(C.Boolean.value),
+        new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpGt.value), lvar("x", 1, C.Int.value), litInt(10))),
+      ),
+    ),
   );
   const bound = Map.singleton(FreeVars.localId(new Just("xs"))(0))({
     name: "xs_0",
@@ -262,7 +284,12 @@ test("emitAlaFBoolFold lowers Disj/Conj alaF array folds into short-circuiting n
       }
     }
     if (syn instanceof S.Lit && syn.value0 instanceof C.LitInt) {
-      return { stmts: StmtEmpty.value, expr: new Go.GoInt(syn.value0.value0), exprType: Go.TypeInt64.value, nextId: nid };
+      return {
+        stmts: StmtEmpty.value,
+        expr: new Go.GoInt(syn.value0.value0),
+        exprType: Go.TypeInt64.value,
+        nextId: nid,
+      };
     }
     if (syn instanceof S.PrimOp && syn.value0 instanceof S.Op2) {
       const rL = translate(_c)(nid)(syn.value0.value1);
@@ -281,13 +308,19 @@ test("emitAlaFBoolFold lowers Disj/Conj alaF array folds into short-circuiting n
   const resDisj = BasicFolds.emitAlaFBoolFold(translate)(ctx)(1)(alaFVar)([idFn, mkFoldFn(false), pred, xsInt]);
   assert.ok(resDisj instanceof Just, "alaF Disj foldrArray must lower natively");
   const codeDisj = printGoExpr(resDisj.value0.expr);
-  assert.ok(codeDisj.includes("return true") && codeDisj.includes("return false"), "Disj fold must short-circuit with native bool returns");
+  assert.ok(
+    codeDisj.includes("return true") && codeDisj.includes("return false"),
+    "Disj fold must short-circuit with native bool returns",
+  );
   assert.ok(!codeDisj.includes("Apply"), "inlined Disj lambda must avoid runtime Apply");
 
   const resConj = BasicFolds.emitAlaFBoolFold(translate)(ctx)(1)(alaFVar)([idFn, mkFoldFn(true), pred, xsInt]);
   assert.ok(resConj instanceof Just, "alaF Conj foldrArray must lower natively");
   const codeConj = printGoExpr(resConj.value0.expr);
-  assert.ok(codeConj.includes("return false") && codeConj.includes("return true"), "Conj fold must short-circuit with native bool returns");
+  assert.ok(
+    codeConj.includes("return false") && codeConj.includes("return true"),
+    "Conj fold must short-circuit with native bool returns",
+  );
 
   runGoTest(`
 func testDisj(xs_0 []int64) bool { return ${codeDisj} }
@@ -304,12 +337,17 @@ func TestAlaFBoolFold(t *testing.T) {
 });
 
 test("tryEmitInlineAnyAll strips Typed (Array _) without eager full-slice unboxing copy", () => {
-  const recTy = new C.Record(new C.Row([new Tuple("flag", C.Boolean.value), new Tuple("tag", C.String.value)], Nothing.value));
+  const recTy = new C.Record(
+    new C.Row([new Tuple("flag", C.Boolean.value), new Tuple("tag", C.String.value)], Nothing.value),
+  );
   const rawArr = lvar("raw", 0, new C.Array(C.Any.value));
   const typedArr = new TcoExpr(ann(new C.Array(recTy)), new S.Typed(new C.Array(recTy), rawArr));
   const pred = new TcoExpr(
     ann(new C.Func([recTy], C.Boolean.value)),
-    new S.Abs([new Tuple(new Just("r"), 1)], new TcoExpr(ann(C.Boolean.value), new S.Accessor(lvar("r", 1, recTy), new S.GetProp("flag")))),
+    new S.Abs(
+      [new Tuple(new Just("r"), 1)],
+      new TcoExpr(ann(C.Boolean.value), new S.Accessor(lvar("r", 1, recTy), new S.GetProp("flag"))),
+    ),
   );
   const bound = Map.singleton(FreeVars.localId(new Just("raw"))(0))({
     name: "raw_0",
@@ -323,7 +361,9 @@ test("tryEmitInlineAnyAll strips Typed (Array _) without eager full-slice unboxi
       return {
         stmts: StmtEmpty.value,
         expr: Go.rawGo("EAGER_COPY_SENTINEL()"),
-        exprType: new Go.TypeNativeArray(new Go.TypeRecord([new Tuple("flag", Go.TypeBool.value), new Tuple("tag", Go.TypeString.value)])),
+        exprType: new Go.TypeNativeArray(
+          new Go.TypeRecord([new Tuple("flag", Go.TypeBool.value), new Tuple("tag", Go.TypeString.value)]),
+        ),
         nextId: nid,
       };
     }
@@ -336,14 +376,22 @@ test("tryEmitInlineAnyAll strips Typed (Array _) without eager full-slice unboxi
     }
     if (syn instanceof S.Accessor) {
       const rObj = translate(c)(nid)(syn.value0);
-      return { stmts: rObj.stmts, expr: new Go.GoStructAccess(rObj.expr, "P_flag"), exprType: Go.TypeBool.value, nextId: rObj.nextId };
+      return {
+        stmts: rObj.stmts,
+        expr: new Go.GoStructAccess(rObj.expr, "P_flag"),
+        exprType: Go.TypeBool.value,
+        nextId: rObj.nextId,
+      };
     }
     return { stmts: StmtEmpty.value, expr: Go.rawGo("nil"), exprType: Go.TypeValue.value, nextId: nid };
   };
 
   const res = ArrayIntrinsics.emitUncurried(translate)(ctx)(1)([pred, typedArr])(ArrayIntrinsics.AllArray.value);
   const code = printGoExpr(res.expr);
-  assert.ok(!code.includes("EAGER_COPY_SENTINEL"), "all must strip Typed(Array _) before translating to avoid O(N) pre-copy");
+  assert.ok(
+    !code.includes("EAGER_COPY_SENTINEL"),
+    "all must strip Typed(Array _) before translating to avoid O(N) pre-copy",
+  );
   assert.ok(code.includes("UnboxRec_"), "all must unbox lazily per element inside the loop");
 });
 
@@ -357,7 +405,11 @@ test("DirectEffects.isBareDirectEffect admits EffectDefer/EffectBind/PrimEffect 
 
   assert.equal(DirectEffects.isBareDirectEffect(deferEff), true, "EffectDefer is bare direct effect");
   assert.equal(DirectEffects.isBareDirectEffect(bindEff), true, "EffectBind is bare direct effect");
-  assert.equal(DirectEffects.isBareDirectEffect(letEff), true, "Let wrapping EffectBind is deferred by EffectExprs.wrap");
+  assert.equal(
+    DirectEffects.isBareDirectEffect(letEff),
+    true,
+    "Let wrapping EffectBind is deferred by EffectExprs.wrap",
+  );
   assert.equal(DirectEffects.isBareDirectEffect(varEff), false, "opaque Var CAF must not become nullary Exec_ worker");
 });
 
@@ -376,10 +428,7 @@ test("constantPositiveDivMod avoids wrapping LHS statements in IIFE, and TailRet
   const innerIIFE = new Go.GoCall(
     new Go.GoFuncLit(
       [],
-      [
-        new Go.GoAssign("v_0", new Go.GoVar("xs")),
-        new Go.GoAssign("idx_0", new Go.GoVar("i")),
-      ],
+      [new Go.GoAssign("v_0", new Go.GoVar("xs")), new Go.GoAssign("idx_0", new Go.GoVar("i"))],
       new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoIndex(new Go.GoVar("v_0"), new Go.GoVar("idx_0"))),
       Go.TypeInt64.value,
     ),
@@ -397,10 +446,24 @@ test("constantPositiveDivMod avoids wrapping LHS statements in IIFE, and TailRet
       new Go.GoAssign("acc", new Go.GoVar("acc_loop")),
       new Go.GoAssign("i", new Go.GoVar("i_loop")),
       Go.rawGo("{"),
-      new Go.GoIfElse(new Go.GoBinOp(">=", new Go.GoVar("i"), new Go.GoCall(new Go.GoVar("int64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("xs")])])), [new Go.GoReturn(new Go.GoVar("acc"))], []),
+      new Go.GoIfElse(
+        new Go.GoBinOp(
+          ">=",
+          new Go.GoVar("i"),
+          new Go.GoCall(new Go.GoVar("int64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("xs")])]),
+        ),
+        [new Go.GoReturn(new Go.GoVar("acc"))],
+        [],
+      ),
       Go.rawGo("}"),
       Go.rawGo("{"),
-      new Go.GoMutate("acc_loop", new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "IntModPos64"), [innerIIFE, new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(10000007)])])),
+      new Go.GoMutate(
+        "acc_loop",
+        new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "IntModPos64"), [
+          innerIIFE,
+          new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(10000007)]),
+        ]),
+      ),
       new Go.GoMutate("i_loop", new Go.GoBinOp("+", new Go.GoVar("i"), new Go.GoInt(1))),
       new Go.GoContinue("sumLoop"),
       Go.rawGo("}"),

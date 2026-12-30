@@ -778,11 +778,19 @@ test("Wave 6A: ResidualEffectBind collapses identity Let, inert PrimEffect/Effec
 
   // 1. Identity Let (Let x = rhs in x) + PrimEffect EffectRefRead inside EffectBind + ST.while
   const refVar = loc("ref", 1);
-  const condBind = mk(new S.EffectDefer(mk(new S.EffectBind(new Just("p"), 20, loc(null, 10), mk(new S.EffectPure(loc("p", 20)))))));
+  const condBind = mk(
+    new S.EffectDefer(mk(new S.EffectBind(new Just("p"), 20, loc(null, 10), mk(new S.EffectPure(loc("p", 20)))))),
+  );
   const bodyRead = mk(new S.PrimEffect(new S.EffectRefRead(refVar)));
-  const bodyBind = mk(new S.EffectDefer(mk(new S.EffectBind(new Just("x"), 21, loc(null, 11), mk(new S.EffectPure(loc("x", 21)))))));
+  const bodyBind = mk(
+    new S.EffectDefer(mk(new S.EffectBind(new Just("x"), 21, loc(null, 11), mk(new S.EffectPure(loc("x", 21)))))),
+  );
   const whileCall = app(qvar("Control.Monad.ST.Internal", "while"), [loc(null, 12), loc(null, 13)]);
-  const afterWhile = mk(new S.EffectDefer(mk(new S.EffectBind(Nothing.value, 22, loc(null, 14), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(7)))))))));
+  const afterWhile = mk(
+    new S.EffectDefer(
+      mk(new S.EffectBind(Nothing.value, 22, loc(null, 14), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(7))))))),
+    ),
+  );
   const expr1 = mk(
     new S.Let(
       Nothing.value,
@@ -838,10 +846,7 @@ test("Wave 6A: ResidualEffectBind collapses identity Let, inert PrimEffect/Effec
   const out2 = runMod(nestedEff);
   assert.ok(out2 instanceof S.EffectDefer, "outer EffectDefer preserved");
   assert.ok(out2.value0 instanceof S.EffectPure, "EffectPure preserved");
-  assert.ok(
-    out2.value0.value0 instanceof S.EffectDefer,
-    "inner deferred action inside EffectPure must stay deferred",
-  );
+  assert.ok(out2.value0.value0 instanceof S.EffectDefer, "inner deferred action inside EffectPure must stay deferred");
 
   // 3. Non-inert operand in EffectRefWrite must NOT sink inside EffectDefer (preserves strict evaluation order)
   const impureCall = app(qvar("External", "compute"), [mk(new S.Lit(new C.LitInt(1)))]);
@@ -850,7 +855,11 @@ test("Wave 6A: ResidualEffectBind collapses identity Let, inert PrimEffect/Effec
       Nothing.value,
       30,
       mk(new S.PrimEffect(new S.EffectRefWrite(refVar, impureCall))),
-      mk(new S.EffectDefer(mk(new S.EffectBind(Nothing.value, 31, loc(null, 30), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(0))))))))),
+      mk(
+        new S.EffectDefer(
+          mk(new S.EffectBind(Nothing.value, 31, loc(null, 30), mk(new S.EffectPure(mk(new S.Lit(new C.LitInt(0))))))),
+        ),
+      ),
     ),
   );
   const out3 = runMod(writeNonInert);
@@ -912,6 +921,14 @@ test("Wave 6F-5: ResidualEffectBind inlines single-use EffectDefer let into Bran
 
   const singleOut = mod.bindings[0].bindings[0].value1;
   const multiOut = mod.bindings[0].bindings[1].value1;
-  assert.equal(hasLetNamed("$clause1", singleOut), false, "single-use $clause1 EffectDefer must inline into Branch arm");
-  assert.equal(hasLetNamed("$clause1", multiOut), true, "multi-use $clause1 EffectDefer must fail closed without duplicating code");
+  assert.equal(
+    hasLetNamed("$clause1", singleOut),
+    false,
+    "single-use $clause1 EffectDefer must inline into Branch arm",
+  );
+  assert.equal(
+    hasLetNamed("$clause1", multiOut),
+    true,
+    "multi-use $clause1 EffectDefer must fail closed without duplicating code",
+  );
 });

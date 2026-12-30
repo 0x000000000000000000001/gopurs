@@ -36,7 +36,8 @@ workspace:
       git: https://github.com/0x000000000000000000001/purescript-backend-optimizer.git
       ref: 33a0496daf4dc24b0dc29333d7818f88e38a4028
     mu:
-      path: "../../mu-gopurs"
+      git: https://github.com/0x000000000000000000001/mu.git
+      ref: 133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0
     purlog:
       git: https://github.com/0x000000000000000000001/purlog.git
       ref: ab8023cc7a832726b90942d65002c73085f0842d

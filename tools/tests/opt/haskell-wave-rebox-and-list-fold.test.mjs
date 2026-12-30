@@ -18,8 +18,14 @@ import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopur
 import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
 import * as ListOpsFoldl from "../../../output/Gopurs.Intrinsics.ListOps.Foldl/index.js";
 import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
-import { collectSharedRecordShapes, isListFieldShared } from "../../../output/Gopurs.Metadata.SharedRecordLayout/index.js";
+import {
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+import {
+  collectSharedRecordShapes,
+  isListFieldShared,
+} from "../../../output/Gopurs.Metadata.SharedRecordLayout/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
@@ -30,7 +36,12 @@ const adt = (name, args = []) => new C.ADT(name, name.split("."), args);
 const variable = (name) => new C.TypeVar(name);
 const list = (element) => adt("Data.List.Types.List", [element]);
 const row = (fields, tail = Nothing.value) =>
-  new C.Record(new C.Row(fields.map(([k, v]) => new Tuple(k, v)), tail));
+  new C.Record(
+    new C.Row(
+      fields.map(([k, v]) => new Tuple(k, v)),
+      tail,
+    ),
+  );
 const ann = (type) => ({ span: C.emptySpan, meta: Nothing.value, sourceUsage: Nothing.value, type: new Just(type) });
 
 const baseModules = [
@@ -57,7 +68,14 @@ const baseModules = [
     name: "Acme",
     dataDecls: [
       { name: "Box", vars: ["a"], constructors: [{ name: "Box", fields: [variable("a")] }] },
-      { name: "Tag", vars: [], constructors: [{ name: "T0", fields: [] }, { name: "T1", fields: [] }] },
+      {
+        name: "Tag",
+        vars: [],
+        constructors: [
+          { name: "T0", fields: [] },
+          { name: "T1", fields: [] },
+        ],
+      },
     ],
   },
 ].map((m) => ({ ...m, decls: [], foreign: Map.empty, classDecls: [] }));
@@ -88,7 +106,13 @@ test("SharedRecordLayout + GoTypes erase List fields on function-value records a
     ["Number", C.Number.value],
     ["String", C.String.value],
     ["Boolean", C.Boolean.value],
-    ["FlatRecord", row([["x", C.Int.value], ["y", C.Number.value]])],
+    [
+      "FlatRecord",
+      row([
+        ["x", C.Int.value],
+        ["y", C.Number.value],
+      ]),
+    ],
     ["EnumADT", adt("Acme.Tag")],
   ];
 
@@ -100,7 +124,9 @@ test("SharedRecordLayout + GoTypes erase List fields on function-value records a
     const hofTy = new C.Func([recTy], C.Int.value);
     const mod = {
       name: "Caller",
-      decls: [new C.NonRec(new C.Binding(ann(hofTy), "cb", new C.ExprVar(ann(hofTy), new C.Qualified(new Just("Ext"), "f"))))],
+      decls: [
+        new C.NonRec(new C.Binding(ann(hofTy), "cb", new C.ExprVar(ann(hofTy), new C.Qualified(new Just("Ext"), "f")))),
+      ],
       dataDecls: [],
       foreign: Map.empty,
       classDecls: [],
@@ -109,28 +135,52 @@ test("SharedRecordLayout + GoTypes erase List fields on function-value records a
     const fields = recTy.value0.value0;
     assert.equal(isListFieldShared(shared)(fields), true, `${label}: function-value list record should be selected`);
 
-    const goTy = exprTypeToGoType(shared)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)("Caller")(recTy);
+    const goTy = exprTypeToGoType(shared)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)("Caller")(
+      recTy,
+    );
     assert.ok(goTy instanceof Go.TypeRecord, `${label}: record itself stays a native Go struct`);
     const itemsField = goTy.value0.find((p) => p.value0 === "items");
-    assert.deepEqual(itemsField.value1.value0.typeArgs, [Go.TypeValue.value], `${label}: List field erased to *Cons[Value]`);
+    assert.deepEqual(
+      itemsField.value1.value0.typeArgs,
+      [Go.TypeValue.value],
+      `${label}: List field erased to *Cons[Value]`,
+    );
 
     // Generic declaration of the same shape must match concrete layout when instantiated.
-    const polyRec = row([["items", list(variable("a"))], ["count", C.Int.value]]);
-    const genGoTy = exprTypeToGenericGoType(shared)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)(["a"])("Caller")(polyRec);
+    const polyRec = row([
+      ["items", list(variable("a"))],
+      ["count", C.Int.value],
+    ]);
+    const genGoTy = exprTypeToGenericGoType(shared)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)([
+      "a",
+    ])("Caller")(polyRec);
     const genItems = genGoTy.value0.find((p) => p.value0 === "items");
-    assert.deepEqual(genItems.value1.value0.typeArgs, [Go.TypeValue.value], `${label}: generic record List field agrees with concrete layout`);
+    assert.deepEqual(
+      genItems.value1.value0.typeArgs,
+      [Go.TypeValue.value],
+      `${label}: generic record List field agrees with concrete layout`,
+    );
 
     // Unselected record (not crossing a function-value boundary) retains native List elements for scalar payloads.
     if (["Int", "Number", "String", "Boolean", "EnumADT"].includes(label)) {
-      const nativeGo = exprTypeToGoType(emptySet)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)("Caller")(recTy);
+      const nativeGo = exprTypeToGoType(emptySet)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)(
+        "Caller",
+      )(recTy);
       const nativeItems = nativeGo.value0.find((p) => p.value0 === "items");
-      assert.notDeepEqual(nativeItems.value1.value0.typeArgs, [Go.TypeValue.value], `${label}: non-boundary record keeps native List`);
+      assert.notDeepEqual(
+        nativeItems.value1.value0.typeArgs,
+        [Go.TypeValue.value],
+        `${label}: non-boundary record keeps native List`,
+      );
     }
   }
 });
 
 test("SharedContainerLayout canonicalizes deep-reboxing List payloads (composite records, typed pointers, typed slices)", () => {
-  const compositeRec = row([["inner", row([["a", C.Int.value]])], ["tag", C.String.value]]);
+  const compositeRec = row([
+    ["inner", row([["a", C.Int.value]])],
+    ["tag", C.String.value],
+  ]);
   const typedBox = adt("Acme.Box", [C.String.value]);
   const arrRec = new C.Array(row([["k", C.String.value]]));
   for (const [label, elemTy] of [
@@ -138,7 +188,9 @@ test("SharedContainerLayout canonicalizes deep-reboxing List payloads (composite
     ["List non-Tuple typed pointer", typedBox],
     ["List typed record slice", arrRec],
   ]) {
-    const goTy = exprTypeToGoType(emptySet)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)("M")(list(elemTy));
+    const goTy = exprTypeToGoType(emptySet)(baseMeta.pointerAdtPaths)(baseMeta.enumAdts)(baseMeta.elidedCtors)("M")(
+      list(elemTy),
+    );
     assert.deepEqual(goTy.value0.typeArgs, [Go.TypeValue.value], `${label}: should canonicalize to *Cons[Value]`);
   }
 });
@@ -157,7 +209,12 @@ test("GoConversions cancels Cons Rebox round-trips in O(1) and coerces TypeNativ
   const strCons = consPtr(Go.TypeString.value);
   const valCons = consPtr(Go.TypeValue.value);
   const reboxValToStr = Rebox.request(stateRef)("TestMod")(new Go.GoVar("tailVal"))(valCons.value0)(strCons.value0);
-  const consCtor = new Go.GoConstructor("1358893437", consNames.symbol, [Go.TypeString.value], [new Go.GoVar("headStr"), reboxValToStr]);
+  const consCtor = new Go.GoConstructor(
+    "1358893437",
+    consNames.symbol,
+    [Go.TypeString.value],
+    [new Go.GoVar("headStr"), reboxValToStr],
+  );
 
   // Coercing Cons[string]{headStr, Rebox[Value->string](tailVal)} -> Cons[Value] must cancel Rebox!
   const coerced = GoConversions.coerceGoExpr(stateRef)("TestMod")(consCtor)(strCons)(valCons);
@@ -168,9 +225,15 @@ test("GoConversions cancels Cons Rebox round-trips in O(1) and coerces TypeNativ
   // Direct TypeNativeArray coercion between two record slices avoids BoxTypedSlice/ArrayValues round-trip.
   const recA = new Go.TypeRecord([new Tuple("a", Go.TypeInt64.value), new Tuple("b", Go.TypeString.value)]);
   const recB = new Go.TypeRecord([new Tuple("a", Go.TypeInt64.value), new Tuple("b", Go.TypeValue.value)]);
-  const coercedSlice = GoConversions.coerceGoExpr(stateRef)("TestMod")(new Go.GoVar("xs"))(new Go.TypeNativeArray(recA))(new Go.TypeNativeArray(recB));
+  const coercedSlice = GoConversions.coerceGoExpr(stateRef)("TestMod")(new Go.GoVar("xs"))(
+    new Go.TypeNativeArray(recA),
+  )(new Go.TypeNativeArray(recB));
   const slicePrinted = printGoExpr(coercedSlice);
-  assert.doesNotMatch(slicePrinted, /BoxTypedSlice|ArrayValues|TryUnboxTypedSlice/, "slice coercion must convert elements directly");
+  assert.doesNotMatch(
+    slicePrinted,
+    /BoxTypedSlice|ArrayValues|TryUnboxTypedSlice/,
+    "slice coercion must convert elements directly",
+  );
   assert.match(slicePrinted, /for _ca_i, _ca_v := range _ca_src/, "slice coercion must use direct range loop");
 });
 
@@ -210,7 +273,8 @@ test("Iterative slabbed Rebox handles 50,000-element lists across Int, Number (N
     writeFileSync(join(rtDir, "runtime.go"), runtimeGoCode);
 
     const fnNames = decls.map((d) => d.value0.name.name);
-    const findFn = (sub) => fnNames.find((n) => code.includes(`func ${n}(in *Constructor_Data_List_Types_Cons[${sub}])`));
+    const findFn = (sub) =>
+      fnNames.find((n) => code.includes(`func ${n}(in *Constructor_Data_List_Types_Cons[${sub}])`));
     const intToVal = findFn("int64");
     const fltToVal = findFn("float64");
     const strToVal = findFn("string");
@@ -366,5 +430,9 @@ test("ListOps.Foldl emits direct unboxed loops for non-lambda step functions and
   ]);
   assert.ok(callStrict instanceof Just, "complex step expression must also lower");
   const preStmts = flattenStmts(callStrict.value0.stmts).map(printGoExpr).join("\n");
-  assert.match(preStmts, /listFold_step_.*:= mkStep\(\)/, "complex step expression must be evaluated once strictly before loop");
+  assert.match(
+    preStmts,
+    /listFold_step_.*:= mkStep\(\)/,
+    "complex step expression must be evaluated once strictly before loop",
+  );
 });

@@ -31,20 +31,34 @@ test("STArrayLoops prunes dead end_branch labels after known-Just folding in cou
         Go.rawGo("_ = i_5"),
         new Go.GoIfElse(
           new Go.GoBinOp(">=", new Go.GoVar("i_5"), new Go.GoVar("len_1")),
-          [new Go.GoReturn(new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoInt(0), Go.rawGo("false")]))],
+          [
+            new Go.GoReturn(
+              new Go.GoStructValue(
+                "Data.Maybe.Maybe",
+                [Go.TypeInt64.value, Go.TypeBool.value],
+                [new Go.GoInt(0), Go.rawGo("false")],
+              ),
+            ),
+          ],
           [],
         ),
         new Go.GoAssign("arrayIndex_arg_2", new Go.GoVar("u_0")),
         new Go.GoAssign("arrayIndex_arg_3", new Go.GoVar("i_5")),
         new Go.GoAssign(
           "arrayIndex_res_4",
-          new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoInt(0), Go.rawGo("false")]),
+          new Go.GoStructValue(
+            "Data.Maybe.Maybe",
+            [Go.TypeInt64.value, Go.TypeBool.value],
+            [new Go.GoInt(0), Go.rawGo("false")],
+          ),
         ),
         new Go.GoIfElse(
           new Go.GoBinOp(
             "<",
             new Go.GoCall(new Go.GoVar("uint64"), [new Go.GoVar("arrayIndex_arg_3")]),
-            new Go.GoCall(new Go.GoVar("uint64"), [new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("arrayIndex_arg_2")])]),
+            new Go.GoCall(new Go.GoVar("uint64"), [
+              new Go.GoCall(new Go.GoVar("len"), [new Go.GoVar("arrayIndex_arg_2")]),
+            ]),
           ),
           [
             new Go.GoMutate(

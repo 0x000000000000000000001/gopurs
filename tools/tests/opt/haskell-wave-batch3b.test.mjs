@@ -21,11 +21,11 @@ import * as StringOps from "../../../output/Gopurs.Intrinsics.StringOps/index.js
 import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
 import * as DominatedChars from "../../../output/Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion.DominatedChars/index.js";
 import * as Int32Proof from "../../../output/Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof/index.js";
+import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
 import {
-  buildPointerAdtMetadata,
-  buildEnumAdtMetadata,
-} from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as FreeVars from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";
@@ -118,23 +118,43 @@ const miniTranslate = (ctx) => (nextId) => (tco) => {
     return { stmts: StmtEmpty.value, expr: new Go.GoString(syn.value0.value0), exprType: Go.TypeString.value, nextId };
   }
   if (syn instanceof S.Lit && syn.value0 instanceof C.LitInt) {
-    return { stmts: StmtEmpty.value, expr: goCall(new Go.GoVar("int64"), [new Go.GoInt(syn.value0.value0)]), exprType: Go.TypeInt64.value, nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: goCall(new Go.GoVar("int64"), [new Go.GoInt(syn.value0.value0)]),
+      exprType: Go.TypeInt64.value,
+      nextId,
+    };
   }
   if (syn instanceof S.Lit && syn.value0 instanceof C.LitBoolean) {
-    return { stmts: StmtEmpty.value, expr: raw(syn.value0.value0 ? "true" : "false"), exprType: Go.TypeBool.value, nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: raw(syn.value0.value0 ? "true" : "false"),
+      exprType: Go.TypeBool.value,
+      nextId,
+    };
   }
   if (syn instanceof S.PrimOp && syn.value0 instanceof S.Op2) {
     const op = syn.value0.value0;
     const l = miniTranslate(ctx)(nextId)(syn.value0.value1);
     const r = miniTranslate(ctx)(l.nextId)(syn.value0.value2);
     if (op instanceof S.OpIntNum && op.value0 instanceof S.OpAdd) {
-      return { stmts: StmtEmpty.value, expr: rtCall("IntAdd", [l.expr, r.expr]), exprType: Go.TypeInt64.value, nextId: r.nextId };
+      return {
+        stmts: StmtEmpty.value,
+        expr: rtCall("IntAdd", [l.expr, r.expr]),
+        exprType: Go.TypeInt64.value,
+        nextId: r.nextId,
+      };
     }
   }
   if (syn instanceof S.Var) {
     const mod = syn.value0.value0 instanceof Just ? syn.value0.value0.value0 : "";
     const name = syn.value0.value1;
-    return { stmts: StmtEmpty.value, expr: new Go.GoVar(`Get_${mod.replace(/\./g, "_")}_${name}`), exprType: Go.TypeValue.value, nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: new Go.GoVar(`Get_${mod.replace(/\./g, "_")}_${name}`),
+      exprType: Go.TypeValue.value,
+      nextId,
+    };
   }
   throw new Error(`Unhandled syntax in miniTranslate: ${syn.constructor.name}`);
 };
@@ -158,7 +178,12 @@ const runGoRaceTest = (testBody) => {
 
 const consPtrTy = (elemTy) => {
   const c = Go.constructorNames("Data_List_Types")("Cons");
-  return Go.structPointer({ baseStructName: c.baseStructName, fullName: "Data.List.Types.List", structName: c.structName, symbol: c.symbol })([elemTy]);
+  return Go.structPointer({
+    baseStructName: c.baseStructName,
+    fullName: "Data.List.Types.List",
+    structName: c.structName,
+    symbol: c.symbol,
+  })([elemTy]);
 };
 
 test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respects readOnlySlots, and fails closed on escapes/aliases", () => {
@@ -166,19 +191,14 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
     new Tuple("edges", Go.TypeValue.value),
     new Tuple("nodes", Go.TypeValue.value),
   ]);
-  const outerRecTy = new Go.TypeRecord([
-    new Tuple("dag", innerRecTy),
-    new Tuple("met", Go.TypeValue.value),
-  ]);
+  const outerRecTy = new Go.TypeRecord([new Tuple("dag", innerRecTy), new Tuple("met", Go.TypeValue.value)]);
 
   // Read-only module helper: `lookupEdge(k, edges)` reads OrdMap without mutating.
   const readOnlyHelper = new Go.GoFunctionDecl({
     name: sym("Call_Test_Batch3B_hasEdge"),
     params: [new Tuple("k", Go.TypeString.value), new Tuple("m", Go.TypeValue.value)],
     result: Go.TypeBool.value,
-    body: new Go.GoBlock([
-      new Go.GoReturn(rtCall("OrdMapMemberStr", [new Go.GoVar("k"), new Go.GoVar("m")])),
-    ]),
+    body: new Go.GoBlock([new Go.GoReturn(rtCall("OrdMapMemberStr", [new Go.GoVar("k"), new Go.GoVar("m")]))]),
   });
 
   // Positive case: local recursive closure `go` mutates `st.P_dag.P_nodes`, `st.P_dag.P_edges`, `st.P_met`
@@ -188,7 +208,9 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
     params: [new Tuple("initSt", outerRecTy), new Tuple("n", Go.TypeInt64.value)],
     result: outerRecTy,
     body: new Go.GoBlock([
-      raw("var Call_local_Test_Batch3B_go func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}, int64) struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}"),
+      raw(
+        "var Call_local_Test_Batch3B_go func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}, int64) struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}",
+      ),
       new Go.GoMutate("_", new Go.GoVar("Call_local_Test_Batch3B_go")),
       new Go.GoMutate(
         "Call_local_Test_Batch3B_go",
@@ -198,21 +220,20 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
             new Go.GoIfElse(
               new Go.GoBinOp("<=", new Go.GoVar("i"), new Go.GoInt(0)),
               [new Go.GoReturn(new Go.GoVar("st"))],
-              []
+              [],
             ),
-            new Go.GoAssign("k", goCall(new Go.GoSelector(new Go.GoVar("strconv"), "FormatInt"), [new Go.GoVar("i"), new Go.GoInt(10)])),
+            new Go.GoAssign(
+              "k",
+              goCall(new Go.GoSelector(new Go.GoVar("strconv"), "FormatInt"), [new Go.GoVar("i"), new Go.GoInt(10)]),
+            ),
             new Go.GoAssign(
               "seen",
               goCall(ref("Call_Test_Batch3B_hasEdge"), [
                 new Go.GoVar("k"),
                 new Go.GoRecordFieldAccess(new Go.GoRecordFieldAccess(new Go.GoVar("st"), "dag"), "edges"),
-              ])
+              ]),
             ),
-            new Go.GoIfElse(
-              new Go.GoVar("seen"),
-              [new Go.GoReturn(new Go.GoVar("st"))],
-              []
-            ),
+            new Go.GoIfElse(new Go.GoVar("seen"), [new Go.GoReturn(new Go.GoVar("st"))], []),
             new Go.GoAssign(
               "nextSt",
               new Go.GoRecordDict(outerRecTy, [
@@ -225,7 +246,7 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
                         new Go.GoVar("k"),
                         rtCall("Int", [new Go.GoVar("i")]),
                         new Go.GoRecordFieldAccess(new Go.GoRecordFieldAccess(new Go.GoVar("st"), "dag"), "edges"),
-                      ])
+                      ]),
                     ),
                     new Tuple(
                       "nodes",
@@ -233,9 +254,9 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
                         new Go.GoVar("k"),
                         rtCall("Int", [new Go.GoBinOp("*", new Go.GoVar("i"), new Go.GoInt(2))]),
                         new Go.GoRecordFieldAccess(new Go.GoRecordFieldAccess(new Go.GoVar("st"), "dag"), "nodes"),
-                      ])
+                      ]),
                     ),
-                  ])
+                  ]),
                 ),
                 new Tuple(
                   "met",
@@ -243,19 +264,19 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
                     new Go.GoVar("k"),
                     rtCall("Bool", [raw("true")]),
                     new Go.GoRecordFieldAccess(new Go.GoVar("st"), "met"),
-                  ])
+                  ]),
                 ),
-              ])
+              ]),
             ),
             new Go.GoReturn(
               goCall(lref("Call_local_Test_Batch3B_go"), [
                 new Go.GoVar("nextSt"),
                 new Go.GoBinOp("-", new Go.GoVar("i"), new Go.GoInt(1)),
-              ])
+              ]),
             ),
           ],
-          outerRecTy
-        )
+          outerRecTy,
+        ),
       ),
       new Go.GoReturn(goCall(lref("Call_local_Test_Batch3B_go"), [new Go.GoVar("initSt"), new Go.GoVar("n")])),
     ]),
@@ -267,7 +288,9 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
     params: [new Tuple("initSt", outerRecTy)],
     result: Go.TypeValue.value,
     body: new Go.GoBlock([
-      raw("var Call_local_Test_Batch3B_esc func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}) struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}"),
+      raw(
+        "var Call_local_Test_Batch3B_esc func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}) struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}",
+      ),
       new Go.GoMutate(
         "Call_local_Test_Batch3B_esc",
         new Go.GoFuncBlock(
@@ -282,17 +305,28 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
                     new Go.GoString("x"),
                     rtCall("Int", [new Go.GoInt(1)]),
                     new Go.GoRecordFieldAccess(new Go.GoVar("st"), "met"),
-                  ])
+                  ]),
                 ),
-              ])
+              ]),
             ),
           ],
-          outerRecTy
-        )
+          outerRecTy,
+        ),
       ),
       new Go.GoAssign("_tmp", goCall(lref("Call_local_Test_Batch3B_esc"), [new Go.GoVar("initSt")])),
       new Go.GoMutate("_", new Go.GoVar("_tmp")),
-      new Go.GoReturn(rtCall("Func", [new Go.GoFuncBlock([new Tuple("_", Go.TypeValue.value)], [new Go.GoMutate("_", lref("Call_local_Test_Batch3B_esc")), new Go.GoReturn(rtCall("Int", [new Go.GoInt(0)]))], Go.TypeValue.value)])),
+      new Go.GoReturn(
+        rtCall("Func", [
+          new Go.GoFuncBlock(
+            [new Tuple("_", Go.TypeValue.value)],
+            [
+              new Go.GoMutate("_", lref("Call_local_Test_Batch3B_esc")),
+              new Go.GoReturn(rtCall("Int", [new Go.GoInt(0)])),
+            ],
+            Go.TypeValue.value,
+          ),
+        ]),
+      ),
     ]),
   });
 
@@ -302,18 +336,27 @@ test("LinearOrdMapOwned promotes nested FieldPath local recursive groups, respec
     params: [new Tuple("initSt", outerRecTy)],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
-      raw("var Call_local_Test_Batch3B_al func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}) int64"),
+      raw(
+        "var Call_local_Test_Batch3B_al func(struct{\n\tP_dag struct{\n\tP_edges gopurs_runtime.Value\n\tP_nodes gopurs_runtime.Value\n}\n\tP_met gopurs_runtime.Value\n}) int64",
+      ),
       new Go.GoMutate(
         "Call_local_Test_Batch3B_al",
         new Go.GoFuncBlock(
           [new Tuple("st", outerRecTy)],
           [
-            new Go.GoAssign("m2", rtCall("OrdMapInsertStr", [new Go.GoString("a"), rtCall("Int", [new Go.GoInt(1)]), new Go.GoRecordFieldAccess(new Go.GoVar("st"), "met")])),
+            new Go.GoAssign(
+              "m2",
+              rtCall("OrdMapInsertStr", [
+                new Go.GoString("a"),
+                rtCall("Int", [new Go.GoInt(1)]),
+                new Go.GoRecordFieldAccess(new Go.GoVar("st"), "met"),
+              ]),
+            ),
             new Go.GoMutate("_", new Go.GoVar("m2")),
             new Go.GoReturn(rtCall("OrdMapSize", [new Go.GoRecordFieldAccess(new Go.GoVar("st"), "met")])),
           ],
-          Go.TypeInt64.value
-        )
+          Go.TypeInt64.value,
+        ),
       ),
       new Go.GoReturn(goCall(lref("Call_local_Test_Batch3B_al"), [new Go.GoVar("initSt")])),
     ]),
@@ -386,8 +429,7 @@ test("ListOps emits unboxed nub/nubBy/nubEq across Int, String, Boolean, and Num
   const listNumTy = new C.ADT("Data.List.Types.List", ["Data", "List", "Types", "List"], [C.Number.value]);
   const listBoolTy = new C.ADT("Data.List.Types.List", ["Data", "List", "Types", "List"], [C.Boolean.value]);
 
-  const xsBound = (name, goTy) =>
-    Map.singleton(FreeVars.localId(new Just(name))(1))({ name, goType: goTy });
+  const xsBound = (name, goTy) => Map.singleton(FreeVars.localId(new Just(name))(1))({ name, goType: goTy });
 
   // 1. nubBy (ordStringImpl LT EQ GT) over mapMaybe directWorker xs
   const ordStrImpl = app(qvar("Data.Ord", "ordStringImpl"), [
@@ -407,13 +449,16 @@ test("ListOps emits unboxed nub/nubBy/nubEq across Int, String, Boolean, and Num
   const mmExpr = app(
     qvar("Data.List", "mapMaybe"),
     [qvar("Test.Batch3B", "extractStr"), lvar("xs", 1, listIntTy)],
-    listStrTy
+    listStrTy,
   );
   const nubMMCtx = mkContext(xsBound("xs", consPtrTy(Go.TypeInt64.value)), {
     moduleFunctions: Map.singleton("extractStr")(workerInfo),
   });
   const nubMMFn = qvar("Data.List", "nubBy__540829849");
-  const nubMMRes = ListOps.emit(miniTranslate)(nubMMCtx)(1)(app(nubMMFn, [ordStrImpl, mmExpr], listStrTy))(nubMMFn)([ordStrImpl, mmExpr]);
+  const nubMMRes = ListOps.emit(miniTranslate)(nubMMCtx)(1)(app(nubMMFn, [ordStrImpl, mmExpr], listStrTy))(nubMMFn)([
+    ordStrImpl,
+    mmExpr,
+  ]);
   assert.ok(nubMMRes instanceof Just, "nubBy over mapMaybe must lower");
   const nubMMCode = printGoExpr(nubMMRes.value0.expr);
   assert.match(nubMMCode, /Call_Test_Batch3B_extractStr/, "fused nub(mapMaybe) must call direct worker without Apply");
@@ -423,15 +468,15 @@ test("ListOps emits unboxed nub/nubBy/nubEq across Int, String, Boolean, and Num
   // 2. nub on Int, Number, Boolean
   const nubFn = qvar("Data.List", "nub");
   const nubIntRes = ListOps.emit(miniTranslate)(mkContext(xsBound("xsI", consPtrTy(Go.TypeInt64.value))))(10)(
-    app(nubFn, [qvar("Data.Ord", "ordInt"), lvar("xsI", 1, listIntTy)], listIntTy)
+    app(nubFn, [qvar("Data.Ord", "ordInt"), lvar("xsI", 1, listIntTy)], listIntTy),
   )(nubFn)([qvar("Data.Ord", "ordInt"), lvar("xsI", 1, listIntTy)]);
   assert.ok(nubIntRes instanceof Just);
   const nubNumRes = ListOps.emit(miniTranslate)(mkContext(xsBound("xsN", consPtrTy(Go.TypeFloat64.value))))(20)(
-    app(nubFn, [qvar("Data.Ord", "ordNumber"), lvar("xsN", 1, listNumTy)], listNumTy)
+    app(nubFn, [qvar("Data.Ord", "ordNumber"), lvar("xsN", 1, listNumTy)], listNumTy),
   )(nubFn)([qvar("Data.Ord", "ordNumber"), lvar("xsN", 1, listNumTy)]);
   assert.ok(nubNumRes instanceof Just);
   const nubBoolRes = ListOps.emit(miniTranslate)(mkContext(xsBound("xsB", consPtrTy(Go.TypeBool.value))))(30)(
-    app(nubFn, [qvar("Data.Ord", "ordBoolean"), lvar("xsB", 1, listBoolTy)], listBoolTy)
+    app(nubFn, [qvar("Data.Ord", "ordBoolean"), lvar("xsB", 1, listBoolTy)], listBoolTy),
   )(nubFn)([qvar("Data.Ord", "ordBoolean"), lvar("xsB", 1, listBoolTy)]);
   assert.ok(nubBoolRes instanceof Just);
 
@@ -439,23 +484,35 @@ test("ListOps emits unboxed nub/nubBy/nubEq across Int, String, Boolean, and Num
   const foldlFn = qvar("Data.Foldable", "foldl");
   const stepAbs = new TcoExpr(
     ann(C.Any.value),
-    new S.Abs([new Tuple(new Just("acc"), 2)], new TcoExpr(
-      ann(C.Any.value),
-      new S.Abs([new Tuple(new Just("el"), 3)], new TcoExpr(
-        ann(C.Int.value),
-        new S.PrimOp(new S.Op2(new S.OpIntNum(S.OpAdd.value), lvar("acc", 2, C.Int.value), lvar("el", 3, C.Int.value)))
-      ))
-    ))
+    new S.Abs(
+      [new Tuple(new Just("acc"), 2)],
+      new TcoExpr(
+        ann(C.Any.value),
+        new S.Abs(
+          [new Tuple(new Just("el"), 3)],
+          new TcoExpr(
+            ann(C.Int.value),
+            new S.PrimOp(
+              new S.Op2(new S.OpIntNum(S.OpAdd.value), lvar("acc", 2, C.Int.value), lvar("el", 3, C.Int.value)),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
   const revXs = app(qvar("Data.List", "reverse"), [lvar("xsI", 1, listIntTy)], listIntTy);
   const foldRevArgs = [qvar("Data.List.Types", "foldableList"), stepAbs, litInt(0), revXs];
   const foldRevRes = ListOps.emit(miniTranslate)(mkContext(xsBound("xsI", consPtrTy(Go.TypeInt64.value))))(40)(
-    app(foldlFn, foldRevArgs, C.Int.value)
+    app(foldlFn, foldRevArgs, C.Int.value),
   )(foldlFn)(foldRevArgs);
   assert.ok(foldRevRes instanceof Just);
   const foldRevCode = printGoExpr(foldRevRes.value0.expr);
   assert.match(foldRevCode, /\[16\]int64/, "foldl(reverse) must use stack [16]T array");
-  assert.doesNotMatch(foldRevCode, /make\(\[\]int64, 0, 256\)/, "foldl(reverse) must not eagerly allocate 256-slot heap slice");
+  assert.doesNotMatch(
+    foldRevCode,
+    /make\(\[\]int64, 0, 256\)/,
+    "foldl(reverse) must not eagerly allocate 256-slot heap slice",
+  );
 
   runGoRaceTest(`package main
 
@@ -580,23 +637,34 @@ func TestListOpsBatch3B(t *testing.T) {
 
 test("StringOps folds pure ASCII toCharArray literals as pure constants and uses stack fast path for fromCharArray literals", () => {
   const toCharFn = qvar("Data.String.CodeUnits", "toCharArray");
-  const asciiRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(toCharFn, [litStr("AB\"\\\n\t-_")]))(toCharFn)([litStr("AB\"\\\n\t-_")]);
+  const asciiRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(toCharFn, [litStr('AB"\\\n\t-_')]))(toCharFn)([
+    litStr('AB"\\\n\t-_'),
+  ]);
   assert.ok(asciiRes instanceof Just, "pure ASCII toCharArray literal must fold");
-  assert.equal(Go.isPureTopLevelConstantExpr(asciiRes.value0.expr), true, "folded []string literal must be a pure top-level constant (no sync.Once)");
+  assert.equal(
+    Go.isPureTopLevelConstantExpr(asciiRes.value0.expr),
+    true,
+    "folded []string literal must be a pure top-level constant (no sync.Once)",
+  );
 
   // Non-ASCII / emoji must fail closed to runtime FFI
-  const nonAsciiRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(toCharFn, [litStr("héllo🎉")]))(toCharFn)([litStr("héllo🎉")]);
+  const nonAsciiRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(toCharFn, [litStr("héllo🎉")]))(toCharFn)([
+    litStr("héllo🎉"),
+  ]);
   assert.ok(nonAsciiRes instanceof Nothing, "non-ASCII toCharArray literal must fail closed");
 
   // fromCharArray on literal array
   const fromCharFn = qvar("Data.String.CodeUnits", "fromCharArray");
-  const emptyRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(fromCharFn, [litArr([])]))(fromCharFn)([litArr([])]);
+  const emptyRes = StringOps.emit(miniTranslate)(mkContext())(1)(app(fromCharFn, [litArr([])]))(fromCharFn)([
+    litArr([]),
+  ]);
   assert.ok(emptyRes instanceof Just);
-  assert.equal(printGoExpr(emptyRes.value0.expr), "\"\"");
+  assert.equal(printGoExpr(emptyRes.value0.expr), '""');
 
-  const bound = Map.insert(Ord.ordString)(FreeVars.localId(new Just("c0"))(1))({ name: "c0", goType: Go.TypeString.value })(
-    Map.singleton(FreeVars.localId(new Just("c1"))(2))({ name: "c1", goType: Go.TypeString.value })
-  );
+  const bound = Map.insert(Ord.ordString)(FreeVars.localId(new Just("c0"))(1))({
+    name: "c0",
+    goType: Go.TypeString.value,
+  })(Map.singleton(FreeVars.localId(new Just("c1"))(2))({ name: "c1", goType: Go.TypeString.value }));
   const lit3 = litArr([lvar("c0", 1, C.String.value), litStr("-"), lvar("c1", 2, C.String.value)]);
   const fcaRes = StringOps.emit(miniTranslate)(mkContext(bound))(5)(app(fromCharFn, [lit3]))(fromCharFn)([lit3]);
   assert.ok(fcaRes instanceof Just);
@@ -641,24 +709,41 @@ test("DeclFeatures detects IntMul/IntMulGuarded* and Proof narrows int26 IntMul 
     params: [new Tuple("x", Go.TypeInt64.value), new Tuple("y", Go.TypeInt64.value)],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
-      new Go.GoAssign("a", rtCall("IntBitAnd", [new Go.GoVar("x"), goCall(new Go.GoVar("int64"), [new Go.GoInt(65535)])])),
+      new Go.GoAssign(
+        "a",
+        rtCall("IntBitAnd", [new Go.GoVar("x"), goCall(new Go.GoVar("int64"), [new Go.GoInt(65535)])]),
+      ),
       new Go.GoAssign("b", rtCall("IntZshr", [new Go.GoVar("y"), goCall(new Go.GoVar("int64"), [new Go.GoInt(16)])])),
       new Go.GoReturn(rtCall("IntMul", [new Go.GoVar("a"), new Go.GoVar("b")])),
     ]),
   });
   const feats = DeclFeatures.scanDecls([mulDecl]);
-  assert.equal(DeclFeatures.hasFeature(feats)(DeclFeatures.bitGuardedMul), true, "DeclFeatures must set bitGuardedMul for IntMul");
+  assert.equal(
+    DeclFeatures.hasFeature(feats)(DeclFeatures.bitGuardedMul),
+    true,
+    "DeclFeatures must set bitGuardedMul for IntMul",
+  );
 
   const xySet = Set.fromFoldable(Foldable.foldableArray)(Ord.ordString)(["x", "y"]);
   const mulSimp = Int32Proof.simplifyProvenInt32Muls(xySet)(Set.empty)(Set.empty)(mulDecl.value0.body);
   const mulCode = printGoExpr(mulSimp);
-  assert.doesNotMatch(mulCode, /gopurs_runtime\.IntMul\(/, "int26 operands (& 65535 and >> 16) must narrow IntMul to int64(int32(a * b))");
+  assert.doesNotMatch(
+    mulCode,
+    /gopurs_runtime\.IntMul\(/,
+    "int26 operands (& 65535 and >> 16) must narrow IntMul to int64(int32(a * b))",
+  );
   assert.match(mulCode, /int64\(int32\(\(a\) \* \(b\)\)\)/);
 
   // 2. Fail-closed: |operand| >= 2^26 (e.g. & 0x3fffffff) MUST keep gopurs_runtime.IntMul!
   const wideMulBody = new Go.GoBlock([
-    new Go.GoAssign("a", rtCall("IntBitAnd", [new Go.GoVar("x"), goCall(new Go.GoVar("int64"), [new Go.GoInt(0x3fffffff)])])),
-    new Go.GoAssign("b", rtCall("IntBitAnd", [new Go.GoVar("y"), goCall(new Go.GoVar("int64"), [new Go.GoInt(0x3fffffff)])])),
+    new Go.GoAssign(
+      "a",
+      rtCall("IntBitAnd", [new Go.GoVar("x"), goCall(new Go.GoVar("int64"), [new Go.GoInt(0x3fffffff)])]),
+    ),
+    new Go.GoAssign(
+      "b",
+      rtCall("IntBitAnd", [new Go.GoVar("y"), goCall(new Go.GoVar("int64"), [new Go.GoInt(0x3fffffff)])]),
+    ),
     new Go.GoReturn(rtCall("IntMul", [new Go.GoVar("a"), new Go.GoVar("b")])),
   ]);
   const wideSimp = Int32Proof.simplifyProvenInt32Muls(xySet)(Set.empty)(Set.empty)(wideMulBody);
@@ -671,21 +756,31 @@ test("DeclFeatures detects IntMul/IntMulGuarded* and Proof narrows int26 IntMul 
       new Go.GoFor("lbl_hash", [
         raw("var n int64 = n_loop"),
         raw("var h int64 = h_loop"),
-        new Go.GoIfElse(new Go.GoBinOp("<=", new Go.GoVar("n"), new Go.GoInt(0)), [new Go.GoReturn(new Go.GoVar("h"))], []),
+        new Go.GoIfElse(
+          new Go.GoBinOp("<=", new Go.GoVar("n"), new Go.GoInt(0)),
+          [new Go.GoReturn(new Go.GoVar("h"))],
+          [],
+        ),
         new Go.GoAssign(
           "t",
           rtCall("IntMulGuardedLeft", [
             new Go.GoVar("h"),
             goCall(new Go.GoVar("int64"), [new Go.GoInt(435)]),
             new Go.GoBinOp("<<", goCall(new Go.GoVar("int64"), [new Go.GoInt(1)]), new Go.GoInt(44)),
-          ])
+          ]),
         ),
-        new Go.GoMutate("n_loop", rtCall("IntSub", [new Go.GoVar("n"), goCall(new Go.GoVar("int64"), [new Go.GoInt(1)])])),
-        new Go.GoMutate("h_loop", new Go.GoBinOp("&", new Go.GoVar("t"), goCall(new Go.GoVar("int64"), [new Go.GoInt(65535)]))),
+        new Go.GoMutate(
+          "n_loop",
+          rtCall("IntSub", [new Go.GoVar("n"), goCall(new Go.GoVar("int64"), [new Go.GoInt(1)])]),
+        ),
+        new Go.GoMutate(
+          "h_loop",
+          new Go.GoBinOp("&", new Go.GoVar("t"), goCall(new Go.GoVar("int64"), [new Go.GoInt(65535)])),
+        ),
         new Go.GoContinue("lbl_hash"),
       ]),
     ],
-    Go.TypeInt64.value
+    Go.TypeInt64.value,
   );
   const loopSimp = Int32Proof.simplifyProvenInt32Muls(Set.empty)(Set.empty)(Set.empty)(loopFn);
   const loopCode = printGoExpr(loopSimp);
@@ -746,7 +841,11 @@ test("DominatedChars simplifies proven-ASCII byte bounds, preserves raw braces, 
     new Go.GoMutate("_", new Go.GoVar("goLoop")),
     new Go.GoMutate(
       "deadHelper",
-      new Go.GoFuncBlock([new Tuple("x", Go.TypeInt64.value)], [new Go.GoReturn(goCall(lref("goLoop"), [new Go.GoVar("x")]))], Go.TypeInt64.value)
+      new Go.GoFuncBlock(
+        [new Tuple("x", Go.TypeInt64.value)],
+        [new Go.GoReturn(goCall(lref("goLoop"), [new Go.GoVar("x")]))],
+        Go.TypeInt64.value,
+      ),
     ),
     new Go.GoMutate(
       "goLoop",
@@ -755,7 +854,15 @@ test("DominatedChars simplifies proven-ASCII byte bounds, preserves raw braces, 
         [
           new Go.GoFor("loop_lbl", [
             raw("var i int64 = i_loop"),
-            new Go.GoIfElse(new Go.GoBinOp(">=", new Go.GoVar("i"), goCall(new Go.GoVar("int64"), [goCall(new Go.GoVar("len"), [new Go.GoVar("s")])])), [new Go.GoReturn(new Go.GoVar("i"))], []),
+            new Go.GoIfElse(
+              new Go.GoBinOp(
+                ">=",
+                new Go.GoVar("i"),
+                goCall(new Go.GoVar("int64"), [goCall(new Go.GoVar("len"), [new Go.GoVar("s")])]),
+              ),
+              [new Go.GoReturn(new Go.GoVar("i"))],
+              [],
+            ),
             raw("var __cu_c byte"),
             raw("var __cu_ok bool"),
             raw("if uint64(i) < uint64(len(s)) { __cu_c = s[i]; __cu_ok = true }"),
@@ -772,23 +879,23 @@ test("DominatedChars simplifies proven-ASCII byte bounds, preserves raw braces, 
                     new Go.GoMutate("i_loop", new Go.GoBinOp("+", new Go.GoVar("i"), new Go.GoInt(1))),
                     new Go.GoContinue("loop_lbl"),
                   ],
-                  []
+                  [],
                 ),
                 raw("}"),
                 raw("{"),
                 new Go.GoIfElse(
                   new Go.GoBinOp("<", new Go.GoVar("c"), goCall(new Go.GoVar("int64"), [new Go.GoInt(2048)])),
                   [new Go.GoReturn(goCall(lref("deadHelper"), [new Go.GoVar("c")]))],
-                  []
+                  [],
                 ),
                 raw("}"),
                 new Go.GoReturn(new Go.GoVar("__dead")),
-              ]
+              ],
             ),
           ]),
         ],
-        Go.TypeInt64.value
-      )
+        Go.TypeInt64.value,
+      ),
     ),
     new Go.GoReturn(goCall(lref("goLoop"), [new Go.GoInt(0)])),
   ]);
@@ -809,7 +916,7 @@ test("DominatedChars simplifies proven-ASCII byte bounds, preserves raw braces, 
     new Go.GoIfElse(
       new Go.GoBinOp(">=", new Go.GoVar("c"), goCall(new Go.GoVar("int64"), [new Go.GoInt(128)])),
       [raw("goto end_branch_9")],
-      []
+      [],
     ),
     raw("end_branch_9:"),
     new Go.GoReturn(new Go.GoVar("c")),
@@ -827,7 +934,7 @@ test("DominatedChars simplifies proven-ASCII byte bounds, preserves raw braces, 
     new Go.GoIfElse(
       new Go.GoBinOp("<", new Go.GoVar("c"), goCall(new Go.GoVar("int64"), [new Go.GoInt(128)])),
       [new Go.GoReturn(new Go.GoInt(1))],
-      [new Go.GoReturn(new Go.GoInt(2))]
+      [new Go.GoReturn(new Go.GoInt(2))],
     ),
   ]);
   const mutPrinted = printGoExpr(DominatedChars.simplifyAsciiTrue(Map.empty)(Set.empty)(mutatedBody));

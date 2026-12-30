@@ -61,12 +61,32 @@ test("curried Data.Array.index, Data.Array.unsafeIndex, and uncurried unsafeInde
   const recordType = new Core.Record(new Core.Row([new Tuple("k", Core.Int.value)], Nothing.value));
   const nativeRecord = new Go.TypeRecord([new Tuple("k", Go.TypeInt64.value)]);
   const specs = [
-    { name: "IntNative", core: Core.Int.value, go: Go.TypeInt64.value, srcGo: new Go.TypeNativeArray(Go.TypeInt64.value) },
+    {
+      name: "IntNative",
+      core: Core.Int.value,
+      go: Go.TypeInt64.value,
+      srcGo: new Go.TypeNativeArray(Go.TypeInt64.value),
+    },
     { name: "IntBoxed", core: Core.Int.value, go: Go.TypeInt64.value, srcGo: Go.TypeValue.value },
-    { name: "NumNative", core: Core.Number.value, go: Go.TypeFloat64.value, srcGo: new Go.TypeNativeArray(Go.TypeFloat64.value) },
+    {
+      name: "NumNative",
+      core: Core.Number.value,
+      go: Go.TypeFloat64.value,
+      srcGo: new Go.TypeNativeArray(Go.TypeFloat64.value),
+    },
     { name: "NumBoxed", core: Core.Number.value, go: Go.TypeFloat64.value, srcGo: Go.TypeValue.value },
-    { name: "StrNative", core: Core.String.value, go: Go.TypeString.value, srcGo: new Go.TypeNativeArray(Go.TypeString.value) },
-    { name: "BoolNative", core: Core.Boolean.value, go: Go.TypeBool.value, srcGo: new Go.TypeNativeArray(Go.TypeBool.value) },
+    {
+      name: "StrNative",
+      core: Core.String.value,
+      go: Go.TypeString.value,
+      srcGo: new Go.TypeNativeArray(Go.TypeString.value),
+    },
+    {
+      name: "BoolNative",
+      core: Core.Boolean.value,
+      go: Go.TypeBool.value,
+      srcGo: new Go.TypeNativeArray(Go.TypeBool.value),
+    },
     { name: "RecNative", core: recordType, go: nativeRecord, srcGo: new Go.TypeNativeArray(nativeRecord) },
   ];
 
@@ -77,8 +97,10 @@ test("curried Data.Array.index, Data.Array.unsafeIndex, and uncurried unsafeInde
       assert.ok(syn instanceof Syntax.Var);
       const name = syn.value0.value1;
       if (name === "xs") return { stmts: StmtEmpty.value, expr: new Go.GoVar("xs"), exprType: spec.srcGo, nextId };
-      if (name === "i") return { stmts: StmtEmpty.value, expr: new Go.GoVar("i"), exprType: Go.TypeInt64.value, nextId };
-      if (name === "dict") return { stmts: StmtEmpty.value, expr: new Go.GoVar("dict"), exprType: Go.TypeValue.value, nextId };
+      if (name === "i")
+        return { stmts: StmtEmpty.value, expr: new Go.GoVar("i"), exprType: Go.TypeInt64.value, nextId };
+      if (name === "dict")
+        return { stmts: StmtEmpty.value, expr: new Go.GoVar("dict"), exprType: Go.TypeValue.value, nextId };
       assert.fail(`unexpected var: ${name}`);
     };
 
@@ -88,10 +110,7 @@ test("curried Data.Array.index, Data.Array.unsafeIndex, and uncurried unsafeInde
     // 1. Curried Data.Array.index xs i
     {
       const ctx = context();
-      const callExpr = new TcoExpr(
-        null,
-        new Syntax.App(variable("index", new Just("Data.Array")), [arrArg, idxArg]),
-      );
+      const callExpr = new TcoExpr(null, new Syntax.App(variable("index", new Just("Data.Array")), [arrArg, idxArg]));
       const res = application(mkTranslator())(ctx)(0)(callExpr);
       const body = [...flattenStmts(res.stmts), new Go.GoReturn(res.expr)].map(printGoExpr).join("\n");
       assert.doesNotMatch(body, /ArrayValues|Call_Data_Array_index/, `safe${spec.name} must not copy array`);
@@ -110,7 +129,11 @@ test("curried Data.Array.index, Data.Array.unsafeIndex, and uncurried unsafeInde
       const res = application(mkTranslator())(ctx)(0)(callExpr);
       const boxed = boxGoExpr(ctx.codegenStateRef)("Probe")(res.expr)(res.exprType);
       const body = [...flattenStmts(res.stmts), new Go.GoReturn(boxed)].map(printGoExpr).join("\n");
-      assert.doesNotMatch(body, /ArrayValues|Call_Data_Array_unsafeIndex/, `unsafeCurried${spec.name} must not copy array`);
+      assert.doesNotMatch(
+        body,
+        /ArrayValues|Call_Data_Array_unsafeIndex/,
+        `unsafeCurried${spec.name} must not copy array`,
+      );
       decls.push(
         `func unsafeCurried${spec.name}(dict gopurs_runtime.Value, xs ${Go.goTypeToStr(spec.srcGo)}, i int64) gopurs_runtime.Value {\n${body}\n}`,
       );
@@ -124,7 +147,11 @@ test("curried Data.Array.index, Data.Array.unsafeIndex, and uncurried unsafeInde
       const res = uncurriedApplication(mkTranslator())(ctx)(0)(callExpr)(fn)([arrArg, idxArg]);
       const boxed = boxGoExpr(ctx.codegenStateRef)("Probe")(res.expr)(res.exprType);
       const body = [...flattenStmts(res.stmts), new Go.GoReturn(boxed)].map(printGoExpr).join("\n");
-      assert.doesNotMatch(body, /ArrayValues|Call_Data_Array_unsafeIndex/, `unsafeUncurried${spec.name} must not copy array`);
+      assert.doesNotMatch(
+        body,
+        /ArrayValues|Call_Data_Array_unsafeIndex/,
+        `unsafeUncurried${spec.name} must not copy array`,
+      );
       decls.push(
         `func unsafeUncurried${spec.name}(xs ${Go.goTypeToStr(spec.srcGo)}, i int64) gopurs_runtime.Value {\n${body}\n}`,
       );

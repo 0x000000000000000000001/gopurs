@@ -18,10 +18,8 @@ const typed = (ty, e) => ne(new S.Typed(ty, e));
 const loopQual = new C.Qualified(new Just("Control.Monad.Rec.Class"), "Loop");
 const doneQual = new C.Qualified(new Just("Control.Monad.Rec.Class"), "Done");
 
-const mkLoop = (val) =>
-  ne(new S.CtorSaturated(loopQual, C.SumType.value, "Step", "Loop", [new Tuple("value0", val)]));
-const mkDone = (val) =>
-  ne(new S.CtorSaturated(doneQual, C.SumType.value, "Step", "Done", [new Tuple("value0", val)]));
+const mkLoop = (val) => ne(new S.CtorSaturated(loopQual, C.SumType.value, "Step", "Loop", [new Tuple("value0", val)]));
+const mkDone = (val) => ne(new S.CtorSaturated(doneQual, C.SumType.value, "Step", "Done", [new Tuple("value0", val)]));
 const isLoop = (e) => ne(new S.PrimOp(new S.Op1(new S.OpIsTag(loopQual), e)));
 const isDone = (e) => ne(new S.PrimOp(new S.Op1(new S.OpIsTag(doneQual), e)));
 const getLoop0 = (ty, e) =>
@@ -100,7 +98,12 @@ test("StepLoopElim eliminates inline Step Loop/Done loops across Int, Number, St
           [
             new S.Pair(
               isLoop(loc("step", 2)),
-              let1("a", 3, getLoop0(tc.stateTy, loc("step", 2)), let1("nxt", 4, stepBranch(loc("a", 3)), app(loc("go", 1), loc("nxt", 4)))),
+              let1(
+                "a",
+                3,
+                getLoop0(tc.stateTy, loc("step", 2)),
+                let1("nxt", 4, stepBranch(loc("a", 3)), app(loc("go", 1), loc("nxt", 4))),
+              ),
             ),
             new S.Pair(isDone(loc("step", 2)), getDone0(tc.retTy, loc("step", 2))),
           ],
@@ -182,7 +185,9 @@ test("StepLoopElim handles dynamic Step-returning fallback arms and fails closed
       ),
     ),
   );
-  const progDyn = ne(new S.LetRec(1, [new Tuple("go", goBody)], app(loc("go", 1), stepBranch(ne(new S.Lit(new C.LitInt(0)))))));
+  const progDyn = ne(
+    new S.LetRec(1, [new Tuple("go", goBody)], app(loc("go", 1), stepBranch(ne(new S.Lit(new C.LitInt(0)))))),
+  );
   const outDyn = runPass(progDyn);
   assert.equal(countStepCtors(outDyn), 0, "Static Loop arm eliminated while dynamic arm dispatches safely");
   assert.equal(
@@ -227,10 +232,7 @@ test("StepLoopElim eliminates same-module top-level partially-applied Step funct
   const topStepRhs = typed(
     new C.Func([C.Any.value, C.Int.value, recTy], C.Any.value),
     ne(
-      new S.Abs(
-        [new Tuple(new Just("xs"), 1), new Tuple(new Just("lim"), 2), new Tuple(new Just("st"), 3)],
-        innerRec,
-      ),
+      new S.Abs([new Tuple(new Just("xs"), 1), new Tuple(new Just("lim"), 2), new Tuple(new Just("st"), 3)], innerRec),
     ),
   );
 
@@ -309,7 +311,10 @@ test("StepLoopElim eliminates same-module top-level partially-applied Step funct
     ne(
       new S.Branch(
         [
-          new S.Pair(isLoop(loc("step", 20)), app(loc("go", 15), app(loc("f", 12), getLoop0(C.Int.value, loc("step", 20))))),
+          new S.Pair(
+            isLoop(loc("step", 20)),
+            app(loc("go", 15), app(loc("f", 12), getLoop0(C.Int.value, loc("step", 20)))),
+          ),
           new S.Pair(isDone(loc("step", 20)), getDone0(C.Int.value, loc("step", 20))),
         ],
         ne(new S.Fail("Failed pattern match")),
@@ -320,7 +325,13 @@ test("StepLoopElim eliminates same-module top-level partially-applied Step funct
     "f",
     12,
     recTopVar,
-    ne(new S.LetRec(15, [new Tuple("go", goBodyRec)], app(loc("go", 15), app(loc("f", 12), ne(new S.Lit(new C.LitInt(0))))))),
+    ne(
+      new S.LetRec(
+        15,
+        [new Tuple("go", goBodyRec)],
+        app(loc("go", 15), app(loc("f", 12), ne(new S.Lit(new C.LitInt(0))))),
+      ),
+    ),
   );
 
   const outMod = StepLoopElim.optimize({

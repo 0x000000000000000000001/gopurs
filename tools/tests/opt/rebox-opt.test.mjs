@@ -17,25 +17,14 @@ const ctorPtrTy = (base, fullPath, typeArgs) =>
     typeArgs,
   });
 
-const coerceCall = (srcPath, inner) =>
-  new Go.GoCall(Go.rawGo(`gopurs_runtime.CoerceToStruct[${srcPath}]`), [inner]);
+const coerceCall = (srcPath, inner) => new Go.GoCall(Go.rawGo(`gopurs_runtime.CoerceToStruct[${srcPath}]`), [inner]);
 
 test("ReboxOpt eliminates dead CAF Rebox_* + field-projection chains and hoists live CAF Rebox_* across types", () => {
-  const targetIntTy = ctorPtrTy(
-    "Constructor_Data_Semiring_Semiring",
-    "Constructor_Data_Semiring_Semiring[int64]",
-    [Go.TypeInt64.value],
-  );
-  const targetNumTy = ctorPtrTy(
-    "Constructor_Data_Eq_Eq",
-    "Constructor_Data_Eq_Eq[float64]",
-    [Go.TypeFloat64.value],
-  );
-  const targetStrTy = ctorPtrTy(
-    "Constructor_Data_Eq_Eq",
-    "Constructor_Data_Eq_Eq[string]",
-    [Go.TypeString.value],
-  );
+  const targetIntTy = ctorPtrTy("Constructor_Data_Semiring_Semiring", "Constructor_Data_Semiring_Semiring[int64]", [
+    Go.TypeInt64.value,
+  ]);
+  const targetNumTy = ctorPtrTy("Constructor_Data_Eq_Eq", "Constructor_Data_Eq_Eq[float64]", [Go.TypeFloat64.value]);
+  const targetStrTy = ctorPtrTy("Constructor_Data_Eq_Eq", "Constructor_Data_Eq_Eq[string]", [Go.TypeString.value]);
 
   const reboxDecls = [
     new Go.GoFunctionDecl({
@@ -59,13 +48,22 @@ test("ReboxOpt eliminates dead CAF Rebox_* + field-projection chains and hoists 
   ];
 
   const deadRebox = new Go.GoCall(symRef("TestMod", "Rebox_TestMod_semiringInt"), [
-    coerceCall("Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]", new Go.GoCall(symRef("Data_Semiring", "Get_Data_Semiring_semiringInt"), [])),
+    coerceCall(
+      "Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]",
+      new Go.GoCall(symRef("Data_Semiring", "Get_Data_Semiring_semiringInt"), []),
+    ),
   ]);
   const liveNumRebox = new Go.GoCall(symRef("TestMod", "Rebox_TestMod_eqNumber"), [
-    coerceCall("Constructor_Data_Eq_Eq[gopurs_runtime.Value]", new Go.GoCall(symRef("Data_Eq", "Get_Data_Eq_eqNumber"), [])),
+    coerceCall(
+      "Constructor_Data_Eq_Eq[gopurs_runtime.Value]",
+      new Go.GoCall(symRef("Data_Eq", "Get_Data_Eq_eqNumber"), []),
+    ),
   ]);
   const liveStrRebox = new Go.GoCall(symRef("TestMod", "Rebox_TestMod_eqString"), [
-    coerceCall("Constructor_Data_Eq_Eq[gopurs_runtime.Value]", new Go.GoCall(symRef("Data_Eq", "Get_Data_Eq_eqString"), [])),
+    coerceCall(
+      "Constructor_Data_Eq_Eq[gopurs_runtime.Value]",
+      new Go.GoCall(symRef("Data_Eq", "Get_Data_Eq_eqString"), []),
+    ),
   ]);
   // Non-CAF Rebox (dynamic local argument) must NOT be dropped or hoisted!
   const dynRebox = new Go.GoCall(symRef("TestMod", "Rebox_TestMod_eqString"), [

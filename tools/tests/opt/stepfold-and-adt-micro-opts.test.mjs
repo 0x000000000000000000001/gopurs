@@ -466,7 +466,10 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
     );
 
   // 1. Single branch with redundant inner `if !mb.V1` + gopurs_runtime.Zero[Maybe] init
-  const recTy = new Go.TypeRecord([new DataTuple.Tuple("order", Go.TypeInt64.value), new DataTuple.Tuple("name", Go.TypeString.value)]);
+  const recTy = new Go.TypeRecord([
+    new DataTuple.Tuple("order", Go.TypeInt64.value),
+    new DataTuple.Tuple("name", Go.TypeString.value),
+  ]);
   const singleFn = new Go.GoFunctionDecl({
     name: sym("Call_TestMod_singleBranch"),
     params: [new DataTuple.Tuple("xs", new Go.TypeNativeArray(recTy)), new DataTuple.Tuple("i", Go.TypeInt64.value)],
@@ -530,14 +533,22 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
       new Go.GoAssign("i1", new Go.GoVar("i")),
       new Go.GoAssign(
         "r1",
-        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [Go.rawGo("float64(0)"), Go.rawGo("false")]),
+        new Go.GoStructValue(
+          "Data.Maybe.Maybe",
+          [Go.TypeFloat64.value, Go.TypeBool.value],
+          [Go.rawGo("float64(0)"), Go.rawGo("false")],
+        ),
       ),
       new Go.GoIfElse(
         mkBoundsCond("a1", "i1"),
         [
           new Go.GoMutate(
             "r1",
-            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("a1"), new Go.GoVar("i1")), Go.rawGo("true")]),
+            new Go.GoStructValue(
+              "Data.Maybe.Maybe",
+              [Go.TypeFloat64.value, Go.TypeBool.value],
+              [new Go.GoIndex(new Go.GoVar("a1"), new Go.GoVar("i1")), Go.rawGo("true")],
+            ),
           ),
         ],
         [],
@@ -548,14 +559,22 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
       new Go.GoAssign("j2", new Go.GoVar("j")),
       new Go.GoAssign(
         "r2",
-        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [Go.rawGo("float64(0)"), Go.rawGo("false")]),
+        new Go.GoStructValue(
+          "Data.Maybe.Maybe",
+          [Go.TypeFloat64.value, Go.TypeBool.value],
+          [Go.rawGo("float64(0)"), Go.rawGo("false")],
+        ),
       ),
       new Go.GoIfElse(
         mkBoundsCond("b2", "j2"),
         [
           new Go.GoMutate(
             "r2",
-            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeFloat64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("b2"), new Go.GoVar("j2")), Go.rawGo("true")]),
+            new Go.GoStructValue(
+              "Data.Maybe.Maybe",
+              [Go.TypeFloat64.value, Go.TypeBool.value],
+              [new Go.GoIndex(new Go.GoVar("b2"), new Go.GoVar("j2")), Go.rawGo("true")],
+            ),
           ),
         ],
         [],
@@ -564,11 +583,19 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
       new Go.GoMutate("_", new Go.GoVar("mb2")),
       Go.rawGo("var out float64"),
       new Go.GoIfElse(
-        new Go.GoBinOp("&&", new Go.GoSelector(new Go.GoVar("mb1"), "V1"), new Go.GoSelector(new Go.GoVar("mb2"), "V1")),
+        new Go.GoBinOp(
+          "&&",
+          new Go.GoSelector(new Go.GoVar("mb1"), "V1"),
+          new Go.GoSelector(new Go.GoVar("mb2"), "V1"),
+        ),
         [
           new Go.GoMutate(
             "out",
-            new Go.GoBinOp("+", new Go.GoSelector(new Go.GoVar("mb1"), "V0"), new Go.GoSelector(new Go.GoVar("mb2"), "V0")),
+            new Go.GoBinOp(
+              "+",
+              new Go.GoSelector(new Go.GoVar("mb1"), "V0"),
+              new Go.GoSelector(new Go.GoVar("mb2"), "V0"),
+            ),
           ),
         ],
         [new Go.GoMutate("out", Go.rawGo("float64(-1)"))],
@@ -580,31 +607,39 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
   // 3. Single branch with slice mutation inside justStmts must bind temp (not direct-sub arr[idx])
   const mutFn = new Go.GoFunctionDecl({
     name: sym("Call_TestMod_mutBranch"),
-    params: [new DataTuple.Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)), new DataTuple.Tuple("i", Go.TypeInt64.value)],
+    params: [
+      new DataTuple.Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)),
+      new DataTuple.Tuple("i", Go.TypeInt64.value),
+    ],
     result: Go.TypeInt64.value,
     body: new Go.GoBlock([
       new Go.GoAssign("a_arg", new Go.GoVar("xs")),
       new Go.GoAssign("i_arg", new Go.GoVar("i")),
       new Go.GoAssign(
         "res",
-        new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoInt(0), Go.rawGo("false")]),
+        new Go.GoStructValue(
+          "Data.Maybe.Maybe",
+          [Go.TypeInt64.value, Go.TypeBool.value],
+          [new Go.GoInt(0), Go.rawGo("false")],
+        ),
       ),
       new Go.GoIfElse(
         mkBoundsCond("a_arg", "i_arg"),
         [
           new Go.GoMutate(
             "res",
-            new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeInt64.value, Go.TypeBool.value], [new Go.GoIndex(new Go.GoVar("a_arg"), new Go.GoVar("i_arg")), Go.rawGo("true")]),
+            new Go.GoStructValue(
+              "Data.Maybe.Maybe",
+              [Go.TypeInt64.value, Go.TypeBool.value],
+              [new Go.GoIndex(new Go.GoVar("a_arg"), new Go.GoVar("i_arg")), Go.rawGo("true")],
+            ),
           ),
         ],
         [],
       ),
       new Go.GoIfElse(
         new Go.GoSelector(new Go.GoVar("res"), "V1"),
-        [
-          new Go.GoMutate("xs[0]", new Go.GoInt(999)),
-          new Go.GoReturn(new Go.GoSelector(new Go.GoVar("res"), "V0")),
-        ],
+        [new Go.GoMutate("xs[0]", new Go.GoInt(999)), new Go.GoReturn(new Go.GoSelector(new Go.GoVar("res"), "V0"))],
         [new Go.GoReturn(new Go.GoInt(-1))],
       ),
     ]),
@@ -617,11 +652,23 @@ test("Wave 6F-3: AdtMicroOpts collapses single & pair Maybe safe-index branches 
 
   assert.doesNotMatch(singleText, /Zero\[/, "single branch with Zero init and redundant !v.V1 must collapse");
   assert.doesNotMatch(singleText, /Failed pattern match/, "redundant !v.V1 guard must be unwrapped");
-  assert.match(singleText, /\(a_arg\)\[i_arg\]\.P_order/, "pure read-only index must substitute directly without struct copy");
+  assert.match(
+    singleText,
+    /\(a_arg\)\[i_arg\]\.P_order/,
+    "pure read-only index must substitute directly without struct copy",
+  );
   assert.doesNotMatch(pairText, /struct\{V0 float64; V1 bool\}/, "pair Maybe branch must eliminate both Maybe structs");
-  assert.match(pairText, /\(\(a1\)\[i1\]\) \+ \(\(b2\)\[j2\]\)/, "pair Maybe branch must substitute both indices directly");
+  assert.match(
+    pairText,
+    /\(\(a1\)\[i1\]\) \+ \(\(b2\)\[j2\]\)/,
+    "pair Maybe branch must substitute both indices directly",
+  );
   assert.doesNotMatch(mutText, /struct\{V0 int64; V1 bool\}/, "mutating branch must still collapse Maybe");
-  assert.match(mutText, /res__v := \(a_arg\)\[i_arg\]/, "slice mutation in just branch must snapshot element before mutation");
+  assert.match(
+    mutText,
+    /res__v := \(a_arg\)\[i_arg\]/,
+    "slice mutation in just branch must snapshot element before mutation",
+  );
 });
 
 test("Wave 6F-3: AdtMicroOpts fuses chained single-use Apply calls to Apply2..Apply3, fails closed on multi-use/impure args, and passes live go test -race", () => {
@@ -636,7 +683,10 @@ test("Wave 6F-3: AdtMicroOpts fuses chained single-use Apply calls to Apply2..Ap
         "ok",
         new Go.GoBinOp(
           "!=",
-          new Go.GoSelector(rtCall("Apply", [new Go.GoVar("t1"), Go.rawGo("gopurs_runtime.Value{Type: 9, IntVal: 930809136}")]), "IntVal"),
+          new Go.GoSelector(
+            rtCall("Apply", [new Go.GoVar("t1"), Go.rawGo("gopurs_runtime.Value{Type: 9, IntVal: 930809136}")]),
+            "IntVal",
+          ),
           new Go.GoInt(0),
         ),
       ),
@@ -664,7 +714,11 @@ test("Wave 6F-3: AdtMicroOpts fuses chained single-use Apply calls to Apply2..Ap
   // 3. Negative: multi-use t1 must NOT fuse
   const negMulti = new Go.GoFunctionDecl({
     name: sym("Call_TestMod_negMulti"),
-    params: [new DataTuple.Tuple("f", Go.TypeValue.value), new DataTuple.Tuple("a", Go.TypeValue.value), new DataTuple.Tuple("b", Go.TypeValue.value)],
+    params: [
+      new DataTuple.Tuple("f", Go.TypeValue.value),
+      new DataTuple.Tuple("a", Go.TypeValue.value),
+      new DataTuple.Tuple("b", Go.TypeValue.value),
+    ],
     result: Go.TypeValue.value,
     body: new Go.GoBlock([
       new Go.GoAssign("t1", rtCall("Apply", [new Go.GoVar("f"), new Go.GoVar("a")])),

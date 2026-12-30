@@ -355,6 +355,10 @@ test("LinearOrdMapLoops marks tracked branch-temp and assigned carriers as used 
   const promoted = printGoExpr(LinearOrdMapLoops.optimize(params)(loop));
   assert.match(promoted, /OrdMapBeginInt\(acc_loop\)/, "loop must promote to OrdMapBeginInt transaction");
   assert.match(promoted, /__ordTx_acc\.Finish\(\)/, "exit return must rewrite to tx.Finish()");
-  assert.match(promoted, /var __t91 gopurs_runtime\.Value\n_ = __t91/, "branch temp must be marked used after var decl");
+  assert.match(
+    promoted,
+    /var __t91 gopurs_runtime\.Value\n_ = __t91/,
+    "branch temp must be marked used after var decl",
+  );
   assert.match(promoted, /_ = nextAcc/, "tracked assigned carrier must be marked used");
 });
