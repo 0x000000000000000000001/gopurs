@@ -79,6 +79,7 @@ export function buildGuardArgs(options) {
     options.compiler,
   ];
   if (options.baseCompiler) args.push("--base-compiler", options.baseCompiler);
+  if (options.abOnAlert) args.push("--ab-on-alert");
   if (options.libRoot) args.push("--lib-root", options.libRoot);
   if (options.spagoCache) args.push("--spago-cache", options.spagoCache);
   if (options.baseline) args.push("--baseline", options.baseline);
@@ -118,6 +119,7 @@ function parseCli(argv) {
   const opts = {
     compiler: join(root, "bin/gopurs-native"),
     baseCompiler: null,
+    abOnAlert: false,
     polypursDir: null,
     clonePolypurs: null,
     libRoot: dirname(root),
@@ -138,6 +140,7 @@ function parseCli(argv) {
         "Usage: node tools/ci/benchmark-guard.mjs [options]\n" +
           "  --compiler <path>        Candidate gopurs binary (default: bin/gopurs-native)\n" +
           "  --base-compiler <path>   Optional base gopurs binary for same-runner A/B comparison\n" +
+          "  --ab-on-alert            Run Pass-2 paired ABBA only when Pass-1 raises a timing alert\n" +
           "  --polypurs <dir>           Existing polypurs checkout containing bin/benchmark/ci_guard.py\n" +
           "  --clone-polypurs <dir>     Clone the pinned polypurs revision from polypurs-baseline.json into <dir>\n" +
           "  --lib-root <dir>         Directory containing gopurs-* libraries (default: parent of gopurs)\n" +
@@ -154,6 +157,7 @@ function parseCli(argv) {
       process.exit(0);
     } else if (arg === "--compiler") opts.compiler = resolve(argv[++i]);
     else if (arg === "--base-compiler") opts.baseCompiler = argv[++i] ? resolve(argv[i]) : null;
+    else if (arg === "--ab-on-alert") opts.abOnAlert = true;
     else if (arg === "--polypurs") opts.polypursDir = resolve(argv[++i]);
     else if (arg === "--clone-polypurs") opts.clonePolypurs = resolve(argv[++i]);
     else if (arg === "--lib-root") opts.libRoot = resolve(argv[++i]);
