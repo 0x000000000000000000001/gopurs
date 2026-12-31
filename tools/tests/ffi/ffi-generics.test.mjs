@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { Nothing } from "../../../output/Data.Maybe/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import * as Map from "../../../output/Data.Map/index.js";
+import { ordString } from "../../../output/Data.Ord/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
+import { ffiFunctionInfos, ffiProblems, ffiValueWorkers, generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
+import { factoryKey, key } from "../../../output/Gopurs.FfiBridge.ImmediateEffects/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 import { extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 
@@ -479,4 +483,201 @@ func TestTraversalStateEffectOrder(t *testing.T) {
   ]) {
     assert.match(result.stdout, new RegExp(`--- PASS: Test${name}`));
   }
+});
+
+test("generic Go return types wrap Effect and EffectFnAff lazily without losing manual factories (gopurs#36)", (t) => {
+  const source = `package fixture
+import (
+  "context"
+  "errors"
+)
+var Trace []string
+func IdentityMono(value string) string { Trace = append(Trace, "mono"); return value }
+func IdentityGeneric[A any](value A) A { Trace = append(Trace, "generic"); return value }
+func IdentityGenericConcrete[A any](value A) A { Trace = append(Trace, "concrete"); return value }
+func IdentityGenericRecord[A any](value A) A { Trace = append(Trace, "record"); return value }
+func ZeroArgGeneric[A any]() A { Trace = append(Trace, "zero"); var zero A; return zero }
+func TwoArgGeneric[A, B any](first A, second B) B { Trace = append(Trace, "two"); return second }
+func GenericSliceEffect[A any](xs []A) []A { Trace = append(Trace, "slice"); return xs }
+func GenericFactory[A any](value A) func() A {
+  Trace = append(Trace, "factory")
+  return func() A { Trace = append(Trace, "factory-run"); return value }
+}
+func FetchGeneric[A any](ctx context.Context, value A) (A, error) {
+  if ctx == nil { panic("nil context") }
+  Trace = append(Trace, "aff")
+  if _, ok := any(value).(string); ok {
+    return value, nil
+  }
+  return value, nil
+}
+func FetchGenericFail[A any](ctx context.Context, value A) (A, error) {
+  Trace = append(Trace, "aff-fail")
+  var zero A
+  return zero, errors.New("boom")
+}
+func AcquireGeneric[A any](ctx context.Context, value A) (A, func(), error) {
+  Trace = append(Trace, "acquire")
+  return value, func() { Trace = append(Trace, "cleanup") }, nil
+}
+`;
+  const tvA = new C.TypeVar("a");
+  const tvB = new C.TypeVar("b");
+  const effect = (r) => new C.ADT("Effect.Effect", ["Effect", "Effect"], [r]);
+  const aff = (r) => new C.ADT("Effect.Aff.Compat.EffectFnAff", ["Effect", "Aff", "Compat", "EffectFnAff"], [r]);
+  const fn = (args, r) => new C.Func(args, r);
+  const str = C.String.value;
+  const rec = new C.Record(new C.Row([new Tuple("count", C.Int.value)], Nothing.value));
+  const foreigns = [
+    ["identityMono", fn([str], effect(str))],
+    ["identityGeneric", new C.ForAll(["a"], fn([tvA], effect(tvA)))],
+    ["identityGenericConcrete", fn([str], effect(str))],
+    ["identityGenericRecord", fn([rec], effect(rec))],
+    ["zeroArgGeneric", new C.ForAll(["a"], effect(tvA))],
+    ["twoArgGeneric", new C.ForAll(["a", "b"], fn([tvA, tvB], effect(tvB)))],
+    ["genericSliceEffect", new C.ForAll(["a"], fn([new C.Array(tvA)], effect(new C.Array(tvA))))],
+    ["genericFactory", new C.ForAll(["a"], fn([tvA], effect(tvA)))],
+    ["fetchGeneric", new C.ForAll(["a"], fn([tvA], aff(tvA)))],
+    ["fetchGenericFail", new C.ForAll(["a"], fn([tvA], aff(tvA)))],
+    ["acquireGeneric", new C.ForAll(["a"], fn([tvA], aff(tvA)))],
+  ].map(([name, type]) => new Tuple(name, new Just(type)));
+
+  const parsed = prepareFfi({ moduleName: "Fixture", path: "fixture.go" })("Fixture_")(source)();
+  assert.deepEqual(ffiProblems("Fixture")(parsed.decls)(foreigns), []);
+  const bridge = generateFfiBridge("Fixture")([])(parsed.decls)(foreigns);
+  const workers = ffiValueWorkers("Fixture")([])(foreigns)(parsed.decls);
+  const infos = ffiFunctionInfos("Fixture")(foreigns)(parsed.decls);
+
+  // Generic Effect bindings get immediate workers (with explicit [gopurs_runtime.Value]
+  // instantiation) while direct factorySignature stays monomorphic-only.
+  assert.ok(Map.lookup(ordString)(key("identityGeneric"))(infos) instanceof Just);
+  assert.ok(Map.lookup(ordString)(key("twoArgGeneric"))(infos) instanceof Just);
+  assert.ok(Map.lookup(ordString)(key("genericFactory"))(infos) instanceof Just);
+  assert.equal(Map.lookup(ordString)(factoryKey("genericFactory"))(infos), Nothing.value);
+  assert.match(workers, /Fixture_IdentityGeneric_runEffectWorker/);
+  assert.match(workers, /Fixture_IdentityGeneric\[gopurs_runtime\.Value\]\(/);
+
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-generic-effects-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  writeFileSync(
+    join(directory, "bridge.go"),
+    'package fixture\nimport "gopurs/output/gopurs_runtime"\n' + parsed.content + "\n" + bridge + "\n" + workers,
+  );
+  writeFileSync(
+    join(directory, "bridge_test.go"),
+    `package fixture
+import (
+  "reflect"
+  "testing"
+  "time"
+  rt "gopurs/output/gopurs_runtime"
+)
+
+func runAff(t *testing.T, action rt.Value) (rt.Value, error) {
+  t.Helper()
+  type out struct { v rt.Value; err error }
+  ch := make(chan out, 2)
+  rt.Apply2(
+    action,
+    rt.Func(func(e rt.Value) rt.Value { ch <- out{err: rt.Unbox[error](e)}; return rt.Value{} }),
+    rt.Func(func(v rt.Value) rt.Value { ch <- out{v: v}; return rt.Value{} }),
+  )
+  select {
+  case r := <-ch:
+    return r.v, r.err
+  case <-time.After(time.Second):
+    t.Fatal("timeout")
+    return rt.Value{}, nil
+  }
+}
+
+func TestGenericEffectWrappingAndLaziness(t *testing.T) {
+  Fixture_Trace = nil
+
+  // Boxed Effect actions must be lazy and repeatable.
+  monoAction := rt.Apply(_Gopurs_Fixture_IdentityMono, rt.Str("Go"))
+  genAction := rt.Apply(_Gopurs_Fixture_IdentityGeneric, rt.Str("Go"))
+  concAction := rt.Apply(_Gopurs_Fixture_IdentityGenericConcrete, rt.Str("Hi"))
+  recVal := rt.Record(map[string]rt.Value{"count": rt.Int(7)})
+  recAction := rt.Apply(_Gopurs_Fixture_IdentityGenericRecord, recVal)
+  twoAction := rt.Apply2(_Gopurs_Fixture_TwoArgGeneric, rt.Int(1), rt.Str("second"))
+  sliceVal := rt.Array([]rt.Value{rt.Int(10), rt.Int(20)})
+  sliceAction := rt.Apply(_Gopurs_Fixture_GenericSliceEffect, sliceVal)
+  if len(Fixture_Trace) != 0 {
+    t.Fatalf("generic Effect actions executed eagerly: %v", Fixture_Trace)
+  }
+
+  for i := 0; i < 2; i++ {
+    if got := rt.Apply(monoAction, rt.Value{}); rt.Unbox[string](got) != "Go" { t.Fatalf("mono: %+v", got) }
+    if got := rt.Apply(genAction, rt.Value{}); rt.Unbox[string](got) != "Go" { t.Fatalf("generic: %+v", got) }
+  }
+  if got := rt.Apply(concAction, rt.Value{}); rt.Unbox[string](got) != "Hi" { t.Fatalf("concrete: %+v", got) }
+  if got := rt.Apply(recAction, rt.Value{}); rt.RecordGet(got, "count").IntVal != 7 { t.Fatalf("record: %+v", got) }
+  if got := rt.Apply(_Gopurs_Fixture_ZeroArgGeneric, rt.Value{}); got != (rt.Value{}) { t.Fatalf("zero: %+v", got) }
+  if got := rt.Apply(twoAction, rt.Value{}); rt.Unbox[string](got) != "second" { t.Fatalf("two: %+v", got) }
+  if got := rt.Apply(sliceAction, rt.Value{}); rt.ArrayLength(got) != 2 || rt.ArrayAccess(got, 1).IntVal != 20 { t.Fatalf("slice: %+v", got) }
+
+  wantTrace := []string{"mono", "generic", "mono", "generic", "concrete", "record", "zero", "two", "slice"}
+  if !reflect.DeepEqual(Fixture_Trace, wantTrace) {
+    t.Fatalf("trace=%v want=%v", Fixture_Trace, wantTrace)
+  }
+
+  // Immediate worker avoids thunk allocation and invokes generic Go implementation.
+  if got := Fixture_IdentityGeneric_runEffectWorker(rt.Str("direct")); rt.Unbox[string](got) != "direct" {
+    t.Fatalf("worker: %+v", got)
+  }
+  if got := Fixture_TwoArgGeneric_runEffectWorker(rt.Int(9), rt.Bool(true)); !rt.Unbox[bool](got) {
+    t.Fatalf("two worker: %+v", got)
+  }
+
+  // Manual factory thunk still runs its factory once and thunk per execution.
+  Fixture_Trace = nil
+  facAction := rt.Apply(_Gopurs_Fixture_GenericFactory, rt.Int(99))
+  if !reflect.DeepEqual(Fixture_Trace, []string{"factory"}) {
+    t.Fatalf("factory trace after construction=%v", Fixture_Trace)
+  }
+  if got := rt.Apply(facAction, rt.Value{}); got.IntVal != 99 { t.Fatalf("factory run 1: %+v", got) }
+  if got := rt.Apply(facAction, rt.Value{}); got.IntVal != 99 { t.Fatalf("factory run 2: %+v", got) }
+  if !reflect.DeepEqual(Fixture_Trace, []string{"factory", "factory-run", "factory-run"}) {
+    t.Fatalf("factory trace=%v", Fixture_Trace)
+  }
+  if got := Fixture_GenericFactory_runEffectWorker(rt.Int(100)); got.IntVal != 100 {
+    t.Fatalf("factory worker: %+v", got)
+  }
+}
+
+func TestGenericEffectFnAff(t *testing.T) {
+  Fixture_Trace = nil
+  action := rt.Apply(_Gopurs_Fixture_FetchGeneric, rt.Str("async-go"))
+  if len(Fixture_Trace) != 0 { t.Fatalf("aff ran eagerly: %v", Fixture_Trace) }
+  if v, err := runAff(t, action); err != nil || rt.Unbox[string](v) != "async-go" {
+    t.Fatalf("aff: v=%+v err=%v", v, err)
+  }
+  if _, err := runAff(t, rt.Apply(_Gopurs_Fixture_FetchGenericFail, rt.Int(1))); err == nil || err.Error() != "boom" {
+    t.Fatalf("aff fail: err=%v", err)
+  }
+  if v, err := runAff(t, rt.Apply(_Gopurs_Fixture_AcquireGeneric, rt.Int(42))); err != nil || v.IntVal != 42 {
+    t.Fatalf("acquire: v=%+v err=%v", v, err)
+  }
+  if !reflect.DeepEqual(Fixture_Trace, []string{"aff", "aff-fail", "acquire"}) {
+    t.Fatalf("aff trace=%v", Fixture_Trace)
+  }
+}
+`,
+  );
+  const result = spawnSync("go", ["test", "-race", "-count=1", "-v", "./..."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, GOWORK: "off" },
+    maxBuffer: 1024 * 1024,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /--- PASS: TestGenericEffectWrappingAndLaziness/);
+  assert.match(result.stdout, /--- PASS: TestGenericEffectFnAff/);
 });

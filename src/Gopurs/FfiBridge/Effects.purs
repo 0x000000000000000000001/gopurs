@@ -11,7 +11,7 @@ import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Gopurs.FfiBridge.Structured as Structured
-import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, isByteSliceNode)
+import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, instantiateDeclaration, isByteSliceNode)
 import Gopurs.FfiBridge.Values as Values
 import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
 import Gopurs.Ast.GoTypes (isBytesExprType)
@@ -75,24 +75,25 @@ valueResults d = if acquisition d then Array.take 1 d.results else Array.filter 
 problem :: FfiDecl -> ExprType -> Maybe String
 problem d tast | not (isLegacy d) && constrainedContract tast = Just "Ordinary Go FFI does not infer type-class dictionaries for a constrained import. Pass explicit typed callbacks or use the existing explicit runtime ABI."
 problem d tast | not (isLegacy d) && directAff tast = Just "Ordinary Go implementations of Aff are not supported; use EffectFnAff and fromEffectFnAff."
-problem d tast | not (isLegacy d) && (Array.length d.results /= 1 || fromMaybe false (ordinaryResult <$> d.ret)) && expandedAffCallbacks tast =
+problem d tast | not (isLegacy d) && (Array.length d.results /= 1 || fromMaybe false (ordinaryResult d.typeParams <$> d.ret)) && expandedAffCallbacks tast =
   Just "This PureScript result requires an EffectFn2/EffectFn3 callback, but the Go implementation returns an ordinary result. If the source declares EffectFnAff, select the matching typed purs frontend on PATH (including node_modules/.bin) and rebuild from clean frontend output, preserving go.mod/go.sum: the nominal Effect.Aff.Compat.EffectFnAff type must be retained. The purs version number alone does not identify its TAST contract. Explicit callback imports require a compatible callback or legacy runtime implementation."
 problem d _ | Array.any unsupported (d.args <> d.results) = Just "This Go signature contains an unsupported variadic, fixed array, multiple-result callback or unresolved type. Use slices and single-result callbacks at this boundary."
-problem d tast | Just reason <- structuredProblem d tast = Just reason
+problem d tast | Just reason <- structuredProblem (instantiateDeclaration d) tast = Just reason
 problem d tast = case effectContract tast of
   Just c | c.kind == "aff" && ambiguousResult d -> Just "An any result is ambiguous between a native dynamic value and a legacy EffectFnAff callback. Return a concrete Go type for native data, or gopurs_runtime.Value for an explicit legacy action."
   Just c | not (legacyContract c d) ->
     let
-      contexts = Array.filter isContext d.args
-      args = Array.filter (not <<< isContext) d.args
-      results = if unitAcquisition d c.result then [] else valueResults d
-      errors = Array.filter isError d.results
+      dInst = instantiateDeclaration d
+      contexts = Array.filter isContext dInst.args
+      args = Array.filter (not <<< isContext) dInst.args
+      results = if unitAcquisition dInst c.result then [] else valueResults dInst
+      errors = Array.filter isError dInst.results
     in
       if Array.length args /= Array.length c.args then Just "Go parameters do not match the PureScript arguments (only a leading context.Context is implicit)."
-      else if not (Array.null contexts) && (c.kind /= "aff" || Array.length contexts /= 1 || not (fromMaybe false (isContext <$> Array.head d.args))) then Just "Only EffectFnAff accepts one implicit context.Context, as its first Go parameter."
-      else if Array.length results > 1 || Array.length errors > 1 || (not (Array.null errors) && not (fromMaybe false (isError <$> Array.last d.results))) then Just "Expected T, (T, error), error, or no Go result."
+      else if not (Array.null contexts) && (c.kind /= "aff" || Array.length contexts /= 1 || not (fromMaybe false (isContext <$> Array.head dInst.args))) then Just "Only EffectFnAff accepts one implicit context.Context, as its first Go parameter."
+      else if Array.length results > 1 || Array.length errors > 1 || (not (Array.null errors) && not (fromMaybe false (isError <$> Array.last dInst.results))) then Just "Expected T, (T, error), error, or no Go result."
       else if c.kind == "effect" && not (Array.null errors) then Just "A Go error result requires EffectFnAff; Effect does not select an error policy."
-      else if (acquisition d || unitAcquisition d c.result) && c.kind /= "aff" then Just "An acquisition cleanup result requires EffectFnAff."
+      else if (acquisition dInst || unitAcquisition dInst c.result) && c.kind /= "aff" then Just "An acquisition cleanup result requires EffectFnAff."
       else if Array.null results && c.result /= Unit then Just "A Go function without a value result requires a PureScript Unit result."
       else case Array.head (Array.mapMaybe identity (Array.zipWith scalarProblem args c.args <> case Array.head results of
         Just node -> [scalarProblem node c.result]
@@ -103,11 +104,11 @@ problem d tast = case effectContract tast of
   _ -> Nothing
 
 wrapper :: Array DataDecl -> FfiDecl -> ExprType -> Maybe String
-wrapper dataDecls d tast = case effectContract tast of
-  Just c | not (legacyContract c d) -> Just (render c)
+wrapper dataDecls rawDecl tast = case effectContract tast of
+  Just c | not (legacyContract c rawDecl) -> Just (render c (instantiateDeclaration rawDecl))
   _ -> Nothing
   where
-  render c =
+  render c d =
     let
       context = fromMaybe false (isContext <$> Array.head d.args)
       args = if context then Array.drop 1 d.args else d.args
@@ -228,15 +229,15 @@ expandedAffCallbacks (Func _ result) = expandedAffCallbacks result
 expandedAffCallbacks (ADT "Effect.Uncurried.EffectFn2" _ [ _, _, ADT "Effect.Uncurried.EffectFn3" _ [ _, _, _, Unit ] ]) = true
 expandedAffCallbacks _ = false
 
-ordinaryResult :: TypeNode -> Boolean
-ordinaryResult (TIdentified _ _ (Just underlying)) = ordinaryResult underlying
-ordinaryResult (TNamed name) = Array.elem name
+ordinaryResult :: Array String -> TypeNode -> Boolean
+ordinaryResult typeParams (TIdentified _ _ (Just underlying)) = ordinaryResult typeParams underlying
+ordinaryResult typeParams (TNamed name) = Array.elem name typeParams || Array.elem name
   [ "bool", "string", "int", "int8", "int16", "int32", "int64"
   , "uint", "uint8", "uint16", "uint32", "uint64", "uintptr"
   , "float32", "float64", "complex64", "complex128", "byte", "rune"
   ]
-ordinaryResult (TArray _) = true
-ordinaryResult (TMap _ _) = true
-ordinaryResult (TPointer _) = true
-ordinaryResult (TStruct _ _) = true
-ordinaryResult _ = false
+ordinaryResult _ (TArray _) = true
+ordinaryResult _ (TMap _ _) = true
+ordinaryResult _ (TPointer _) = true
+ordinaryResult _ (TStruct _ _) = true
+ordinaryResult _ _ = false

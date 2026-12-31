@@ -20,7 +20,7 @@ import Gopurs.Ast.GoTypes (printExprType)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType)
 
 wrapper :: Array DataDecl -> FfiDecl -> Maybe ExprType -> String
-wrapper dataDecls declaration mbTast = case mbTast >>= Effects.wrapper dataDecls (instantiateDeclaration declaration) of
+wrapper dataDecls declaration mbTast = case mbTast >>= Effects.wrapper dataDecls declaration of
   Just rendered -> rendered
   Nothing -> legacyWrapper dataDecls declaration mbTast
 
