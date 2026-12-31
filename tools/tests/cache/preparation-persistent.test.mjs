@@ -1511,3 +1511,121 @@ unusedWorker x = x + 100
   assert.deepEqual(fallbackGo, freshGo, "incremental fallback Go output is byte-identical to fresh --force build");
   assert.deepEqual(compactGo, freshGo, "compact projected Go output is byte-identical to fresh --force build");
 });
+
+test("phantom-row static specialization arguments preserve exact Wire.hashV2 parity across Projected.materialize and structural deltas", async (t) => {
+  const effectRowSource = `module EffectRow where
+
+newtype FakeRun (r :: Row Type) a = FakeRun a
+
+class TagRow (r :: Row Type) where
+  tagRow :: FakeRun r Int -> Int
+
+instance tagRowCache :: TagRow ( cache :: Int, log :: String ) where
+  tagRow (FakeRun n) = n
+
+instance tagRowAlt :: TagRow ( alt :: Boolean, log :: String ) where
+  tagRow (FakeRun n) = n
+
+extractCache :: FakeRun ( cache :: Int, log :: String ) Int -> Int
+extractCache (FakeRun n) = n
+
+extractAlt :: FakeRun ( alt :: Boolean, log :: String ) Int -> Int
+extractAlt (FakeRun n) = n
+
+applyRun :: forall r a. (FakeRun r a -> Int) -> FakeRun r a -> Int
+applyRun f x = f x
+
+execRow :: forall r. TagRow r => FakeRun r Int -> Int
+execRow x = tagRow x
+`;
+
+  const callerSource = (extra = "") => `module Caller (Pair(..), result) where
+
+import EffectRow (FakeRun(..), applyRun, execRow, extractCache, extractAlt)
+
+data Pair = Pair Int Int
+
+cacheVal :: FakeRun ( cache :: Int, log :: String ) Int
+cacheVal = FakeRun 7
+
+altVal :: FakeRun ( alt :: Boolean, log :: String ) Int
+altVal = FakeRun 5
+
+result :: Pair
+result = Pair (applyRun extractCache cacheVal) (execRow cacheVal)${extra}
+`;
+
+  const leafSource = (n) => `module Leaf where
+
+import Caller (Pair(..), result)
+
+answer :: Int
+answer = case result of
+  Pair a _ -> case ${n} of
+    0 -> a
+    _ -> a
+`;
+
+  const env = setup(t, {
+    EffectRow: effectRowSource,
+    Caller: callerSource(),
+    Leaf: leafSource(1),
+  });
+  env.compile({});
+
+  const cold = await env.full();
+  await env.publish(cold, 2);
+
+  const hashModule = (cache, modName) => {
+    const mod = array(cache.prepared.modules).find((m) => m.name === modName);
+    assert.ok(mod, `expected module ${modName} in prepared.modules`);
+    return Wire.hashV2(Wire.codecModule(Wire.codecAnn))(mod)();
+  };
+  const coldEffectRowHash = hashModule(cold, "EffectRow");
+
+  // 1. Literal edit on Leaf -> compact projected path -> materialize("EffectRow")
+  //    must match Cold build's Wire.hashV2 exactly (zero phantom-row mismatch).
+  env.compile({ Leaf: leafSource(2) });
+  const litCand = await env.candidate(2);
+  assert.ok(litCand.materialize instanceof Just, "literal edit stays on compact projected path");
+  const matEffectRow1 = await run(litCand.materialize.value0("EffectRow"));
+  assert.ok(matEffectRow1 instanceof Just, "EffectRow materializes cleanly from normalized payload");
+  const matHash1 = Wire.hashV2(Wire.codecModule(Wire.codecAnn))(matEffectRow1.value0)();
+  assert.equal(
+    matHash1,
+    coldEffectRowHash,
+    "materialized EffectRow Wire.hashV2 matches cold build identically (phantom rows normalized)",
+  );
+  await env.publish(litCand, 2);
+
+  // 2. Structural edit on Caller adding a second phantom-row specialization
+  //    (extractAlt + tagRowAlt) -> publish -> subsequent materialize("EffectRow")
+  //    must match a fresh full() build's Wire.hashV2 identically.
+  env.compile({
+    Caller: callerSource("\n\naltResult :: Pair\naltResult = Pair (applyRun extractAlt altVal) (execRow altVal)\n"),
+  });
+  const structCand = await env.candidate(2);
+  assert.ok(structCand.materialize instanceof Just, "structural delta stays on compact projected path");
+  const structFull = await env.full();
+  const expectedEffectRowHash2 = hashModule(structFull, "EffectRow");
+  assert.equal(
+    hashModule(structCand, "EffectRow"),
+    expectedEffectRowHash2,
+    "structural delta EffectRow matches full() Wire.hashV2",
+  );
+  await env.publish(structCand, 2);
+
+  // 3. Another literal edit on Leaf forces materialize("EffectRow") from the
+  //    persisted structural-delta payload.
+  env.compile({ Leaf: leafSource(3) });
+  const litCand2 = await env.candidate(2);
+  assert.ok(litCand2.materialize instanceof Just, "post-delta literal edit stays on compact projected path");
+  const matEffectRow2 = await run(litCand2.materialize.value0("EffectRow"));
+  assert.ok(matEffectRow2 instanceof Just, "EffectRow materializes cleanly after structural delta");
+  const matHash2 = Wire.hashV2(Wire.codecModule(Wire.codecAnn))(matEffectRow2.value0)();
+  assert.equal(
+    matHash2,
+    expectedEffectRowHash2,
+    "post-delta materialized EffectRow Wire.hashV2 matches full() identically",
+  );
+});

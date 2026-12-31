@@ -53,7 +53,7 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), CaseAlte
 import PureScript.Backend.Optimizer.CoreFn.Json.Text (parseModule)
 import PureScript.Backend.Optimizer.CoreFn.Sort (sortModules)
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
-import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations, monomorphizeWithReads, transitiveCollectEligibleWithReads)
+import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations, monomorphizeWithReads, normalizeInstantiation, transitiveCollectEligibleWithReads)
 import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
 
 type StructuralInput =
@@ -515,7 +515,7 @@ collectDeltaEligible pool jobs oldIndex added
                 kept = Map.mapMaybeWithKey (\specKey info ->
                   if hasUninstantiatedTypeVars info.instType || inIndex oldIndex qualName specKey
                     then Nothing
-                  else Just info) typeMap
+                  else Just (normalizeInstantiation info)) typeMap
               in if Map.isEmpty kept then Nothing else Just kept) collectedInsts
         Just { newEligible, deltaReads }
   where

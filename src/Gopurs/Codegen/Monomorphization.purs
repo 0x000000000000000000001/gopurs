@@ -363,7 +363,11 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
   -- inside other specializations' static arguments.
   let isEligible = eligible globalTypes barriers
   transitiveInstantiations <- collectTransitive isEligible globalAstMap rawInstantiations
-  let instantiations = Map.filterKeys isEligible transitiveInstantiations
+  -- Normalize instantiations before cold-build rewriting so Cold builds and
+  -- lazy Projected.materialize (which reloads normalized on-disk payloads)
+  -- produce identical CoreFn trees and Wire.hashV2 fingerprints even when
+  -- static arguments carry phantom Row types (e.g. Run, Variant).
+  let instantiations = map (map PBOMono.normalizeInstantiation) (Map.filterKeys isEligible transitiveInstantiations)
   if Map.isEmpty instantiations then
     pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty, rawSpecs, missedSpecs: Map.empty } (map unchanged modules))
   else do

@@ -125,9 +125,12 @@ type CachedBackend = { body :: BackendModule, reads :: Maybe Observation.Reads }
 type PostPboEmitSpec =
   { emitCoreFn :: Module Ann
   , emitBackend :: BackendModule
-  , postPboKey :: String
+  , postPboKey :: Effect String
   , postPboInfo :: PurlogDemand.CachedPostPboInfo
   , forceReemit :: Boolean
+  , needsLazyPrune :: Boolean
+  , needsBackendBody :: Boolean
+  , materializeCoreFn :: Maybe (Module Ann -> Aff (Module Ann))
   , pruneFallback :: Module Ann -> BackendModule -> { coreFnMod :: Module Ann, backendMod :: BackendModule }
   }
 
@@ -541,9 +544,6 @@ emitColdWithAsyncWrite scheduleWrite resolver mbPostPbo cache ffi metadata name 
     emitBackend = case mbPostPbo of
       Just spec -> spec.emitBackend
       Nothing -> backend
-    postPboKey = case mbPostPbo of
-      Just spec -> spec.postPboKey
-      Nothing -> ""
   available <- case resolver of
     Just resolve -> resolve emitBackend
     Nothing -> pure metadata.globalFunctions
@@ -568,9 +568,12 @@ emitColdWithAsyncWrite scheduleWrite resolver mbPostPbo cache ffi metadata name 
       (Array.mapWithIndex Tuple parts)
     workersText <- liftEffect (Wire.writeV2 functions)
     writeStagedModuleFile cache name "3.json" workersText
-    for_ mbPostPbo \spec -> do
-      postPboText <- liftEffect (Wire.writeV2 spec.postPboInfo)
-      writeStagedModuleFile cache name "postpbo.json" postPboText
+    postPboKey <- case mbPostPbo of
+      Just spec -> do
+        postPboText <- liftEffect (Wire.writeV2 spec.postPboInfo)
+        writeStagedModuleFile cache name "postpbo.json" postPboText
+        liftEffect spec.postPboKey
+      Nothing -> pure ""
     let
       envProof = if contained then "input-workers-contained-v2" else "prepared-workers-v2"
       envWorkers = if contained then inputWorkers else preparedModule.workers
@@ -643,29 +646,30 @@ emitCheckedModule
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> String -> Keys -> String
   -> Boolean -> Boolean -> Module Ann -> BackendModule -> Aff EmitResult
 emitCheckedModule resolver mbPostPbo cache ffi metadata name directory keys ffiDigest optimizedCached isDynamicStub coreFnModule backend = do
-  -- If this was a dynamic header stub whose upstream changed worker signatures,
-  -- materialize its real BackendModule from 0.json before running CodeGen.
+  let
+    needBody = case mbPostPbo of
+      Just spec -> spec.needsBackendBody
+      Nothing -> isDynamicStub
   fullBackend <-
-    if isDynamicStub then do
+    if needBody then do
       entry <- readBodyEntry cache coreFnModule
       case entry of
         Just saved -> pure (saved.body { implementations = backend.implementations, directives = backend.directives })
         Nothing -> throwError (error ("incremental cache: missing cached body for dynamic stub: " <> name))
     else pure backend
   let
-    prunedPair = case mbPostPbo of
+    prunedFast = case mbPostPbo of
       Just spec ->
-        if isDynamicStub then spec.pruneFallback coreFnModule fullBackend
+        if spec.needsLazyPrune then spec.pruneFallback coreFnModule fullBackend
         else { coreFnMod: spec.emitCoreFn, backendMod: spec.emitBackend }
       Nothing -> { coreFnMod: coreFnModule, backendMod: fullBackend }
-    emitCoreFn = prunedPair.coreFnMod
-    emitBackend = prunedPair.backendMod
-    postPboKey = case mbPostPbo of
-      Just spec -> spec.postPboKey
-      Nothing -> ""
+    fastBackend = prunedFast.backendMod
+  postPboKey <- case mbPostPbo of
+    Just spec -> liftEffect spec.postPboKey
+    Nothing -> pure ""
   digests <- stagePboParts cache name directory optimizedCached fullBackend
   available <- case resolver of
-    Just resolve -> resolve emitBackend
+    Just resolve -> resolve fastBackend
     Nothing -> pure metadata.globalFunctions
   let
     cached environmentKey = case Map.lookup name cache.candidates of
@@ -673,8 +677,8 @@ emitCheckedModule resolver mbPostPbo cache ffi metadata name directory keys ffiD
         Just part -> map (\functions -> { functions, workers: part.object.sha256 }) <$> readWorkers cache name
         Nothing -> pure Nothing
       _ -> pure Nothing
-    inputWorkers = CodeGen.workerInputs available emitBackend
-    inputDemands = CodeGen.globalTypeDemands emitBackend
+    inputWorkers = CodeGen.workerInputs available fastBackend
+    inputDemands = CodeGen.globalTypeDemands fastBackend
   -- A key in this domain is committed only after checking containment below.
   -- Equal backend/metadata/compiler inputs reproduce the same transformations;
   -- all their imported signatures are then covered by this conservative view.
@@ -685,6 +689,18 @@ emitCheckedModule resolver mbPostPbo cache ffi metadata name directory keys ffiD
   Tuple emitterEnvironment result <- case early of
     Just previous -> Tuple inputEnvironment <$> restoreEmittedModule cache name directory fullBackend previous
     Nothing -> do
+      -- Defer full CoreFn materialization until after the early emitter-environment
+      -- cache check misses, so cached readers hitting early reuse incur zero TAST loads.
+      prunedFull <- case mbPostPbo of
+        Just spec | spec.needsLazyPrune -> case spec.materializeCoreFn of
+          Just materialize -> do
+            fullCoreFn <- materialize coreFnModule
+            pure (spec.pruneFallback fullCoreFn fullBackend)
+          Nothing -> pure prunedFast
+        _ -> pure prunedFast
+      let
+        emitCoreFn = prunedFull.coreFnMod
+        emitBackend = prunedFull.backendMod
       { preparedModule, combinedDemands, contained } <-
         prepareModuleForEmission resolver cache metadata emitBackend available inputWorkers inputDemands
       environmentKey <-

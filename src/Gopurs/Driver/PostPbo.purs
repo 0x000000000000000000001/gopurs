@@ -186,11 +186,10 @@ loadFullCachedEntry env entry = do
   case bodyEntry of
     Nothing -> throwError (error ("incremental cache: missing cached body for post-pbo wakeup: " <> entry.name))
     Just saved -> do
-      impls <- ModuleCache.readImplementations env.cache entry.name
       dirs <- ModuleCache.readHeaderDirectives env.cache entry.name
       let
         fullBackend = saved.body
-          { implementations = fromMaybe entry.backendMod.implementations impls
+          { implementations = entry.backendMod.implementations
           , directives = fromMaybe entry.backendMod.directives dirs
           }
       pure (entry { coreFnModule = fullCoreFn, backendMod = fullBackend })
@@ -290,12 +289,11 @@ solveAndWake mainModule env entries = do
           nextWoken = Set.union wokenSoFar (Set.fromFoldable wokenNow)
         resolveLoop nextInputs nextMat nextWoken
   solved <- resolveLoop initialInputs initialMaterialized Set.empty
-  stubbed <- liftEffect (Ref.read env.cache.stubbedDynamic)
   let
     downstream = computeDownstreamOfWoken solved.wokenSet cachedEntries solved.inputsMap
     needFull = Array.filter (\e ->
       not (Map.member e.name solved.materializedMap)
-        && (Set.member e.name downstream || Set.member e.name stubbed || not (Set.member e.name env.cache.headerSafe))) cachedEntries
+        && Set.member e.name downstream) cachedEntries
   extraFull <- traverse (\e -> Tuple e.name <$> loadFullCachedEntry env e) needFull
   let finalMat = foldl (\m (Tuple n full) -> Map.insert n full m) solved.materializedMap extraFull
   liftEffect $ Metrics.logVerbose (PurlogDemand.formatPostPboDemandSummary solved.demand)
@@ -310,8 +308,29 @@ solveAndWake mainModule env entries = do
     , downstreamOfWoken: downstream
     }
 
+addRefDeps
+  :: Map String Int
+  -> Map String PurlogDemand.PostPboModuleInput
+  -> String
+  -> Set ModuleName
+  -> Set ModuleName
+addRefDeps moduleRanks inputsMap name base = case Map.lookup name inputsMap of
+  Nothing -> base
+  Just inp ->
+    let
+      myRank = fromMaybe 0 (Map.lookup name moduleRanks)
+      addRef acc r =
+        if r.mod /= name then
+          case Map.lookup r.mod moduleRanks of
+            Just rRank | rRank < myRank -> Set.insert (ModuleName r.mod) acc
+            _ -> acc
+        else acc
+    in
+      foldl (\acc refs -> foldl addRef acc refs) base (Map.values inp.facts.declRefs)
+
 emitStage3 :: PostPboBuildEnv -> Array Stage1Entry -> SolveResult -> Aff Unit
 emitStage3 env entries solved = do
+  stubbed <- liftEffect (Ref.read env.cache.stubbedDynamic)
   let
     forceCheckSet = Set.union solved.wokenSet solved.downstreamOfWoken
     wokenArr = Set.toUnfoldable solved.wokenSet :: Array String
@@ -343,8 +362,8 @@ emitStage3 env entries solved = do
         myRank = fromMaybe 0 (Map.lookup name env.moduleRanks)
         targetBackend = entry.postPbo.emitBackend
       allOwners <- liftEffect (Ref.read env.workerOwnersRef)
-      let initialOwners = snapshotFor myRank allOwners (CodeGen.workerOwners targetBackend)
-      when (not entry.optimizedCached || entry.postPbo.forceReemit) $
+      when (not entry.optimizedCached || entry.postPbo.forceReemit) do
+        let initialOwners = snapshotFor myRank allOwners (CodeGen.workerOwners targetBackend)
         ModuleCache.warmWorkerSnapshot 1 env.cache initialOwners [ targetBackend ]
       let
         resolve backend = do
@@ -360,15 +379,25 @@ emitStage3 env entries solved = do
         isForceCheck = Set.member entry.name forceCheckSet
         input = fromMaybe (PurlogDemand.extractPostPboModuleInput resolved.coreFnModule resolved.backendMod) (Map.lookup entry.name solved.inputsMap)
         postPboInfo = PurlogDemand.cachedPostPboInfoFor solved.demand input
-      if resolved.optimizedCached && not isForceCheck && Set.member entry.name env.cache.headerSafe then do
-        fastReused <- ModuleCache.tryReuseHeaderSafeFast env.cache resolved.backendMod
+      if resolved.optimizedCached && not isForceCheck then do
+        fastReused <-
+          if Set.member entry.name env.cache.headerSafe then
+            ModuleCache.tryReuseHeaderSafeFast env.cache resolved.backendMod
+          else
+            pure false
         if fastReused then
           liftEffect (Ref.modify_ (Map.insert entry.name Nothing) env.workerOwnersRef)
         else do
-          postPboKey <- liftEffect (PurlogDemand.postPboStateHash solved.demand entry.name)
+          let
+            alreadyMaterialized = Map.member entry.name solved.materializedMap
+            isHeaderStub =
+              not alreadyMaterialized
+                && (Set.member entry.name env.cache.headerSafe || Set.member entry.name stubbed)
+            baseDeps = env.cachedDeps resolved.coreFnModule resolved.backendMod
+            withRefs = addRefDeps env.moduleRanks solved.inputsMap entry.name baseDeps
           enqueue
             { name: resolved.backendMod.name
-            , imports: addWokenDeps entry.name (env.cachedDeps resolved.coreFnModule resolved.backendMod)
+            , imports: addWokenDeps entry.name withRefs
             , value:
                 { coreFnModule: resolved.coreFnModule
                 , backendMod: resolved.backendMod
@@ -376,16 +405,18 @@ emitStage3 env entries solved = do
                 , postPbo:
                     { emitCoreFn: resolved.coreFnModule
                     , emitBackend: resolved.backendMod
-                    , postPboKey
+                    , postPboKey: PurlogDemand.postPboStateHash solved.demand entry.name
                     , postPboInfo
                     , forceReemit: false
+                    , needsLazyPrune: true
+                    , needsBackendBody: isHeaderStub
+                    , materializeCoreFn: if alreadyMaterialized then Nothing else Just env.materializeFresh
                     , pruneFallback: PurlogDemand.pruneBackendModule solved.demand
                     }
                 }
             }
       else do
         let pruned = PurlogDemand.pruneBackendModule solved.demand resolved.coreFnModule resolved.backendMod
-        postPboKey <- liftEffect (PurlogDemand.postPboStateHash solved.demand entry.name)
         let
           deps =
             if resolved.optimizedCached then env.cachedDeps pruned.coreFnMod pruned.backendMod
@@ -400,9 +431,12 @@ emitStage3 env entries solved = do
               , postPbo:
                   { emitCoreFn: pruned.coreFnMod
                   , emitBackend: pruned.backendMod
-                  , postPboKey
+                  , postPboKey: PurlogDemand.postPboStateHash solved.demand entry.name
                   , postPboInfo
                   , forceReemit: isForceCheck
+                  , needsLazyPrune: false
+                  , needsBackendBody: false
+                  , materializeCoreFn: Nothing
                   , pruneFallback: PurlogDemand.pruneBackendModule solved.demand
                   }
               }
