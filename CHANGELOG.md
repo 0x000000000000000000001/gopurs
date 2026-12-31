@@ -23,7 +23,7 @@ Patch release on top of `1.9.0` fixing generic Go `Effect`/`EffectFnAff` FFI ret
 ### Ecosystem Pins & Compatibility
 
 - **Frontend:** `mu` (`f818e5252b31846419d3fddde15cec44327e0b6d`).
-- **Optimizer:** `purescript-backend-optimizer` (`33a0496daf4dc24b0dc29333d7818f88e38a4028`).
+- **Optimizer:** `purescript-backend-optimizer` (`fbd303ef210e13de256f7d29a68cc7099b1d741d`, preserving top-level `Row` type arguments in `ExprTypeApp`, `ConstrainedType`, and `TypeVar` applications during monomorphization phantom-row erasure).
 - **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.5.0`, `806d8cb0b785941d4de4badd2f5295fcbb1b4bf0`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
 - Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
 
