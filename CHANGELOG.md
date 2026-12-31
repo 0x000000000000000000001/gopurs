@@ -6,6 +6,27 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.9.1]
+
+Patch release on top of `1.9.0` fixing generic Go `Effect`/`EffectFnAff` FFI return wrapping, normalizing monomorphization instantiations and narrowing incremental `PostPbo` cache wake-ups, and updating the embedded `mu` frontend for instance chains and visible type application (VTA) binder visibility.
+
+### FFI, Frontend & Incremental Cache Fixes
+
+- **Lazy generic Go `Effect`/`EffectFnAff` return wrappers (`Gopurs.FfiBridge.Effects`, `Gopurs.FfiBridge.ImmediateEffects`, `Gopurs.FfiBridge.Render`, #36):**
+  - Instantiate generic Go type parameters before validating and rendering `Effect` and `EffectFnAff` FFI wrappers, and recognize type-parameter results as ordinary return values so generic Go effect functions wrap lazily without eager evaluation (covered by `tests/passing/FFIGenericEffects.purs` and `tools/tests/ffi/ffi-generics.test.mjs`).
+- **Monomorphization normalization & narrower `PostPbo` wake-up (`Gopurs.Codegen.Monomorphization`, `Gopurs.Driver.Prepare.Persistent.Projected`, `Gopurs.Driver.PostPbo`, `Gopurs.Cache.Modules.Emission`):**
+  - Normalize monomorphization instantiations (`normalizeInstantiation`) prior to cold-build rewriting and delta collection so cold builds and lazy projected cache materialization produce identical CoreFn trees and `Wire.hashV2` fingerprints even when static arguments carry phantom row types (e.g., `Run`, `Variant`).
+  - Narrow `PostPbo` full-body wake-up to modules downstream of woken declarations and defer lazy CoreFn/backend materialization and `postPboKey` hashing for cached modules until needed (covered by `tools/tests/cache/preparation-persistent.test.mjs` and `tools/tests/opt/post-pbo-demand.test.mjs`).
+- **Frontend (`mu` `f818e5252b31846419d3fddde15cec44327e0b6d`, #34, #35):**
+  - Bump pinned `mu` from `133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0` to `f818e5252b31846419d3fddde15cec44327e0b6d` for instance chain resolution (#34) and visible type application (VTA) binder visibility (#35), with golden fixture coverage in `tests/passing/InstanceChain.purs` and `tests/passing/VisibleTypeApplications.purs`.
+
+### Ecosystem Pins & Compatibility
+
+- **Frontend:** `mu` (`f818e5252b31846419d3fddde15cec44327e0b6d`).
+- **Optimizer:** `purescript-backend-optimizer` (`33a0496daf4dc24b0dc29333d7818f88e38a4028`).
+- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.5.0`, `806d8cb0b785941d4de4badd2f5295fcbb1b4bf0`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
+
 ## [1.9.0]
 
 Minor release on top of `1.8.0` introducing whole-program `Purlog.Demand` tree-shaking and post-PBO pruning with incremental cache wake-up, broad allocation-elimination and loop/container optimization passes (`BoxedHelpers`, `ClosedCallHoist`, `DominatedBranchCse`, `LocalSTArrays`, `LocalSTRefs`, `STStringBuilderFusion`, `STCodePointBuilderFusion`, `SliceBce`, `StepLoopElim`, `ReboxOpt`, `TypeOrdMapStrTree`), the opt-in build daemon and bytes FFI support, incremental cache fuzzing and `-race` hardening, plus updated `mu` and `purescript-backend-optimizer` pins.
