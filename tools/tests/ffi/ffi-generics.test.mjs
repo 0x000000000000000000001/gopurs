@@ -9,7 +9,12 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import * as Map from "../../../output/Data.Map/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { ffiFunctionInfos, ffiProblems, ffiValueWorkers, generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
+import {
+  ffiFunctionInfos,
+  ffiProblems,
+  ffiValueWorkers,
+  generateFfiBridge,
+} from "../../../output/Gopurs.FfiBridge/index.js";
 import { factoryKey, key } from "../../../output/Gopurs.FfiBridge.ImmediateEffects/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
