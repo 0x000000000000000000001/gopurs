@@ -70,4 +70,53 @@ isStringEg1 :: Proxy False
 isStringEg1 = learnIsString (Proxy :: Proxy Int)
 
 
+-- Overlapping incomparable instances resolved by instance chain precedence (gopurs#34)
+
+class IncomparableInstances a b c | a b -> c
+
+incomparableInstances :: forall a b c. IncomparableInstances a b c => Proxy a -> Proxy b -> Proxy c
+incomparableInstances _ _ = Proxy
+
+instance incomparableInt :: IncomparableInstances Int b True
+else instance incomparableString :: IncomparableInstances a String False
+
+incomparableEg0 :: Proxy True
+incomparableEg0 = isEq (Proxy :: Proxy True) (incomparableInstances (Proxy :: Proxy Int) (Proxy :: Proxy Boolean))
+
+incomparableEg1 :: Proxy True
+incomparableEg1 = isEq (Proxy :: Proxy True) (incomparableInstances (Proxy :: Proxy Int) (Proxy :: Proxy String))
+
+incomparableEg2 :: Proxy True
+incomparableEg2 = isEq (Proxy :: Proxy False) (incomparableInstances (Proxy :: Proxy Boolean) (Proxy :: Proxy String))
+
+-- Wildcard-first chain precedence and deferred LHS apartness check
+
+class RevIncomparable a b c | a b -> c
+
+revIncomparable :: forall a b c. RevIncomparable a b c => Proxy a -> Proxy b -> Proxy c
+revIncomparable _ _ = Proxy
+
+instance revIncomparableString :: RevIncomparable a String False
+else instance revIncomparableInt :: RevIncomparable Int b True
+
+revIncomparableEg0 :: Proxy True
+revIncomparableEg0 = isEq (Proxy :: Proxy False) (revIncomparable (Proxy :: Proxy Int) (Proxy :: Proxy String))
+
+revIncomparableEg1 :: Proxy True
+revIncomparableEg1 = isEq (Proxy :: Proxy True) (revIncomparable (Proxy :: Proxy Int) (Proxy :: Proxy Boolean))
+
+learnIncomparable :: forall a t c.
+  IncomparableInstances t String c =>
+  Learn a t =>
+  Proxy a ->
+  Proxy c
+learnIncomparable _ = Proxy
+
+learnIncomparableEg0 :: Proxy True
+learnIncomparableEg0 = isEq (Proxy :: Proxy True) (learnIncomparable (Proxy :: Proxy Int))
+
+learnIncomparableEg1 :: Proxy True
+learnIncomparableEg1 = isEq (Proxy :: Proxy False) (learnIncomparable (Proxy :: Proxy Boolean))
+
+
 main = log "Done"

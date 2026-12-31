@@ -39,4 +39,37 @@ treeInt = Leaf @Int
 treeInt' :: Tree Int -> Tree Int -> Tree Int
 treeInt' = Branch @Int
 
-main = log "Done"
+-- Non-initial visible binders and interleaved invisible/visible binders (gopurs#35)
+
+flipConst :: forall a @b. a -> b -> b
+flipConst _ x = x
+
+flipConstPass :: Boolean
+flipConstPass = flipConst @Boolean 42 true
+
+interleaved :: forall a @b c @d. a -> b -> c -> d -> d
+interleaved _ _ _ d = d
+
+interleavedPass :: String
+interleavedPass = interleaved @Boolean @String 1 true 2.0 "ok"
+
+skipBinder :: forall @a @b. a -> b -> b
+skipBinder _ b = b
+
+skipBinderPass :: Boolean
+skipBinderPass = skipBinder @_ @Boolean 42 true
+
+class MixedClass a where
+  mixedClass :: forall x @b. a -> x -> b -> b
+
+instance MixedClass a where
+  mixedClass _ _ b = b
+
+mixedClassPass :: Boolean
+mixedClassPass = mixedClass @Int @Boolean 1 "ignored" true
+
+main =
+  if flipConstPass && skipBinderPass && mixedClassPass && interleavedPass == "ok" then
+    log "Done"
+  else
+    log "Fail"

@@ -768,7 +768,7 @@
       },
       "mu": {
         "git": "https://github.com/0x000000000000000000001/mu.git",
-        "ref": "133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0"
+        "ref": "f818e5252b31846419d3fddde15cec44327e0b6d"
       },
       "purlog": {
         "git": "https://github.com/0x000000000000000000001/purlog.git",
@@ -1395,7 +1395,7 @@
     "mu": {
       "type": "git",
       "url": "https://github.com/0x000000000000000000001/mu.git",
-      "rev": "133e2d6fe90a7ef0463857ecd5c7cc54861bf0f0",
+      "rev": "f818e5252b31846419d3fddde15cec44327e0b6d",
       "dependencies": [
         "arrays",
         "effect",
