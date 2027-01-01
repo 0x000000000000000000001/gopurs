@@ -689,4 +689,176 @@ test("LetRecProductUnbox keeps concrete closed records intact and preserves ADT 
     "ADT leaf type must be preserved (never downgraded to Any)",
   );
   assert.equal(unboxedTupleGo.value0.value0[2], CF.Int.value, "Int leaf must remain Int");
+
+  // 4. Specialized non-Tuple ProductCtor (e.g. CatQueue { match :: String, pos :: Int })
+  //    whose leaf cannot be concretely inferred (e.g. polymorphic Nil) must fail closed
+  //    rather than downgrading leaves to Any (which triggers O(N) Rebox_* per iteration).
+  const itemRecTy = new CF.Record(
+    new CF.Row([new Tuple("match", CF.String.value), new Tuple("pos", CF.Int.value)], Nothing.value),
+  );
+  const catQueueTy = new CF.ADT("Data.CatQueue.CatQueue", ["Data", "CatQueue", "CatQueue"], [itemRecTy]);
+  const listRecTy = new CF.ADT("Data.List.Types.List", ["Data", "List", "Types", "List"], [itemRecTy]);
+  const cqQual = new CF.Qualified(new Just("Data.CatQueue"), "CatQueue");
+  const mkCQ = (f, r) =>
+    new Syn.CtorSaturated(cqQual, CF.ProductType.value, "CatQueue", "CatQueue", [
+      new Tuple("value0", f),
+      new Tuple("value1", r),
+    ]);
+  const getCQ = (idx) => new Syn.GetCtorField(cqQual, CF.ProductType.value, "CatQueue", "CatQueue", `value${idx}`, idx);
+  const buildCQMod = (accParamTy, wrapCtorTyped) => {
+    const stepCtor = mkCQ(
+      new Syn.Accessor(loc("acc", 2), getCQ(0)),
+      new Syn.Typed(
+        listRecTy,
+        new Syn.App(gvar("Data.List.Types", "Cons"), [loc("i", 1), new Syn.Accessor(loc("acc", 2), getCQ(1))]),
+      ),
+    );
+    const taggedStep = wrapCtorTyped ? new Syn.Typed(catQueueTy, stepCtor) : stepCtor;
+    const goAbs = new Syn.Abs(
+      [new Tuple(new Just("i"), 1), new Tuple(new Just("acc"), 2)],
+      new Syn.Branch(
+        [
+          new Syn.Pair(
+            new Syn.PrimOp(new Syn.Op2(new Syn.OpIntOrd(Syn.OpGte.value), loc("i", 1), new Syn.Lit(new CF.LitInt(10)))),
+            loc("acc", 2),
+          ),
+        ],
+        new Syn.Let(
+          new Just("next"),
+          3,
+          taggedStep,
+          new Syn.App(loc("go", 0), [
+            new Syn.PrimOp(new Syn.Op2(new Syn.OpIntNum(Syn.OpAdd.value), loc("i", 1), new Syn.Lit(new CF.LitInt(1)))),
+            loc("next", 3),
+          ]),
+        ),
+      ),
+    );
+    const goRhs = accParamTy ? new Syn.Typed(new CF.Func([CF.Int.value, accParamTy], catQueueTy), goAbs) : goAbs;
+    return {
+      name: "M",
+      bindings: [
+        {
+          recursive: false,
+          bindings: [
+            new Tuple(
+              "runCQ",
+              new Syn.LetRec(
+                0,
+                [new Tuple("go", goRhs)],
+                new Syn.App(loc("go", 0), [
+                  new Syn.Lit(new CF.LitInt(0)),
+                  mkCQ(gvar("Data.List.Types", "Nil"), gvar("Data.List.Types", "Nil")),
+                ]),
+              ),
+            ),
+          ],
+        },
+      ],
+    };
+  };
+  const keptCQTyped = LetRecProductUnbox.optimize(buildCQMod(catQueueTy, false));
+  assert.equal(
+    keptCQTyped.bindings[0].bindings[0].value1.value1[0].value1.value1.value0.length,
+    2,
+    "specialized CatQueue with uninferred Nil leaf must NOT unbox into Any leaves",
+  );
+  const keptCQUntypedAbs = LetRecProductUnbox.optimize(buildCQMod(null, true));
+  assert.equal(
+    keptCQUntypedAbs.bindings[0].bindings[0].value1.value1[0].value1.value0.length,
+    2,
+    "untyped LetRec carrying Typed CatQueue at call sites must also fail closed when a leaf is Any",
+  );
+
+  // 5. Custom ProductCtor (Point Int Number) passed through Let bindings with all concrete leaves MUST still unbox.
+  const pointTy = new CF.ADT("M.Point", ["M", "Point"], []);
+  const ptQual = new CF.Qualified(new Just("M"), "Point");
+  const mkPt = (x, y) =>
+    new Syn.CtorSaturated(ptQual, CF.ProductType.value, "Point", "Point", [
+      new Tuple("value0", x),
+      new Tuple("value1", y),
+    ]);
+  const getPt = (idx) => new Syn.GetCtorField(ptQual, CF.ProductType.value, "Point", "Point", `value${idx}`, idx);
+  const pointMod = {
+    name: "M",
+    bindings: [
+      {
+        recursive: false,
+        bindings: [
+          new Tuple(
+            "runPt",
+            new Syn.LetRec(
+              0,
+              [
+                new Tuple(
+                  "go",
+                  new Syn.Typed(
+                    new CF.Func([CF.Int.value, pointTy], CF.Number.value),
+                    new Syn.Abs(
+                      [new Tuple(new Just("i"), 1), new Tuple(new Just("p"), 2)],
+                      new Syn.Branch(
+                        [
+                          new Syn.Pair(
+                            new Syn.PrimOp(
+                              new Syn.Op2(
+                                new Syn.OpIntOrd(Syn.OpGte.value),
+                                loc("i", 1),
+                                new Syn.Lit(new CF.LitInt(5)),
+                              ),
+                            ),
+                            new Syn.Accessor(loc("p", 2), getPt(1)),
+                          ),
+                        ],
+                        new Syn.Let(
+                          new Just("next"),
+                          3,
+                          mkPt(
+                            new Syn.PrimOp(
+                              new Syn.Op2(
+                                new Syn.OpIntNum(Syn.OpAdd.value),
+                                new Syn.Accessor(loc("p", 2), getPt(0)),
+                                loc("i", 1),
+                              ),
+                            ),
+                            new Syn.PrimOp(
+                              new Syn.Op2(
+                                new Syn.OpNumberNum(Syn.OpAdd.value),
+                                new Syn.Accessor(loc("p", 2), getPt(1)),
+                                new Syn.Lit(new CF.LitNumber(0.5)),
+                              ),
+                            ),
+                          ),
+                          new Syn.App(loc("go", 0), [
+                            new Syn.PrimOp(
+                              new Syn.Op2(
+                                new Syn.OpIntNum(Syn.OpAdd.value),
+                                loc("i", 1),
+                                new Syn.Lit(new CF.LitInt(1)),
+                              ),
+                            ),
+                            loc("next", 3),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              new Syn.Let(
+                new Just("p0"),
+                4,
+                mkPt(new Syn.Lit(new CF.LitInt(0)), new Syn.Lit(new CF.LitNumber(0.0))),
+                new Syn.App(loc("go", 0), [new Syn.Lit(new CF.LitInt(0)), loc("p0", 4)]),
+              ),
+            ),
+          ),
+        ],
+      },
+    ],
+  };
+  const unboxedPtMod = LetRecProductUnbox.optimize(pointMod);
+  const unboxedPtGo = unboxedPtMod.bindings[0].bindings[0].value1.value1[0].value1;
+  assert.equal(unboxedPtGo.value1.value0.length, 3, "concrete custom ProductCtor via Let must unbox to 3 params");
+  assert.equal(unboxedPtGo.value0.value0[1], CF.Int.value, "Point leaf 0 must infer Int through Let");
+  assert.equal(unboxedPtGo.value0.value0[2], CF.Number.value, "Point leaf 1 must infer Number through Let");
 });

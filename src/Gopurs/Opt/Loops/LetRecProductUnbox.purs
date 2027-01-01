@@ -16,9 +16,21 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (collectApp, freshLevel, mapBindings, peelOuterAbs, rebuildApp)
 import Gopurs.Opt.Effects.ImmediateApplications.Scope (maximumLevel)
 import Gopurs.Opt.IrSyntax (annotation, strip)
+import Gopurs.Opt.Loops.LetRecProductUnbox.Types
+  ( ProductShape(..)
+  , countLeaves
+  , extractDeclaredLeafTypes
+  , extractParamTypes
+  , extractReturnType
+  , hasProductCtor
+  , inferSiteParamType
+  , isAlreadyConcreteClosedRecord
+  , isClosedConcreteType
+  , isUnknownType
+  , losesTypedProductField
+  )
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ProperName, Prop(..), Qualified)
-import PureScript.Backend.Optimizer.CoreFn as CF
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), Prop(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -36,13 +48,6 @@ import PureScript.Backend.Optimizer.Syntax as Syn
 -- | If the helper returns the unboxed parameter and every caller only projects
 -- | known product paths from the result, the return value is also lowered to a
 -- | flat closed record so the final exit allocates nothing on the heap either.
-
-data ProductShape
-  = LeafSlot
-  | ProductCtor (Qualified Ident) ConstructorType ProperName Ident (Array (Tuple String ProductShape))
-  | ProductRecord (Array (Tuple String ProductShape))
-
-derive instance eqProductShape :: Eq ProductShape
 
 data InferredShape
   = ShapeFail
@@ -175,12 +180,6 @@ collectCallArgs target arity = go
     _ -> case expr of
       NeutralExpr syn -> Array.concatMap go (Array.fromFoldable syn)
 
-countLeaves :: ProductShape -> Int
-countLeaves = case _ of
-  LeafSlot -> 1
-  ProductCtor _ _ _ _ fields -> foldl (\acc (Tuple _ s) -> acc + countLeaves s) 0 fields
-  ProductRecord fields -> foldl (\acc (Tuple _ s) -> acc + countLeaves s) 0 fields
-
 intersectShape :: ProductShape -> ProductShape -> ProductShape
 intersectShape a b = case a, b of
   ProductCtor q1 ct1 ty1 tag1 fs1, ProductCtor q2 ct2 ty2 tag2 fs2
@@ -295,11 +294,15 @@ selectCandidate recLvl params rhs body scope =
           | shape /= LeafSlot
           , lc <- countLeaves shape
           , lc >= 2 && lc <= 16
-          , not (anyCallArgUsesUnboundLocal shape paramLvl recLvl arity paramIdx scope body)
           , hasProjectedUse paramLvl shape body ->
               let
                 origParamType = fromMaybe Any (Array.index origArgTypes paramIdx)
-                declaredLeaves = extractDeclaredLeafTypes origParamType shape
+                effectiveParamType =
+                  if isUnknownType origParamType then
+                    fromMaybe origParamType (inferSiteParamType recLvl arity paramIdx paramLvl body scope)
+                  else
+                    origParamType
+                declaredLeaves = extractDeclaredLeafTypes effectiveParamType shape
                 inferredLeaves = inferLeafTypes recLvl arity paramIdx paramLvl shape body scope
                 leafTypes = Array.zipWith
                   (\mbDecl inf -> case mbDecl of
@@ -315,10 +318,14 @@ selectCandidate recLvl params rhs body scope =
                 -- field types is already unboxed on the stack as a Go value struct;
                 -- splitting it without eliminating a ProductCtor or refining an Any
                 -- field can only lose struct cohesion or force pointer reboxing.
+                -- Likewise, refuse unboxing any typed ProductCtor if any leaf would
+                -- degrade to an unknown type and trigger O(N) Rebox_* copies.
                 beneficial =
-                  hasProductCtor shape
-                    || (not (isAlreadyConcreteClosedRecord origParamType) && any (_ /= Any) leafTypes)
-                    || refinesUnknownField
+                  not (losesTypedProductField effectiveParamType shape leafTypes)
+                    && ( hasProductCtor shape
+                          || (not (isAlreadyConcreteClosedRecord origParamType) && any (_ /= Any) leafTypes)
+                          || refinesUnknownField
+                       )
                 returnAsRecord =
                   allNonRecReturnsAreSelf recLvl arity paramLvl body
                     && allScopeResultsOnlyProjected recLvl arity shape scope
@@ -328,70 +335,6 @@ selectCandidate recLvl params rhs body scope =
                 else
                   Nothing
         _ -> Nothing
-
-hasProductCtor :: ProductShape -> Boolean
-hasProductCtor = case _ of
-  LeafSlot -> false
-  ProductCtor _ _ _ _ _ -> true
-  ProductRecord fields -> any (hasProductCtor <<< snd) fields
-
-unwrapForAllType :: ExprType -> ExprType
-unwrapForAllType = case _ of
-  ForAll _ inner -> unwrapForAllType inner
-  other -> other
-
-isUnknownType :: ExprType -> Boolean
-isUnknownType = case _ of
-  Any -> true
-  TypeVar _ -> true
-  _ -> false
-
-isClosedConcreteType :: ExprType -> Boolean
-isClosedConcreteType = case _ of
-  Int -> true
-  Number -> true
-  Boolean -> true
-  String -> true
-  Char -> true
-  Array inner -> isClosedConcreteType inner
-  Record (Row fields Nothing) -> all (isClosedConcreteType <<< snd) fields
-  ADT _ _ args -> all isClosedConcreteType args
-  CF.TypeApp f args -> isClosedConcreteType f && all isClosedConcreteType args
-  _ -> false
-
-isAlreadyConcreteClosedRecord :: ExprType -> Boolean
-isAlreadyConcreteClosedRecord ty = case unwrapForAllType ty of
-  Record (Row fields Nothing) -> not (Array.null fields) && all (not <<< isUnknownType <<< snd) fields
-  _ -> false
-
-extractDeclaredLeafTypes :: ExprType -> ProductShape -> Array (Maybe ExprType)
-extractDeclaredLeafTypes = go
-  where
-  go ty shape = case shape of
-    LeafSlot ->
-      let t = unwrapForAllType ty
-      in if isUnknownType t then [ Nothing ] else [ Just t ]
-    ProductRecord fieldShapes -> case unwrapForAllType ty of
-      Record (Row rowFields Nothing) ->
-        let fieldMap = Map.fromFoldable rowFields
-        in Array.concatMap (\(Tuple k sub) -> go (fromMaybe Any (Map.lookup k fieldMap)) sub) fieldShapes
-      _ -> Array.replicate (countLeaves shape) Nothing
-    ProductCtor _ _ _ _ fieldShapes -> case unwrapForAllType ty of
-      ADT "Data.Tuple.Tuple" _ [ t0, t1 ] -> case fieldShapes of
-        [ Tuple _ s0, Tuple _ s1 ] -> go t0 s0 <> go t1 s1
-        _ -> Array.replicate (countLeaves shape) Nothing
-      CF.TypeApp (CF.TypeApp (ADT "Data.Tuple.Tuple" _ []) [ t0 ]) [ t1 ] -> case fieldShapes of
-        [ Tuple _ s0, Tuple _ s1 ] -> go t0 s0 <> go t1 s1
-        _ -> Array.replicate (countLeaves shape) Nothing
-      _ -> Array.replicate (countLeaves shape) Nothing
-
--- | Fail closed if a call argument relies on a local variable whose binding is
--- | not directly destructurable at the call site (for example, a multi-use
--- | opaque local bound above a loop or branch). Single-use `Let` bindings whose
--- | RHS is a direct product/branch can still be unpacked via record/ctor
--- | projection.
-anyCallArgUsesUnboundLocal :: ProductShape -> Level -> Level -> Int -> Int -> NeutralExpr -> NeutralExpr -> Boolean
-anyCallArgUsesUnboundLocal _ _ _ _ _ _ _ = false
 
 hasProjectedUse :: Level -> ProductShape -> NeutralExpr -> Boolean
 hasProjectedUse paramLvl shape = go
@@ -404,6 +347,14 @@ hasProjectedUse paramLvl shape = go
 --------------------------------------------------------------------------------
 -- 2. Leaf Type Inference
 --------------------------------------------------------------------------------
+
+type LeafEnv =
+  { types :: Map Level ExprType
+  , exprs :: Map Level NeutralExpr
+  }
+
+emptyLeafEnv :: LeafEnv
+emptyLeafEnv = { types: Map.empty, exprs: Map.empty }
 
 inferLeafTypes
   :: Level
@@ -419,31 +370,32 @@ inferLeafTypes recLvl arity paramIdx paramLvl shape body scope =
     lc = countLeaves shape
     initAcc = Array.replicate lc Nothing
     -- Pass 1: infer from initial call sites (no self dependency)
-    fromInit = collectSiteLeafTypes recLvl arity paramIdx Nothing shape initAcc Map.empty scope initAcc
+    fromInit = collectSiteLeafTypes recLvl arity paramIdx Nothing shape initAcc emptyLeafEnv scope initAcc
     -- Pass 2: verify/refine with recursive call sites (self projections inherit pass 1 types)
-    fromRec = collectSiteLeafTypes recLvl arity paramIdx (Just paramLvl) shape fromInit Map.empty body fromInit
+    fromRec = collectSiteLeafTypes recLvl arity paramIdx (Just paramLvl) shape fromInit emptyLeafEnv body fromInit
   in
     map (fromMaybe Any) fromRec
   where
-  collectSiteLeafTypes target ar pIdx mbSelf sh selfTys locals expr acc =
+  collectSiteLeafTypes target ar pIdx mbSelf sh selfTys env expr acc =
     case collectApp expr of
       Just { head, args } | isLocal target head && Array.length args == ar ->
         let
           acc1 = case Array.index args pIdx of
-            Just arg -> mergeExprLeafTypes mbSelf sh selfTys locals sh arg acc
+            Just arg -> mergeExprLeafTypes mbSelf sh selfTys env sh arg acc
             Nothing -> acc
         in
-          foldl (\a e -> collectSiteLeafTypes target ar pIdx mbSelf sh selfTys locals e a) acc1 args
+          foldl (\a e -> collectSiteLeafTypes target ar pIdx mbSelf sh selfTys env e a) acc1 args
       _ -> case strip expr of
         Let _ l rhs inner ->
           let
-            acc1 = collectSiteLeafTypes target ar pIdx mbSelf sh selfTys locals rhs acc
-            locals' = case inferConcreteScalarType mbSelf sh selfTys locals rhs of
-              Just ty -> Map.insert l ty locals
-              Nothing -> locals
+            acc1 = collectSiteLeafTypes target ar pIdx mbSelf sh selfTys env rhs acc
+            types' = case inferConcreteScalarType mbSelf sh selfTys env.types rhs of
+              Just ty -> Map.insert l ty env.types
+              Nothing -> env.types
+            env' = { types: types', exprs: Map.insert l rhs env.exprs }
           in
-            collectSiteLeafTypes target ar pIdx mbSelf sh selfTys locals' inner acc1
-        syn -> foldl (\a e -> collectSiteLeafTypes target ar pIdx mbSelf sh selfTys locals e a) acc syn
+            collectSiteLeafTypes target ar pIdx mbSelf sh selfTys env' inner acc1
+        syn -> foldl (\a e -> collectSiteLeafTypes target ar pIdx mbSelf sh selfTys env e a) acc syn
 
 mergeTypeSlot :: Maybe ExprType -> Maybe ExprType -> Maybe ExprType
 mergeTypeSlot a b = case a, b of
@@ -455,26 +407,30 @@ mergeExprLeafTypes
   :: Maybe Level
   -> ProductShape
   -> Array (Maybe ExprType)
-  -> Map Level ExprType
+  -> LeafEnv
   -> ProductShape
   -> NeutralExpr
   -> Array (Maybe ExprType)
   -> Array (Maybe ExprType)
-mergeExprLeafTypes mbSelf rootShape selfTys locals shape expr acc = snd (walk 0 locals shape expr acc)
+mergeExprLeafTypes mbSelf rootShape selfTys initEnv shape expr acc = snd (walk 0 initEnv shape expr acc)
   where
-  walk offset loc sh e cur = case strip e of
-    Local _ l | mbSelf == Just l -> Tuple (offset + countLeaves sh) cur
+  walk offset env sh e cur = case strip e of
+    Local _ l
+      | mbSelf == Just l -> Tuple (offset + countLeaves sh) cur
+      | sh /= LeafSlot, Just rhs <- Map.lookup l env.exprs ->
+          walk offset (env { exprs = Map.delete l env.exprs }) sh rhs cur
     Let _ l rhs inner ->
       let
-        loc' = case inferConcreteScalarType mbSelf rootShape selfTys loc rhs of
-          Just ty -> Map.insert l ty loc
-          Nothing -> loc
+        types' = case inferConcreteScalarType mbSelf rootShape selfTys env.types rhs of
+          Just ty -> Map.insert l ty env.types
+          Nothing -> env.types
+        env' = { types: types', exprs: Map.insert l rhs env.exprs }
       in
-        walk offset loc' sh inner cur
+        walk offset env' sh inner cur
     Branch cases fb ->
       let
         branches = Array.snoc (map (\(Pair _ b) -> b) (NEA.toArray cases)) fb
-        nextCur = foldl (\c b -> snd (walk offset loc sh b c)) cur branches
+        nextCur = foldl (\c b -> snd (walk offset env sh b c)) cur branches
       in
         Tuple (offset + countLeaves sh) nextCur
     Fail _ ->
@@ -482,14 +438,14 @@ mergeExprLeafTypes mbSelf rootShape selfTys locals shape expr acc = snd (walk 0 
     _ -> case sh of
       LeafSlot ->
         let
-          ty = inferConcreteScalarType mbSelf rootShape selfTys loc e
+          ty = inferConcreteScalarType mbSelf rootShape selfTys env.types e
           cur' = fromMaybe cur (Array.modifyAt offset (\prev -> mergeTypeSlot prev ty) cur)
         in
           Tuple (offset + 1) cur'
       ProductCtor _ _ _ _ fieldShapes -> case strip e of
         CtorSaturated _ _ _ _ fields | Array.length fields == Array.length fieldShapes ->
           foldl
-            (\(Tuple off c) (Tuple (Tuple _ fsh) (Tuple _ fexpr)) -> walk off loc fsh fexpr c)
+            (\(Tuple off c) (Tuple (Tuple _ fsh) (Tuple _ fexpr)) -> walk off env fsh fexpr c)
             (Tuple offset cur)
             (Array.zip fieldShapes fields)
         _ ->
@@ -501,7 +457,7 @@ mergeExprLeafTypes mbSelf rootShape selfTys locals shape expr acc = snd (walk 0 
           in
             foldl
               (\(Tuple off c) (Tuple k fsh) -> case Map.lookup k propMap of
-                Just fexpr -> walk off loc fsh fexpr c
+                Just fexpr -> walk off env fsh fexpr c
                 Nothing -> Tuple (off + countLeaves fsh) c)
               (Tuple offset cur)
               fieldShapes
@@ -573,37 +529,6 @@ inferConcreteScalarType mbSelf rootShape selfTys locals expr =
             Just { head, tail } | Array.length inferred == Array.length nonFail && all (_ == head) tail -> Just head
             _ -> Nothing
       _ -> Nothing
-
-extractParamTypes :: Int -> NeutralExpr -> Array (Tuple (Maybe Ident) Level) -> NeutralExpr -> NeutralExpr -> Array ExprType
-extractParamTypes arity rhs _params _body _scope =
-  case annotation rhs of
-    Just ty -> peelFunc arity ty
-    Nothing -> Array.replicate arity Any
-  where
-  peelFunc n ty
-    | n <= 0 = []
-    | otherwise = case ty of
-        ForAll _ inner -> peelFunc n inner
-        Func args ret ->
-          if Array.length args >= n then Array.take n args
-          else args <> peelFunc (n - Array.length args) ret
-        _ -> Array.replicate n Any
-
-extractReturnType :: Int -> NeutralExpr -> ExprType
-extractReturnType arity rhs = case annotation rhs of
-  Just ty -> peelRet arity ty
-  Nothing -> Any
-  where
-  peelRet n ty
-    | n <= 0 = ty
-    | otherwise = case ty of
-        ForAll _ inner -> peelRet n inner
-        Func args ret ->
-          if Array.length args >= n then
-            let rem = Array.drop n args
-            in if Array.null rem then ret else Func rem ret
-          else peelRet (n - Array.length args) ret
-        _ -> Any
 
 --------------------------------------------------------------------------------
 -- 3. Return-as-Record Safety Check
@@ -821,7 +746,7 @@ rewriteScopeCalls recLvl origArity plan = go
         Just { head, args } | isLocal recLvl head && Array.length args == origArity -> do
           args' <- traverse go args
           call' <- emitFlattenedCall head plan args'
-          let innerRewritten = rewriteResultProjections resLvl plan inner
+          let innerRewritten = rewriteResultProjections mbId resLvl plan inner
           inner' <- go innerRewritten
           pure (NeutralExpr (Let mbId resLvl (NeutralExpr (Typed plan.recordType call')) inner'))
         _ -> do
@@ -851,13 +776,14 @@ rewriteScopeCalls recLvl origArity plan = go
     _ -> case expr of
       NeutralExpr syn -> NeutralExpr <$> traverse go syn
 
-rewriteResultProjections :: Level -> UnboxPlan -> NeutralExpr -> NeutralExpr
-rewriteResultProjections resLvl plan = go
+rewriteResultProjections :: Maybe Ident -> Level -> UnboxPlan -> NeutralExpr -> NeutralExpr
+rewriteResultProjections mbId resLvl plan = go
   where
   go expr = case matchProjectionPath resLvl plan.shape expr of
     Just leafIdx ->
       let
-        propExpr = NeutralExpr (Accessor (NeutralExpr (Local Nothing resLvl)) (GetProp (flatFieldName leafIdx)))
+        baseExpr = NeutralExpr (Typed plan.recordType (NeutralExpr (Local mbId resLvl)))
+        propExpr = NeutralExpr (Accessor baseExpr (GetProp (flatFieldName leafIdx)))
       in
         case Array.index plan.leaves leafIdx of
           Just leaf | isClosedConcreteType leaf.exprType -> NeutralExpr (Typed leaf.exprType propExpr)
@@ -965,7 +891,11 @@ emitFlattenedCall head plan args = do
 
   extractViaLocalTemp offset shape expr = do
     tmpLvl <- freshLevel
-    let tmpLocal = NeutralExpr (Local (Just (Ident "__unbox_tmp")) tmpLvl)
+    let
+      rawLocal = NeutralExpr (Local (Just (Ident "__unbox_tmp")) tmpLvl)
+      tmpLocal = case annotation expr of
+        Just ty -> NeutralExpr (Typed ty rawLocal)
+        Nothing -> rawLocal
     leaves <- extractViaProjections offset shape tmpLocal
     pure { lets: [ { mbId: Just (Ident "__unbox_tmp"), lvl: tmpLvl, rhs: expr } ], leaves }
 
@@ -1040,16 +970,18 @@ emitFlattenedCall head plan args = do
       (pure { lets: [], exprs: [] })
       exprs
 
-  isSimpleArg expr = case strip expr of
-    Local _ _ -> true
-    Var _ -> true
-    Lit (LitInt _) -> true
-    Lit (LitNumber _) -> true
-    Lit (LitBoolean _) -> true
-    Lit (LitString _) -> true
-    Lit (LitChar _) -> true
-    PrimUndefined -> true
-    _ -> false
+isSimpleArg :: NeutralExpr -> Boolean
+isSimpleArg expr = case strip expr of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitBoolean _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  PrimUndefined -> true
+  _ -> false
 
-  wrapLets lets body =
-    Array.foldr (\b acc -> NeutralExpr (Let b.mbId b.lvl b.rhs acc)) body lets
+wrapLets :: Array { mbId :: Maybe Ident, lvl :: Level, rhs :: NeutralExpr } -> NeutralExpr -> NeutralExpr
+wrapLets lets body =
+  Array.foldr (\b acc -> NeutralExpr (Let b.mbId b.lvl b.rhs acc)) body lets

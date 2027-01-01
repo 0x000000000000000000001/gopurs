@@ -187,6 +187,57 @@ runEscapingLoop limit =
   in
     go 0 (Tuple 1 "")
 
+-- Parameterized ProductCtor carrying recursive container fields (like CatQueue):
+-- must stay specialized without unboxing into Any leaves (zero Rebox_* in loop).
+data Chain a
+  = ChainNil
+  | ChainCons a (Chain a)
+
+data QueuePair a = QueuePair (Chain a) (Chain a)
+
+emptyQueuePair :: forall a. QueuePair a
+emptyQueuePair = QueuePair ChainNil ChainNil
+
+snocQueuePair :: forall a. QueuePair a -> a -> QueuePair a
+snocQueuePair (QueuePair f r) x = QueuePair f (ChainCons x r)
+
+runQueuePairLoop :: Int -> QueuePair { pos :: Int, score :: Number, tag :: String, ok :: Boolean }
+runQueuePairLoop limit =
+  let
+    go i acc =
+      if i >= limit then acc
+      else
+        let
+          score = if i == 1 then negate 0.0 else if i == 3 then 0.0 / 0.0 else 1.25
+          nextAcc = snocQueuePair acc { pos: i, score, tag: "t" <> show i, ok: i < 2 }
+        in
+          go (i + 1) (if i == 2 then acc else nextAcc)
+  in
+    go 0 emptyQueuePair
+
+chainSummary :: Chain { pos :: Int, score :: Number, tag :: String, ok :: Boolean } -> String
+chainSummary = go ""
+  where
+  go acc ChainNil = acc
+  go acc (ChainCons r rest) =
+    let entry = show r.pos <> ":" <> classifyNumber r.score <> ":" <> r.tag <> ":" <> show r.ok
+    in go (if acc == "" then entry else acc <> "," <> entry) rest
+
+-- Custom monomorphic ProductCtor passed via Let bindings: all leaves are concrete, so it still unboxes.
+data Point2D = Point2D Int Number
+
+runPointLetLoop :: Int -> Point2D
+runPointLetLoop limit =
+  let
+    go i p@(Point2D a x) =
+      if i >= limit then p
+      else
+        let next = Point2D (a + i) (x + 0.5)
+        in go (i + 1) next
+    p0 = Point2D 0 0.0
+  in
+    go 0 p0
+
 -- ============================================================================
 -- 3. Multi-constraint tagless MTL + Record.Builder materialized bare LitRecord
 -- ============================================================================
@@ -387,9 +438,13 @@ main = do
     fEdgeNan = runFloatEdgeLoop 2 nanVal
     fEdgeNeg0 = runFloatEdgeLoop 0 negZero
     escRes = runEscapingLoop 4 unit
+    qpRes = runQueuePairLoop 5
+    ptRes = runPointLetLoop 6
   log ("UNBOX_PROD=" <> show pRes.sumI <> "|" <> classifyNumber pRes.sumN <> "|" <> pRes.tag <> "|" <> show pRes.flip)
   log ("UNBOX_FLOAT=" <> classifyNumber fEdge1 <> "|" <> classifyNumber fEdgeNan <> "|" <> classifyNumber fEdgeNeg0)
   log ("UNBOX_ESC=" <> case escRes of Tuple k s -> show k <> "|" <> s)
+  log ("UNBOX_QP=" <> case qpRes of QueuePair f r -> chainSummary f <> "|" <> chainSummary r)
+  log ("UNBOX_PT=" <> case ptRes of Point2D a x -> show a <> "|" <> classifyNumber x)
 
   let
     Tuple mtlStr mtlSt = runAppM (taglessLoop 5 "init") { step: 3, scale: 1.5, prefix: "m:" } { cnt: 10, flag: false }

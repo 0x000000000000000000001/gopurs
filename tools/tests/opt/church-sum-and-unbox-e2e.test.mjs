@@ -150,6 +150,14 @@ test("ChurchSum, LetRecProductUnbox, tagless MTL, Record.Builder, and linear loo
               "release: LetRecProductUnbox must eliminate Tuple allocations in runProductLoop",
             );
           }
+          // 2b. Parameterized ProductCtor (QueuePair) carrying specialized Chain Record must not downgrade to Any / Rebox_*.
+          const qpFn = emittedFunction(goSrc, "Call_Main_runQueuePairLoop");
+          assert.ok(qpFn.length > 0, "release: Call_Main_runQueuePairLoop must be emitted");
+          assert.doesNotMatch(
+            qpFn,
+            /Rebox_/,
+            "release: LetRecProductUnbox must not trigger Rebox_* on specialized QueuePair loop",
+          );
           // 3. LinearLoopRecordState field-temp promotion on runLinearOrderLoop (in-place Either/Record update).
           const linFn = emittedFunction(goSrc, "Call_Main_runLinearOrderLoop");
           if (linFn) {

@@ -42,7 +42,7 @@
     "src/Gopurs/Opt/Linear/STArrayLoops/Int32Range/FastPokes.purs": 834,
     "src/Gopurs/Opt/Linear/STArrayLoops/SliceParams/Analysis.purs": 1016,
     "src/Gopurs/Opt/Loops/CharCodeLoops.purs": 1203,
-    "src/Gopurs/Opt/Loops/LetRecProductUnbox.purs": 1055,
+    "src/Gopurs/Opt/Loops/LetRecProductUnbox.purs": 987,
     "src/Gopurs/Opt/Loops/SliceBce.purs": 1862,
     "src/Gopurs/Opt/Loops/ValueArrayLoops.purs": 961
   },
