@@ -17,7 +17,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 import Gopurs.Ast.GoFunctions (Parameters, iterationBindings)
-import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent)
+import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent, rawBraceBalance)
 import Gopurs.Opt.Loops.Int32Loops.ExprCollapse (arithmetic, cast, constPosDiv, constPosMod, hoistInvariantArrays, hoistInvariantArraysReturn, identTokens, matchGuardedMul, mentionsIdent, normalized, parseDiscardRaw, rewrite, slot)
 import Gopurs.Opt.Loops.Int32Loops.ExprCollapse (collapseDecls) as ExprCollapseExport
 
@@ -155,6 +155,13 @@ collectLocalTemps reserved stmts =
     popScope state = case Array.unsnoc state.scopes of
       Just { init } | not (Array.null init) -> state { scopes = init }
       _ -> state
+    applyRawScopeBalance bal state =
+      let
+        pops = max 0 (-bal.minDelta)
+        pushes = bal.endDelta + pops
+        popN k st = if k <= 0 then st else popN (k - 1) (popScope st)
+        pushN k st = if k <= 0 then st else pushN (k - 1) (pushScope st)
+      in pushN pushes (popN pops state)
     declare name state =
       if Set.member name state.declared || Set.member name state.tainted then
         state { tainted = Set.insert name state.tainted }
@@ -201,10 +208,20 @@ collectLocalTemps reserved stmts =
           Nothing -> case parseDiscardRaw stmt of
             Just _ -> state
             Nothing ->
-              if text == "{" then pushScope state
-              else if text == "}" then popScope state
-              else state { raws = Array.snoc state.raws text }
-      GoRaw { text } -> state { raws = Array.snoc state.raws text }
+              let t = String.trim text
+              in
+                if t == "{" then pushScope state
+                else if t == "}" then popScope state
+                else
+                  let
+                    s1 = state { raws = Array.snoc state.raws text }
+                  in
+                    if String.indexOf (Pattern "case ") t == Just 0 || t == "default:" then
+                      pushScope (popScope s1)
+                    else
+                      applyRawScopeBalance (rawBraceBalance text) s1
+      GoRaw { text } ->
+        applyRawScopeBalance (rawBraceBalance text) (state { raws = Array.snoc state.raws text })
       GoAssign name rhs ->
         let s1 = walkExpr rhs state
             s2 = declare name s1

@@ -10,6 +10,7 @@ import { generated, SymbolReference } from "../../../output/Gopurs.Ast.GoSymbol/
 import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as MultiReturn from "../../../output/Gopurs.Opt.Calls.MultiReturn/index.js";
+import * as Walk from "../../../output/Gopurs.Ast.Walk/index.js";
 
 function runGoProgram(t, mainSource) {
   const dir = mkdtempSync(join(tmpdir(), "gopurs-multi-return-"));
@@ -415,4 +416,178 @@ func main() {
 `,
   );
   assert.equal(out, "12 true 9 false 12 -9");
+});
+
+test("Walk.rawBraceBalance and takeBracedGroup track switches, composite closers, strings, runes, and comments", () => {
+  assert.deepEqual(Walk.rawBraceBalance("{"), { minDelta: 0, endDelta: 1 });
+  assert.deepEqual(Walk.rawBraceBalance("}"), { minDelta: -1, endDelta: -1 });
+  assert.deepEqual(Walk.rawBraceBalance("} }"), { minDelta: -2, endDelta: -2 });
+  assert.deepEqual(Walk.rawBraceBalance("switch uint32(tag) {"), { minDelta: 0, endDelta: 1 });
+  assert.deepEqual(Walk.rawBraceBalance("if x.Type == 9 {"), { minDelta: 0, endDelta: 1 });
+  assert.deepEqual(Walk.rawBraceBalance("} else {"), { minDelta: -1, endDelta: 0 });
+  assert.deepEqual(Walk.rawBraceBalance('var s = "}}}"'), { minDelta: 0, endDelta: 0 });
+  assert.deepEqual(Walk.rawBraceBalance("var r = '}' // }"), { minDelta: 0, endDelta: 0 });
+  assert.deepEqual(Walk.rawBraceBalance("var raw = `}}` /* } */"), { minDelta: 0, endDelta: 0 });
+  assert.deepEqual(Walk.rawBraceBalance('if s == "{" {'), { minDelta: 0, endDelta: 1 });
+
+  // takeBracedGroup must not stop early on a nested enum switch or boxed switch closing brace.
+  const stmts = [
+    Go.rawGo("{"),
+    Go.rawGo("switch uint32(t) {"),
+    Go.rawGo("case 1:"),
+    Go.rawGo('x = "}"'),
+    Go.rawGo("}"),
+    Go.rawGo("if v.Type == 9 {"),
+    Go.rawGo("switch v.IntVal {"),
+    Go.rawGo("case 2:"),
+    Go.rawGo('x = "{"'),
+    Go.rawGo("} }"),
+    Go.rawGo("y = 1"),
+    Go.rawGo("}"),
+    Go.rawGo("after = 2"),
+  ];
+  const grp = Walk.takeBracedGroup(0)(stmts);
+  assert.equal(grp.value0.nextIdx, 12);
+  assert.equal(grp.value0.inner.length, 10);
+});
+
+test("MultiReturn preserves live bindings across enum switches, boxed switches, brace literals, and sibling cases", (t) => {
+  const tupleTy = new Go.TypeStructValue("Data.Tuple.Tuple", [Go.TypeInt64.value, Go.TypeValue.value]);
+  const eitherTy = new Go.TypeStructValue("Data.Either.Either", [Go.TypeInt64.value, tupleTy, Go.TypeBool.value]);
+
+  const symLeaf = generated("S")("Call_S_leaf");
+  const symEnum = generated("S")("Call_S_acrossEnumSwitch");
+  const symBoxed = generated("S")("Call_S_acrossBoxedSwitch");
+  const symCases = generated("S")("Call_S_siblingCases");
+  const refLeaf = new Go.GoRef(new SymbolReference(symLeaf));
+
+  const declLeaf = new Go.GoFunctionDecl({
+    name: symLeaf,
+    params: [new Tuple("n", Go.TypeInt64.value)],
+    result: eitherTy,
+    body: new Go.GoBlock([
+      new Go.GoReturn(
+        new Go.GoStructValue(
+          "Data.Either.Either",
+          [Go.TypeInt64.value, tupleTy, Go.TypeBool.value],
+          [
+            new Go.GoBinOp("+", new Go.GoVar("n"), new Go.GoInt(10)),
+            new Go.GoStructValue(
+              "Data.Tuple.Tuple",
+              [Go.TypeInt64.value, Go.TypeValue.value],
+              [new Go.GoBinOp("*", new Go.GoVar("n"), new Go.GoInt(2)), Go.rawGo("gopurs_runtime.Value{}")],
+            ),
+            Go.rawGo("true"),
+          ],
+        ),
+      ),
+    ]),
+  });
+
+  // Value bound before an enum `switch uint32(tag) { ... }` and read after it (and across a string `"}"`).
+  const declEnum = new Go.GoFunctionDecl({
+    name: symEnum,
+    params: [new Tuple("tag", Go.TypeInt64.value), new Tuple("n", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("res", new Go.GoCall(refLeaf, [new Go.GoVar("n")])),
+      Go.rawGo("var delta int64"),
+      Go.rawGo("switch uint32(tag) {"),
+      Go.rawGo("case 1:"),
+      Go.rawGo('_ = "}"'),
+      new Go.GoMutate("delta", new Go.GoInt(100)),
+      Go.rawGo("case 2:"),
+      new Go.GoReturn(new Go.GoSelector(new Go.GoVar("res"), "V0")),
+      Go.rawGo("}"),
+      new Go.GoReturn(
+        new Go.GoBinOp(
+          "+",
+          new Go.GoVar("delta"),
+          new Go.GoSelector(new Go.GoSelector(new Go.GoVar("res"), "V1"), "V0"),
+        ),
+      ),
+    ]),
+  });
+
+  // Value bound before a boxed `if box.Type == 9 { switch box.IntVal { ... } }` and read after `} }`.
+  const declBoxed = new Go.GoFunctionDecl({
+    name: symBoxed,
+    params: [new Tuple("box", Go.TypeValue.value), new Tuple("n", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign("res", new Go.GoCall(refLeaf, [new Go.GoVar("n")])),
+      Go.rawGo("var delta int64"),
+      Go.rawGo("if box.Type == 9 {"),
+      Go.rawGo("switch box.IntVal {"),
+      Go.rawGo("case 7:"),
+      new Go.GoMutate("delta", new Go.GoInt(50)),
+      Go.rawGo("case 8:"),
+      new Go.GoReturn(new Go.GoSelector(new Go.GoVar("res"), "V0")),
+      Go.rawGo("} }"),
+      new Go.GoReturn(
+        new Go.GoBinOp(
+          "+",
+          new Go.GoVar("delta"),
+          new Go.GoSelector(new Go.GoSelector(new Go.GoVar("res"), "V1"), "V0"),
+        ),
+      ),
+    ]),
+  });
+
+  // Sibling `case` arms inside a switch reusing the same local variable `v` must stay isolated.
+  const declCases = new Go.GoFunctionDecl({
+    name: symCases,
+    params: [new Tuple("tag", Go.TypeInt64.value), new Tuple("n", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      Go.rawGo("switch uint32(tag) {"),
+      Go.rawGo("case 1:"),
+      new Go.GoAssign("v", new Go.GoCall(refLeaf, [new Go.GoVar("n")])),
+      new Go.GoReturn(new Go.GoSelector(new Go.GoVar("v"), "V0")),
+      Go.rawGo("case 2:"),
+      new Go.GoAssign("v", new Go.GoCall(refLeaf, [new Go.GoBinOp("+", new Go.GoVar("n"), new Go.GoInt(5))])),
+      new Go.GoReturn(new Go.GoSelector(new Go.GoSelector(new Go.GoVar("v"), "V1"), "V0")),
+      Go.rawGo("}"),
+      new Go.GoReturn(new Go.GoInt(-1)),
+    ]),
+  });
+
+  const optDecls = MultiReturn.optimizeDecls("S")([declLeaf, declEnum, declBoxed, declCases]);
+  const fullGo = optDecls.map(printGoDecl).join("\n\n");
+
+  assert.doesNotMatch(
+    fullGo,
+    /_, _, _, _ = Call_S_leaf___gopurs_mret/,
+    "live multi-return slots must not be discarded",
+  );
+
+  const out = runGoProgram(
+    t,
+    `package main
+import (
+	"fmt"
+	"gopurs/output/gopurs_runtime"
+)
+${fullGo}
+func main() {
+	b7 := gopurs_runtime.Value{Type: 9, IntVal: 7}
+	b8 := gopurs_runtime.Value{Type: 9, IntVal: 8}
+	b0 := gopurs_runtime.Value{Type: 6, IntVal: 0}
+	fmt.Printf("%d %d %d %d %d %d %d %d\\n",
+		Call_S_acrossEnumSwitch(1, 3),
+		Call_S_acrossEnumSwitch(2, 3),
+		Call_S_acrossEnumSwitch(9, 3),
+		Call_S_acrossBoxedSwitch(b7, 4),
+		Call_S_acrossBoxedSwitch(b8, 4),
+		Call_S_acrossBoxedSwitch(b0, 4),
+		Call_S_siblingCases(1, 3),
+		Call_S_siblingCases(2, 3),
+	)
+}
+`,
+  );
+  // acrossEnumSwitch(1,3)=100+6=106, (2,3)=13, (9,3)=6
+  // acrossBoxedSwitch(b7,4)=50+8=58, (b8,4)=14, (b0,4)=8
+  // siblingCases(1,3)=13, (2,3)=(3+5)*2=16
+  assert.equal(out, "106 13 6 58 14 8 13 16");
 });

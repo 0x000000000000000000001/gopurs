@@ -12,6 +12,8 @@ module Gopurs.Ast.Walk
   , isSimpleIdent
   , mapGoExprChildren
   , normField
+  , rawBraceBalance
+  , rawBraceDelta
   , takeBracedGroup
   ) where
 
@@ -94,19 +96,85 @@ flattenBlocks = Array.concatMap case _ of
   GoBlock inner -> flattenBlocks inner
   other -> [ other ]
 
--- | Extract a balanced raw `{ ... }` statement group starting at `startIdx`.
+-- | Scan raw Go source text for lexical `{` / `}` braces outside string
+-- | literals (`"..."`, `` `...` ``), rune literals (`'...'`), and comments
+-- | (`//...`, `/*...*/`).
+-- |
+-- | Returns:
+-- | - `minDelta`: the lowest running brace depth reached during the snippet
+-- |   (negative when the snippet closes an enclosing brace before reopening,
+-- |   such as `}`, `} }`, or `} else {`), and
+-- | - `endDelta`: the net change in brace depth at the end of the snippet.
+rawBraceBalance :: String -> { minDelta :: Int, endDelta :: Int }
+rawBraceBalance text
+  | text == "{" = { minDelta: 0, endDelta: 1 }
+  | text == "}" = { minDelta: -1, endDelta: -1 }
+  | text == "} }" = { minDelta: -2, endDelta: -2 }
+  | otherwise = go 0 0 0 0
+  where
+  len = CU.length text
+
+  go :: Int -> Int -> Int -> Int -> { minDelta :: Int, endDelta :: Int }
+  go mode i cur minD
+    | i >= len = { minDelta: minD, endDelta: cur }
+    | otherwise = case mode of
+        0 -> case CU.charAt i text of
+          Just '"' -> go 1 (i + 1) cur minD
+          Just '`' -> go 2 (i + 1) cur minD
+          Just '\'' -> go 3 (i + 1) cur minD
+          Just '/' -> case CU.charAt (i + 1) text of
+            Just '/' -> go 4 (i + 2) cur minD
+            Just '*' -> go 5 (i + 2) cur minD
+            _ -> go 0 (i + 1) cur minD
+          Just '{' -> go 0 (i + 1) (cur + 1) minD
+          Just '}' ->
+            let nextCur = cur - 1
+            in go 0 (i + 1) nextCur (min minD nextCur)
+          _ -> go 0 (i + 1) cur minD
+        1 -> case CU.charAt i text of
+          Just '\\' -> go 1 (i + 2) cur minD
+          Just '"' -> go 0 (i + 1) cur minD
+          _ -> go 1 (i + 1) cur minD
+        2 -> case CU.charAt i text of
+          Just '`' -> go 0 (i + 1) cur minD
+          _ -> go 2 (i + 1) cur minD
+        3 -> case CU.charAt i text of
+          Just '\\' -> go 3 (i + 2) cur minD
+          Just '\'' -> go 0 (i + 1) cur minD
+          _ -> go 3 (i + 1) cur minD
+        4 -> case CU.charAt i text of
+          Just '\n' -> go 0 (i + 1) cur minD
+          _ -> go 4 (i + 1) cur minD
+        _ -> case CU.charAt i text of
+          Just '*' -> case CU.charAt (i + 1) text of
+            Just '/' -> go 0 (i + 2) cur minD
+            _ -> go 5 (i + 1) cur minD
+          _ -> go 5 (i + 1) cur minD
+
+-- | Net lexical `{` / `}` brace delta of a raw Go snippet.
+rawBraceDelta :: String -> Int
+rawBraceDelta text = (rawBraceBalance text).endDelta
+
+-- | Extract a balanced raw `{ ... }` statement group starting at `startIdx`,
+-- | tracking nested raw block headers (`switch ... {`, `if ... {`, `} }`, etc.).
 takeBracedGroup :: Int -> Array GoExpr -> Maybe { inner :: Array GoExpr, nextIdx :: Int }
 takeBracedGroup startIdx arr = case Array.index arr startIdx of
-  Just (GoRaw r) | r.text == "{" -> go (startIdx + 1) 1 []
+  Just (GoRaw r) | String.trim r.text == "{" -> go (startIdx + 1) 1 []
   _ -> Nothing
   where
   go i depth acc = case Array.index arr i of
     Nothing -> Nothing
-    Just (GoRaw r)
-      | r.text == "{" -> go (i + 1) (depth + 1) (Array.snoc acc (GoRaw r))
-      | r.text == "}" ->
-          if depth == 1 then Just { inner: acc, nextIdx: i + 1 }
-          else go (i + 1) (depth - 1) (Array.snoc acc (GoRaw r))
+    Just stmt@(GoRaw r) ->
+      let
+        t = String.trim r.text
+        bal = rawBraceBalance r.text
+      in
+        if depth == 1 && t == "}" then
+          Just { inner: acc, nextIdx: i + 1 }
+        else if depth + bal.minDelta <= 0 then
+          Nothing
+        else
+          go (i + 1) (depth + bal.endDelta) (Array.snoc acc stmt)
     Just stmt -> go (i + 1) depth (Array.snoc acc stmt)
 
 -- | True when `target` is referenced anywhere inside `expr` (including raw Go

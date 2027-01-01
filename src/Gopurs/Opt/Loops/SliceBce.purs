@@ -17,7 +17,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
-import Gopurs.Ast.Walk (containsIdent, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
+import Gopurs.Ast.Walk (containsIdent, foldGoExprChildren, isSimpleIdent, mapGoExprChildren, takeBracedGroup)
 import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, matchHoistedBoundsTop)
 import Gopurs.Opt.Linear.STArrayLoops.CountedOpt.Analysis (collectDefinedLabels, mentionsVar)
 
@@ -1033,11 +1033,6 @@ parseHeaderVars = foldl step { int64Map: Map.empty, anyMap: Map.empty }
         Nothing -> acc
     _ -> acc
 
-isRawOpenBrace :: GoExpr -> Boolean
-isRawOpenBrace = case _ of
-  GoRaw { text } -> String.trim text == "{"
-  _ -> false
-
 isRawCloseBrace :: GoExpr -> Boolean
 isRawCloseBrace = case _ of
   GoRaw { text } -> String.trim text == "}"
@@ -1047,20 +1042,7 @@ isRawCloseBrace = case _ of
 -- return the index of the matching `GoRaw "}"` and the enclosed statements.
 extractBraceRange :: Int -> Array GoExpr -> Maybe { inner :: Array GoExpr, closeIdx :: Int }
 extractBraceRange openIdx stmts =
-  if map isRawOpenBrace (Array.index stmts openIdx) /= Just true then Nothing
-  else go (openIdx + 1) 1
-  where
-  n = Array.length stmts
-  go i depth
-    | i >= n = Nothing
-    | otherwise = case Array.index stmts i of
-        Nothing -> Nothing
-        Just s
-          | isRawOpenBrace s -> go (i + 1) (depth + 1)
-          | isRawCloseBrace s ->
-              if depth == 1 then Just { inner: Array.slice (openIdx + 1) i stmts, closeIdx: i }
-              else go (i + 1) (depth - 1)
-          | otherwise -> go (i + 1) depth
+  map (\r -> { inner: r.inner, closeIdx: r.nextIdx - 1 }) (takeBracedGroup openIdx stmts)
 
 findLeadingGuard :: (String -> Boolean) -> Array GoExpr -> Maybe TcoGuardInfo
 findLeadingGuard isIv stmts = go 0

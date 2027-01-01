@@ -18,7 +18,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
-import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, foldGoExprChildren, mapGoExprChildren)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, foldGoExprChildren, mapGoExprChildren, rawBraceBalance)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Linear.OwnedListLoops.Common (suffixAllLocalLabels)
 
@@ -313,10 +313,10 @@ collectMoreArms label arms idx stmts =
 
 takeBracedBlock :: Int -> Array GoExpr -> Array GoExpr -> Maybe { defStmts :: Array GoExpr, closeIdx :: Int }
 takeBracedBlock idx acc stmts = case Array.index stmts idx of
-  Nothing -> Nothing
-  Just (GoRaw cl) | String.trim cl.text == "}" -> Just { defStmts: acc, closeIdx: idx }
-  Just (GoRaw o) | String.trim o.text == "{" -> Nothing
+  Just (GoRaw r) | String.trim r.text == "}" -> Just { defStmts: acc, closeIdx: idx }
+  Just (GoRaw r) | let bal = rawBraceBalance r.text in bal.minDelta < 0 || bal.endDelta /= 0 -> Nothing
   Just s -> takeBracedBlock (idx + 1) (Array.snoc acc s) stmts
+  Nothing -> Nothing
 
 -- ============================================================================
 -- 1b. Analyze `asciiCharPredWorker` 256-byte string LUTs

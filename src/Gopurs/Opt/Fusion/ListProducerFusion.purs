@@ -16,6 +16,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Walk (takeBracedGroup)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Fusion.ListProducerFusion.Rewrite
   ( CmpOp(..)
@@ -211,26 +212,16 @@ matchIterBind loopName = case _ of
 
 -- Strip `{` ... `}` raw-brace groups into structured groups.
 stripBraceGroups :: Array GoExpr -> Array (Array GoExpr)
-stripBraceGroups stmts = go stmts []
+stripBraceGroups stmts = go 0 []
   where
-  go rem acc = case Array.uncons rem of
-    Nothing -> acc
-    Just { head: GoRaw c, tail } | String.trim c.text == "{" ->
-      case takeUntilClose 0 [] tail of
-        Just { inside, after } -> go after (Array.snoc acc inside)
-        Nothing -> Array.snoc acc rem
-    Just { head, tail } ->
-      go tail (Array.snoc acc [ head ])
-
-  takeUntilClose depth inside rem = case Array.uncons rem of
-    Nothing -> Nothing
-    Just { head: GoRaw c, tail } | String.trim c.text == "{" ->
-      takeUntilClose (depth + 1) (Array.snoc inside (GoRaw c)) tail
-    Just { head: GoRaw c, tail } | String.trim c.text == "}" ->
-      if depth == 0 then Just { inside, after: tail }
-      else takeUntilClose (depth - 1) (Array.snoc inside (GoRaw c)) tail
-    Just { head, tail } ->
-      takeUntilClose depth (Array.snoc inside head) tail
+  n = Array.length stmts
+  go i acc
+    | i >= n = acc
+    | otherwise = case takeBracedGroup i stmts of
+        Just { inner, nextIdx } -> go nextIdx (Array.snoc acc inner)
+        Nothing -> case Array.index stmts i of
+          Nothing -> acc
+          Just s -> go (i + 1) (Array.snoc acc [ s ])
 
 extractBaseAndStep :: String -> Array GoExpr -> Maybe { cond :: GoExpr, retExpr :: GoExpr, stepStmts :: Array GoExpr }
 extractBaseAndStep label stmts =

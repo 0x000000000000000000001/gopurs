@@ -13,10 +13,12 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, structTypeName)
 import Gopurs.Ast.GoCode (referencedImports)
 import Gopurs.Ast.GoSymbol (GoSymbol)
+import Gopurs.Ast.Walk (rawBraceBalance)
 import Gopurs.Opt.Calls.ClosureCoalesce.Hoist (LiftState, Scope, addNonInt64Local, addTypedLocal, addTypedParams, collectMutatedVars, collectNonEscapingApplyOnlyVars, emptyScope, hasGenericParam, isGuaranteedInt64Expr, isRuntimeFuncCall, parseRawShortDecl, parseRawVarDecl, scopeForRangeHeader, tryLiftFunc)
 
 -- | General scalar-capture closure lifting and nested ADT
@@ -97,6 +99,22 @@ setTopScope stack sc = case Array.unsnoc stack of
   Nothing -> [ sc ]
   Just { init } -> Array.snoc init sc
 
+applyRawScopeBalance :: Array Scope -> Scope -> { minDelta :: Int, endDelta :: Int } -> Array Scope
+applyRawScopeBalance stack curScope bal =
+  let
+    pops = max 0 (-bal.minDelta)
+    pushes = bal.endDelta + pops
+    popN k st
+      | k <= 0 = st
+      | otherwise = case Array.unsnoc st of
+          Just { init } | not (Array.null init) -> popN (k - 1) init
+          _ -> st
+    afterPop = popN pops stack
+    topAfterPop = fromMaybe curScope (Array.last afterPop)
+    pushN k st = if k <= 0 then st else pushN (k - 1) (Array.snoc st topAfterPop)
+  in
+    pushN pushes afterPop
+
 rewriteClosureStmts :: LiftCtx -> Array Scope -> LiftState -> Array GoExpr -> { stack :: Array Scope, st :: LiftState, ss :: Array GoExpr }
 rewriteClosureStmts ctx stack st ss = foldl step { stack, st, ss: [] } ss
   where
@@ -105,12 +123,19 @@ rewriteClosureStmts ctx stack st ss = foldl step { stack, st, ss: [] } ss
       curScope = fromMaybe emptyScope (Array.last acc.stack)
       stepStmt = case stmt of
         GoRaw code ->
-          let t = String.trim code.text
+          let
+            t = String.trim code.text
+            bal = rawBraceBalance code.text
           in
-            if t == "{" then
-              { stack: Array.snoc acc.stack curScope, st: acc.st, stmt }
-            else if t == "}" then
-              { stack: fromMaybe acc.stack (map _.init (Array.unsnoc acc.stack)), st: acc.st, stmt }
+            if bal.minDelta /= 0 || bal.endDelta /= 0 then
+              { stack: applyRawScopeBalance acc.stack curScope bal, st: acc.st, stmt }
+            else if String.indexOf (Pattern "case ") t == Just 0 || t == "default:" then
+              let
+                resetStack = case Array.unsnoc acc.stack of
+                  Just { init } | not (Array.null init) ->
+                    Array.snoc init (fromMaybe emptyScope (Array.last init))
+                  _ -> acc.stack
+              in { stack: resetStack, st: acc.st, stmt }
             else case parseRawVarDecl t of
               Just { name, isInt64 } ->
                 let nextSc = if isInt64 then addTypedLocal ctx.mutated name TypeInt64 curScope else addNonInt64Local name curScope

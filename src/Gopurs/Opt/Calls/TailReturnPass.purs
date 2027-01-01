@@ -19,7 +19,7 @@ import Data.String.CodeUnits as SCU
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..))
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
-import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, exprMentionsIdent, flattenBlocks, foldGoExprChildren, mapGoExprChildren)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, exprMentionsIdent, flattenBlocks, foldGoExprChildren, mapGoExprChildren, rawBraceDelta)
 
 -- | Eliminate redundant tail-position result temporaries (`var __tN T` /
 -- | `var __loop_res_N T` followed by `return __tN`) in Go function bodies,
@@ -230,17 +230,6 @@ isSingleTypeExpr rest = go 0 0
         Just '\n' -> if depth == 0 then false else go (i + 1) depth
         Just ';' -> if depth == 0 then false else go (i + 1) depth
         _ -> go (i + 1) depth
-
-rawBraceDelta :: String -> Int
-rawBraceDelta text = go 0 0
-  where
-  len = SCU.length text
-  go i acc
-    | i >= len = acc
-    | otherwise = case SCU.charAt i text of
-        Just '{' -> go (i + 1) (acc + 1)
-        Just '}' -> go (i + 1) (acc - 1)
-        _ -> go (i + 1) acc
 
 -- Safety invariant 1: `tmp` is never read anywhere and never referenced inside
 -- any nested function literal; it may only appear as the LHS of `GoMutate tmp rhs`.

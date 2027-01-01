@@ -17,7 +17,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Printer (printGoExpr)
-import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, mapGoExprChildren)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, mapGoExprChildren, takeBracedGroup)
 import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 
 -- | General ADT and Maybe micro-optimizations on Go AST declarations:
@@ -419,23 +419,8 @@ collapseCommonPrefixBranches structs stmts = loop 0 []
         ]
     Just { replacement, nextIdx: failBlock.nextIdx }
 
-  extractBracedGroup i = case Array.index stmts i of
-    Just (GoRaw r) | String.trim r.text == "{" -> findClose (i + 1) 1 []
-    _ -> Nothing
-    where
-    findClose j depth acc
-      | j >= n = Nothing
-      | otherwise = case Array.index stmts j of
-          Just s@(GoRaw r) ->
-            let t = String.trim r.text
-            in
-              if t == "{" then findClose (j + 1) (depth + 1) (Array.snoc acc s)
-              else if t == "}" then
-                if depth == 1 then Just { body: acc, nextIdx: j + 1 }
-                else findClose (j + 1) (depth - 1) (Array.snoc acc s)
-              else findClose (j + 1) depth (Array.snoc acc s)
-          Just s -> findClose (j + 1) depth (Array.snoc acc s)
-          Nothing -> Nothing
+  extractBracedGroup i =
+    map (\r -> { body: r.inner, nextIdx: r.nextIdx }) (takeBracedGroup i stmts)
 
   collectBracedArms i mbDst acc =
     case extractBracedGroup i of

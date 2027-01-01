@@ -18,7 +18,7 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Printer (printGoExpr)
-import Gopurs.Ast.Walk (anyGoExprChild)
+import Gopurs.Ast.Walk (containsIdent, exprMentionsIdent, rawBraceBalance)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 
 -- | Flatten nested `TypeStructValue` (`Either`/`Maybe`/`Tuple`) return types
@@ -884,7 +884,7 @@ stmtsMutateVar v = Array.any go
   where
   go = case _ of
     GoMutate dst rhs ->
-      dst == v || String.stripPrefix (Pattern (v <> ".")) dst /= Nothing || go rhs
+      dst == v || containsIdent v dst || String.stripPrefix (Pattern (v <> ".")) dst /= Nothing || go rhs
     GoBlock inner -> Array.any go inner
     GoFor _ inner -> Array.any go inner
     GoForRange _ inner -> Array.any go inner
@@ -897,21 +897,12 @@ stmtsMutateVar v = Array.any go
     _ -> false
 
 stmtsMentionIdent :: String -> Array GoExpr -> Boolean
-stmtsMentionIdent name = Array.any go
-  where
-  pat = Pattern name
-  go = case _ of
-    GoVar v -> v == name
-    GoRef (LocalReference v) -> v == name
-    GoRaw { text } -> String.contains pat text
-    GoForRange h inner -> String.contains pat h || Array.any go inner
-    GoAssign k e -> k == name || go e
-    GoMutate k e -> String.contains pat k || go e
-    GoIIFE k b body -> k == name || go b || go body
-    other -> anyGoExprChild go other
+stmtsMentionIdent name = Array.any (exprMentionsIdent name)
 
--- Split a flat statement tail at the closing `}` of the current lexical block,
--- tracking nested raw `{` / `}` braces so unpacking never crosses sibling blocks.
+-- Split a flat statement tail at the end of the current lexical block,
+-- tracking nested raw block headers (`{`, `switch ... {`, `if ... {`, `} }`,
+-- `} else {`, etc.) and sibling `case`/`default` clauses at depth 0 so
+-- unpacking stays exact across nested switches without crossing sibling blocks.
 splitLexicalScope :: Array GoExpr -> { scopeStmts :: Array GoExpr, afterStmts :: Array GoExpr }
 splitLexicalScope stmts = go 0 0
   where
@@ -920,16 +911,14 @@ splitLexicalScope stmts = go 0 0
     | i >= n = { scopeStmts: stmts, afterStmts: [] }
     | otherwise = case Array.index stmts i of
         Just (GoRaw { text }) ->
-          let t = String.trim text
+          let
+            t = String.trim text
+            bal = rawBraceBalance text
           in
-            if t == "{" then go (i + 1) (depth + 1)
-            else if t == "}" then
-              if depth == 0 then
-                { scopeStmts: Array.take i stmts, afterStmts: Array.drop i stmts }
-              else go (i + 1) (depth - 1)
-            else if t == "} }" then
-              if depth <= 1 then
-                { scopeStmts: Array.take i stmts, afterStmts: Array.drop i stmts }
-              else go (i + 1) (depth - 2)
-            else go (i + 1) depth
+            if depth == 0 && (String.indexOf (Pattern "case ") t == Just 0 || t == "default:") then
+              { scopeStmts: Array.take i stmts, afterStmts: Array.drop i stmts }
+            else if depth + bal.minDelta < 0 then
+              { scopeStmts: Array.take i stmts, afterStmts: Array.drop i stmts }
+            else
+              go (i + 1) (depth + bal.endDelta)
         _ -> go (i + 1) depth
