@@ -6,6 +6,31 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.9.3]
+
+Patch release on top of `1.9.2` fixing polymorphic typeclass dictionary boxing in `StructGetters`, eliminating quadratic `Rebox_*` downgrades in `LetRecProductUnbox`, and updating the pinned Go stdlib ports (`gopurs-strings`, `gopurs-free`, `gopurs-yoga-json`, `gopurs-spec`).
+
+### Optimizer & Codegen Fixes
+
+- **Polymorphic dictionary `StructGetters` boxing (`Gopurs.Codegen.ModuleDeclarations`, `Gopurs.Codegen.CodeGen`):**
+  - Replace the primitive-only `StructGetters` switch with structured Go AST branches delegating every erased dictionary field type through `boxGoExpr` (after erasing generic type parameters via `instantiateGenericGoType`), preserving constructor tags, nullable-pointer ADTs, unboxed records with nested ADTs, typed slices, flat sums, and generic pointer reboxing.
+  - Covered by multi-type Release/Dev E2E fixture `tools/fixtures/dict-struct-getter-boxing.purs` (`tools/tests/codegen/dict-struct-getter-boxing.test.mjs`, JS and native-parallel hosts).
+- **Recursive product unboxing (`Gopurs.Opt.Loops.LetRecProductUnbox`, `Gopurs.Opt.Loops.LetRecProductUnbox.Types`):**
+  - Reject unboxing sites that would downgrade typed `ProductCtor` leaves to `Any` (eliminating O(N^2) `Rebox_*` copy chains in recursive accumulators) and preserve named `Let` identifiers and record types in `rewriteResultProjections` when `returnAsRecord` is active.
+  - Covered by `tools/tests/opt/church-sum-letrec-unbox-and-linear-opt.test.mjs` and `tools/tests/opt/church-sum-and-unbox-e2e.test.mjs`.
+
+### Ecosystem Pins & Compatibility
+
+- **Updated library pins:**
+  - `gopurs-strings` (`571b1da8f236aba9302a6f15e09c7943bdb90219`): rune-class UTF-8 DFA regex fast path, ECMA-262 `\s`/`\S` RE2 translation, `re2Nullable` guard, O(N) `Split`, and ECMAScript UTF-16 `Trim`/`ToUpper`/`Split`/`JoinWith` parity.
+  - `gopurs-free` (`05e7b651f64747cd14ec6df53367b5d7caea4c29`): align `Free` instance names with upstream `purescript-free` v7.1.0.
+  - `gopurs-yoga-json` (`7dd52de291978a6c1fa1d12c71ce01b67df8d058`): add `_UnsafeStringify` Go FFI wrapper and align anonymous instance line numbers with `yoga-json` 5.1.0.
+  - `gopurs-spec` (`8f48539f4dfa8336aa31243e885be0a4cc68ce83`): align anonymous instance line numbers in `Test.Spec.Tree` and `Test.Spec.Reporter.Base` with upstream `purescript-spec`.
+- **Frontend:** `mu` (`f818e5252b31846419d3fddde15cec44327e0b6d`).
+- **Optimizer:** `purescript-backend-optimizer` (`fbd303ef210e13de256f7d29a68cc7099b1d741d`).
+- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.5.0`, `806d8cb0b785941d4de4badd2f5295fcbb1b4bf0`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
+
 ## [1.9.2]
 
 Patch release on top of `1.9.1` fixing lexical scope tracking across generated Go `switch` blocks in `MultiReturn` and sibling Go AST optimization passes, plus documentation updates.

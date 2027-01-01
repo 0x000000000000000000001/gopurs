@@ -73,7 +73,7 @@
     },
     "free": {
       "url": "https://github.com/0x000000000000000000001/gopurs-free.git",
-      "rev": "d1e12fa84e8b7137000bada60aef09a25e9450c9"
+      "rev": "05e7b651f64747cd14ec6df53367b5d7caea4c29"
     },
     "functions": {
       "url": "https://github.com/0x000000000000000000001/gopurs-functions.git",
@@ -185,7 +185,7 @@
     },
     "spec": {
       "url": "https://github.com/0x000000000000000000001/gopurs-spec.git",
-      "rev": "65af5f19443ec4586c2ce3749a22c5a4aa3a225c"
+      "rev": "8f48539f4dfa8336aa31243e885be0a4cc68ce83"
     },
     "st": {
       "url": "https://github.com/0x000000000000000000001/gopurs-st.git",
@@ -193,7 +193,7 @@
     },
     "strings": {
       "url": "https://github.com/0x000000000000000000001/gopurs-strings.git",
-      "rev": "a6b50760b7f03eda6e566fbff5cd823eeb9f9c8f"
+      "rev": "571b1da8f236aba9302a6f15e09c7943bdb90219"
     },
     "strings-extra": {
       "url": "https://github.com/0x000000000000000000001/gopurs-strings-extra.git",
@@ -217,7 +217,7 @@
     },
     "yoga-json": {
       "url": "https://github.com/0x000000000000000000001/gopurs-yoga-json.git",
-      "rev": "d6ae1cec66d4078adb208785cc02a60fdd9642d6"
+      "rev": "7dd52de291978a6c1fa1d12c71ce01b67df8d058"
     }
   },
   "support": {

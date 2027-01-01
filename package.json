@@ -1,6 +1,6 @@
 {
   "name": "gopurs",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "PureScript-to-Go backend",
   "license": "MIT",
   "type": "module",

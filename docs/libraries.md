@@ -8,7 +8,7 @@
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.9.2`.
+`gopurs@1.9.3`.
 <!-- gopurs:source-version:end -->
 
 ## How to wire libraries in your project
@@ -38,7 +38,7 @@ Clone the needed `gopurs-*` repositories beside your project and point `workspac
 ## Available `gopurs-*` ports
 
 <!-- gopurs:libraries-catalog:start -->
-Pinned revisions for `v1.9.2` from [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/v1.9.2/bootstrap-sources.json) (52 ports):
+Pinned revisions for `v1.9.3` from [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/v1.9.3/bootstrap-sources.json) (52 ports):
 
 <details>
 <summary>Copy-pasteable <code>workspace.extraPackages</code> snippet (all 52 ports)</summary>
@@ -95,7 +95,7 @@ workspace:
       ref: 396f5a2338d71794567c535b07c7bbdc4fa7e2d6
     free:
       git: https://github.com/0x000000000000000000001/gopurs-free.git
-      ref: d1e12fa84e8b7137000bada60aef09a25e9450c9
+      ref: 05e7b651f64747cd14ec6df53367b5d7caea4c29
     functions:
       git: https://github.com/0x000000000000000000001/gopurs-functions.git
       ref: 383f32580d6f70e25aa1b1977afbfc0663f5c074
@@ -179,13 +179,13 @@ workspace:
       ref: b5353116ee5cb3d62647eba8998a498f1b406a86
     spec:
       git: https://github.com/0x000000000000000000001/gopurs-spec.git
-      ref: 65af5f19443ec4586c2ce3749a22c5a4aa3a225c
+      ref: 8f48539f4dfa8336aa31243e885be0a4cc68ce83
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: 5df6ab010cf6c30a1fdb92a458ba3acff48090d0
     strings:
       git: https://github.com/0x000000000000000000001/gopurs-strings.git
-      ref: a6b50760b7f03eda6e566fbff5cd823eeb9f9c8f
+      ref: 571b1da8f236aba9302a6f15e09c7943bdb90219
     strings-extra:
       git: https://github.com/0x000000000000000000001/gopurs-strings-extra.git
       ref: 447838a93161e55bba96e37d986aa07ded0c9881
@@ -203,7 +203,7 @@ workspace:
       ref: 06e6b2aa7adb265a2d5cf52fb966fa793389d8af
     yoga-json:
       git: https://github.com/0x000000000000000000001/gopurs-yoga-json.git
-      ref: d6ae1cec66d4078adb208785cc02a60fdd9642d6
+      ref: 7dd52de291978a6c1fa1d12c71ce01b67df8d058
 ```
 
 </details>
@@ -225,7 +225,7 @@ workspace:
 | `foldable-traversable` | [gopurs-foldable-traversable](https://github.com/0x000000000000000000001/gopurs-foldable-traversable) | `217c3504f89f` |
 | `foreign` | [gopurs-foreign](https://github.com/0x000000000000000000001/gopurs-foreign) | `df6ba57626b7` |
 | `foreign-object` | [gopurs-foreign-object](https://github.com/0x000000000000000000001/gopurs-foreign-object) | `396f5a2338d7` |
-| `free` | [gopurs-free](https://github.com/0x000000000000000000001/gopurs-free) | `d1e12fa84e8b` |
+| `free` | [gopurs-free](https://github.com/0x000000000000000000001/gopurs-free) | `05e7b651f647` |
 | `functions` | [gopurs-functions](https://github.com/0x000000000000000000001/gopurs-functions) | `383f32580d6f` |
 | `integers` | [gopurs-integers](https://github.com/0x000000000000000000001/gopurs-integers) | `0797ead091db` |
 | `js-bigints` | [gopurs-js-bigints](https://github.com/0x000000000000000000001/gopurs-js-bigints) | `87cc11034328` |
@@ -253,15 +253,15 @@ workspace:
 | `record` | [gopurs-record](https://github.com/0x000000000000000000001/gopurs-record) | `660f01d35a1d` |
 | `refs` | [gopurs-refs](https://github.com/0x000000000000000000001/gopurs-refs) | `a6646e269066` |
 | `run` | [gopurs-run](https://github.com/0x000000000000000000001/gopurs-run) | `b5353116ee5c` |
-| `spec` | [gopurs-spec](https://github.com/0x000000000000000000001/gopurs-spec) | `65af5f19443e` |
+| `spec` | [gopurs-spec](https://github.com/0x000000000000000000001/gopurs-spec) | `8f48539f4dfa` |
 | `st` | [gopurs-st](https://github.com/0x000000000000000000001/gopurs-st) | `5df6ab010cf6` |
-| `strings` | [gopurs-strings](https://github.com/0x000000000000000000001/gopurs-strings) | `a6b50760b7f0` |
+| `strings` | [gopurs-strings](https://github.com/0x000000000000000000001/gopurs-strings) | `571b1da8f236` |
 | `strings-extra` | [gopurs-strings-extra](https://github.com/0x000000000000000000001/gopurs-strings-extra) | `447838a93161` |
 | `unfoldable` | [gopurs-unfoldable](https://github.com/0x000000000000000000001/gopurs-unfoldable) | `05d2aeabcd9d` |
 | `unsafe-coerce` | [gopurs-unsafe-coerce](https://github.com/0x000000000000000000001/gopurs-unsafe-coerce) | `b84659c1e21d` |
 | `uuid` | [gopurs-uuid](https://github.com/0x000000000000000000001/gopurs-uuid) | `0e3cd4a5829d` |
 | `variant` | [gopurs-variant](https://github.com/0x000000000000000000001/gopurs-variant) | `06e6b2aa7adb` |
-| `yoga-json` | [gopurs-yoga-json](https://github.com/0x000000000000000000001/gopurs-yoga-json) | `d6ae1cec66d4` |
+| `yoga-json` | [gopurs-yoga-json](https://github.com/0x000000000000000000001/gopurs-yoga-json) | `7dd52de29197` |
 <!-- gopurs:libraries-catalog:end -->
 
 ## Contributing or testing library ports
