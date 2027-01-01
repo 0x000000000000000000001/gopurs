@@ -39,6 +39,7 @@ import (
 	_ "strings"
 	_ "sync"
 	_ "sync/atomic"
+	_ "unicode"
 	_ "unicode/utf8"
 	_ "unsafe"
 )

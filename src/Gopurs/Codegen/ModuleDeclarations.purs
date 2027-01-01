@@ -12,24 +12,36 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, rawGo, sanitizeName)
 import Gopurs.Ast.GoConversions (boxGoExpr)
 import Gopurs.Ast.GoSymbol (generated)
 import Gopurs.Ast.GoTypes (instantiateGenericGoType, structFieldGoTypeOf)
+import Gopurs.Ast.Printer (printGoExpr)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 
+newCodegenState :: CodegenMetadata -> Effect (Ref CodegenState)
+newCodegenState metadata =
+  Ref.new { declarations: [], globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty, flatSumAdts: metadata.flatSumAdts }
+
 initState :: CodegenMetadata -> String -> BackendModule -> Effect (Ref CodegenState)
 initState metadata modNameStr mod = do
-  ref <- Ref.new { declarations: [], globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty, flatSumAdts: metadata.flatSumAdts }
-  let ctorDecls = constructors ref metadata modNameStr mod
+  ref <- newCodegenState metadata
+  let ctorDecls = constructorsWithState ref metadata modNameStr mod
   Ref.modify_ (\s -> s { declarations = ctorDecls <> s.declarations }) ref
   pure ref
 
 -- Constructor structs and class getter registration share their source order.
-constructors :: Ref CodegenState -> CodegenMetadata -> String -> BackendModule -> Array GoDecl
-constructors codegenStateRef metadata@{ classDeclsFields } modNameStr mod =
+constructors :: CodegenMetadata -> String -> BackendModule -> Array GoDecl
+constructors metadata modNameStr mod =
+  unsafePerformEffect do
+    ref <- newCodegenState metadata
+    pure (constructorsWithState ref metadata modNameStr mod)
+
+constructorsWithState :: Ref CodegenState -> CodegenMetadata -> String -> BackendModule -> Array GoDecl
+constructorsWithState codegenStateRef metadata@{ classDeclsFields } modNameStr mod =
   Array.concatMap
     (\decl -> Array.concatMap
       (\ctor ->
@@ -67,30 +79,22 @@ constructors codegenStateRef metadata@{ classDeclsFields } modNameStr mod =
                     -- gopurs_runtime.Value, so box each field using its erased
                     -- GoType via boxGoExpr (preserving ADT tags, records, slices,
                     -- flat sums, and generic pointer reboxing).
-                    fieldBranches = Array.mapWithIndex
+                    cases = Array.mapWithIndex
                       (\i f ->
                         let
+                          fieldName = "c.V" <> show i
                           fieldExpr = GoSelector (GoVar "c") ("V" <> show i)
                           erasedTy = instantiateGenericGoType Map.empty (fromMaybe TypeValue (Array.index goFieldTypes i))
-                          boxed = boxGoExpr codegenStateRef modNameStr fieldExpr erasedTy
+                          boxed = case erasedTy of
+                            TypeUint32 -> "gopurs_runtime.Value{Type: 9, IntVal: int64(" <> fieldName <> ")}"
+                            _ -> printGoExpr (boxGoExpr codegenStateRef modNameStr fieldExpr erasedTy)
                         in
-                          GoIfElse (GoBinOp "==" (GoVar "key") (GoString f.name)) [ GoReturn boxed ] [])
+                          "\t\tcase \"" <> f.name <> "\": return " <> boxed)
                       info.fields
-                    stmts =
-                      [ GoAssign "c" (rawGo ("(*" <> structName <> typeParamsGetter <> ")(ptr)"))
-                      , GoMutate "_" (GoVar "c")
-                      ]
-                      <> fieldBranches
-                      <> [ GoCall (GoVar "panic") [ GoBinOp "+" (GoString ("Key not found in dictionary " <> structName <> ": ")) (GoVar "key") ] ]
                   in
-                    GoMutate
-                      ("gopurs_runtime.StructGetters[" <> hashStr <> "]")
-                      (GoFuncBlock
-                        [ Tuple "ptr" (TypeInterface "unsafe.Pointer")
-                        , Tuple "key" TypeString
-                        ]
-                        stmts
-                        TypeValue)
+                    -- The registration body remains an opaque fragment with its
+                    -- runtime/unsafe dependencies; its declaration is structured.
+                    rawGo ("\tgopurs_runtime.StructGetters[" <> hashStr <> "] = func(ptr unsafe.Pointer, key string) gopurs_runtime.Value {\n\t\tc := (*" <> structName <> typeParamsGetter <> ")(ptr)\n\t\t_ = c\n\t\tswitch key {\n" <> String.joinWith "\n" cases <> "\n\t\tdefault: panic(\"Key not found in dictionary " <> structName <> ": \" + key)\n\t\t}\n\t}")
               in
                 [ structDecl, GoInitDecl (generated modNameStr ("register/" <> structName)) body ])
       decl.constructors)
