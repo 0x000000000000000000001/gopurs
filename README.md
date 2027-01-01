@@ -139,7 +139,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ![Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)](docs/assets/bench-runtime-ratio-js.svg?v=c2711b05)
 
-<sub>Source table: [151 benchmarks](https://github.com/0x000000000000000000001/polypurs#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/polypurs#extended-results) · [Applications](https://github.com/0x000000000000000000001/polypurs#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/polypurs#rewrite-benchmark-results)</sub>
+<sub>Source table: [151 benchmarks](https://github.com/0x000000000000000000001/polypurs#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/polypurs#extended-results) · [HTTP Server](https://github.com/0x000000000000000000001/polypurs#http-server-benchmark-results) · [Applications](https://github.com/0x000000000000000000001/polypurs#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/polypurs#rewrite-benchmark-results)</sub>
 
 ### Compilation
 
