@@ -65,7 +65,7 @@ cd ~ && rm -rf /tmp/gopurs-try
 
 ## Quick start
 
-Install `gopurs` globally:
+Install (or update) `gopurs` globally:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh

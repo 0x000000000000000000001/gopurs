@@ -30,8 +30,8 @@ for details.
 ## 1. Install gopurs
 
 The installer detects your OS/architecture, downloads the release binary and
-its `SHA256SUMS`, verifies the SHA-256 checksum, and installs `gopurs` into
-`~/.local/bin`:
+its `SHA256SUMS`, verifies the SHA-256 checksum, and installs (or updates)
+`gopurs` into `~/.local/bin`:
 
 <!-- gopurs:install:start -->
 ```bash
