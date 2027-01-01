@@ -6,6 +6,29 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.9.2]
+
+Patch release on top of `1.9.1` fixing lexical scope tracking across generated Go `switch` blocks in `MultiReturn` and sibling Go AST optimization passes, plus documentation updates.
+
+### Optimizer & Codegen Fixes
+
+- **Raw block brace and switch-case lexical scope tracking (`Gopurs.Ast.Walk`, `Gopurs.Opt.Calls.MultiReturn`, #37):**
+  - Add a shared Go-lexer-aware `rawBraceBalance` / `rawBraceDelta` helper in `Gopurs.Ast.Walk` (ignoring braces inside string literals, raw backtick strings, rune literals, and comments) and update `takeBracedGroup` to track raw block headers (`switch ... {`, `if ... {`, `} }`, `} else {`).
+  - Fix `MultiReturn.splitLexicalScope` so generated enum and boxed `switch` blocks no longer truncate the lexical scope of multi-return bindings declared before a `switch` (which previously discarded live `___gopurs_mret` slots to `_` and left later references undefined), while keeping sibling `case`/`default` clauses isolated at depth 0.
+  - Align `TailReturnPass`, `SliceBce`, `AdtMicroOpts`, `ListProducerFusion`, `CharCodeLoops`, `Int32Loops`, and `ClosureCoalesce` on the shared brace-balance and braced-group helpers.
+  - Covered by golden fixture `tests/passing/ValuesAcrossCase.purs` (Release and Dev) and Go-executed unit tests in `tools/tests/opt/multi-return.test.mjs`.
+
+### Documentation
+
+- Clarify in `README.md` and `docs/quickstart.md` that re-running `install.sh` also updates an existing global `gopurs` installation, and link the `polypurs` HTTP Server benchmark table from `README.md`.
+
+### Ecosystem Pins & Compatibility
+
+- **Frontend:** `mu` (`f818e5252b31846419d3fddde15cec44327e0b6d`).
+- **Optimizer:** `purescript-backend-optimizer` (`fbd303ef210e13de256f7d29a68cc7099b1d741d`).
+- **Additional pins:** `purlog` (`ab8023cc7a832726b90942d65002c73085f0842d`), `purust` (`v1.5.0`, `806d8cb0b785941d4de4badd2f5295fcbb1b4bf0`), and `purwgsl-kernel` (`02e55039379c109329509d0278dc1efb75f8a677`, `subdir: kernel`).
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+ reference toolchain).
+
 ## [1.9.1]
 
 Patch release on top of `1.9.0` fixing generic Go `Effect`/`EffectFnAff` FFI return wrapping, normalizing monomorphization instantiations and narrowing incremental `PostPbo` cache wake-ups, and updating the embedded `mu` frontend for instance chains and visible type application (VTA) binder visibility.
