@@ -75,8 +75,14 @@ test("typeclass dictionary StructGetters box all unboxed field types in Release 
         'import { main } from "./output/Main/index.js"; main();',
       ]);
       assert.match(reference, /alpha\|count=7\|.*\|pres=Required\|meta=Alpha field\/false\/Nothing/);
-      assert.match(reference, /beta\|count=-3\|.*\|pres=Optional\(int:42,default-42\)\|meta=Beta field\/true\/Just\[x,y,z\]/);
-      assert.match(reference, /gamma\|count=0\|.*\|pres=Optional\(just:fallback,none\)\|meta=Gamma field\/false\/Just\[\]/);
+      assert.match(
+        reference,
+        /beta\|count=-3\|.*\|pres=Optional\(int:42,default-42\)\|meta=Beta field\/true\/Just\[x,y,z\]/,
+      );
+      assert.match(
+        reference,
+        /gamma\|count=0\|.*\|pres=Optional\(just:fallback,none\)\|meta=Gamma field\/false\/Just\[\]/,
+      );
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
         assert.equal(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")), reference);
