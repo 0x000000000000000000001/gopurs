@@ -248,8 +248,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
     modNameStr = String.replaceAll (Pattern ".") (Replacement "_") modNameStrOrig
 
     codegenStateRef :: Ref CodegenState
-    codegenStateRef = unsafePerformEffect $
-      Ref.new { declarations: ModuleDeclarations.constructors metadata modNameStr mod, globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty, flatSumAdts: metadata.flatSumAdts }
+    codegenStateRef = unsafePerformEffect (ModuleDeclarations.initState metadata modNameStr mod)
 
     preparedBindings = ModuleBindings.prepare metadata modNameStr mod
     -- The module's FFI functions are keyed by raw identifier; local functions
